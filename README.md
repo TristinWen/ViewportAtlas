@@ -27,3 +27,15 @@ python -X utf8 edit_preview.py --project Hometown --host ProfileWindow
 ~~~
 
 打开 Duo-界面适配清单.html 查看结果。模拟样例不能替代运行时切屏和镜头验证。批量执行及任务包说明见 [README.md](README.md)。
+
+## 分辨率与执行说明
+
+在 settings.json 中设置默认 profile 和 guide。初始值是 Duo 和 README.md。也可单次指定，扫描与截图命令都接受这两个参数。
+
+~~~powershell
+python -X utf8 edit_preview.py --profile Phone --guide README.md --plan-only
+~~~
+
+去掉 --plan-only 才会请求截图。README.md 是给接收者的只读审核说明。可改用自定义 .md 文件（相对于仓库或绝对路径）。文档全文会嵌入报告并作为 instructions.md 打包，请仅选择可分享的内容。工具不执行 Markdown 中的命令。
+
+profiles 下可新增命名方案。每项依次为显示名称、宽、高和布局模式，模式支持 portrait、widePortrait、landscape。第一项作为比例与重叠对照。reference 是 Unity 竖屏设计参考尺寸，横屏自动交换宽高。不同方案独立缓存，仍共用一个 HTML 输出文件。复跑其他方案的任务包时请指定对应 --profile。

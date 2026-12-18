@@ -1,5 +1,5 @@
 """Edit Mode only. Run explicitly after reviewing the generated host manifest."""
-import argparse
+import argparse,math
 from datetime import datetime
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ import re
 import tempfile
 from duo import HERE, SIZES, load, save, call, image_gate
 
-NAMES=['普通竖屏','Duo 竖屏','Duo 横屏']
+from settings import ACTIVE,NAMES,selection,options
 LAYOUT={'full':'全屏','partial':'非全屏','unknown':'待确认'}
 
 def infer_layout(samples,opts):
@@ -20,7 +20,7 @@ def infer_layout(samples,opts):
         leaf=path.split('/')[-1].lower()
         if leaf=='node_panels':continue
         if not re.search(r'panel|dialog|popup|window|node_content|img_ui_tips_bg',leaf):continue
-        area=(a-x)*(b-y)/(1125*2436)
+        area=(a-x)*(b-y)/(math.prod(next(iter(SIZES.values()))))
         if not .05<area<.91:continue
         if all(sum(t[0]==path and not t[6] and t[3]>t[1] and t[4]>t[2] for t in s['boxes'])==1 for s in samples):
             choices.append((area,path))
@@ -85,6 +85,9 @@ def source(row,folder):
                 ELEVATION=str(model.get('elevation',0)),CAMERA_YAW=str(model.get('cameraYaw',0)))
     code=(HERE/'edit.cs.txt').read_text(encoding='utf8')
     code=code.replace('//MESH',(HERE/'mesh.cs.txt').read_text(encoding='utf8')).replace('//SAMPLES',(HERE/'samples.cs.txt').read_text(encoding='utf8'))
+    code=code.replace('__RESOLUTIONS__',','.join(f'new Vector2Int({w},{h})' for w,h in SIZES.values()))
+    code=code.replace('__MODES__',','.join(map(str,ACTIVE['variants'])))
+    code=code.replace('__RW__',str(ACTIVE['ref'][0])).replace('__RH__',str(ACTIVE['ref'][1]))
     code=code.replace('__PARTS__','new string[] {'+', '.join(map(json.dumps,parts))+'}')
     return re.sub(r'__([A-Z_]+)__',lambda m:json.dumps(values[m[1]]),code)
 
@@ -118,21 +121,22 @@ def render(row,folder,rules):
     note=' · '.join(flags) or '待人工复核构图、间距与内容'
     if opts.get('auto'): note+=' · ULoop 模拟内容 · '+'、'.join(row.get('templates',[]))
     if opts.get('inferred'): note+=' · 主体推断 '+opts['body']
-    return dict(key=row['key'],script=row.get('source',''),screenshots=[(folder/f'{i}.png').as_posix() for i in range(3)],group='Libra' if path.startswith('Packages/com.withme8.libra/') else project,
+    return dict(key=row['key'],script=row.get('source',''),screenshots=[(folder/f'{i}.png').as_posix() for i in range(len(SIZES))],group='Libra' if path.startswith('Packages/com.withme8.libra/') else project,
                 title=row['host'],author=author,project=project,layout=layout,path=path,
                 kind=layout,meta=f'Author {author} · {project}',issue=bool(flags),note=note,
                 modelNote='ULoop 离屏模型样例' if opts.get('model',row.get('model')) else '',
-                imgs=[f'{folder.name}/{i}.png' for i in range(3)])
+                imgs=[f'{folder.name}/{i}.png' for i in range(len(SIZES))])
 
 FINAL=HERE/'Duo-界面适配清单.html'
 
 def publish(rows,missing,simulation_page,target=FINAL):
     import base64,html
     template=(HERE/'edit.html.in').read_text(encoding='utf8')
-    counts=f'有效三图 {len(rows)} 组，待补 {len(missing)} 组。'
+    template=template.replace('__PROFILE__',html.escape(ACTIVE['profile'])).replace('__COLS__',str(min(3,len(SIZES))))
+    counts=f'有效截图 {len(rows)} 组，待补 {len(missing)} 组。'
     for m in missing:
         counts+='\n'+m['project']+' / '+m['host']+' · '+m['reason']
-    template=template.replace('__SELECTION__',(HERE/'selection.html.in').read_text(encoding='utf8'))
+    template=template.replace('__SELECTION__',selection())
     before,after=template.split('__ROWS__')
     before=before.replace('__SIMULATION__',html.escape(simulation_page,quote=True))
     after=after.replace('__COVERAGE__',json.dumps(counts).replace('<',r'\u003c'))
@@ -143,7 +147,7 @@ def publish(rows,missing,simulation_page,target=FINAL):
             for row in rows:
                 item=row.copy()
                 paths=item.pop('screenshots')
-                if len(paths)!=3:raise ValueError('缺少三图 '+row['title'])
+                if len(paths)!=len(SIZES):raise ValueError('截图数量不匹配 '+row['title'])
                 item['imgs']=['data:image/png;base64,'+base64.b64encode(Path(f).read_bytes()).decode('ascii') for f in paths]
                 stream.write('rows.push('+json.dumps(item,ensure_ascii=False).replace('<',r'\u003c')+');\n')
             stream.write(after)
@@ -154,7 +158,7 @@ def publish(rows,missing,simulation_page,target=FINAL):
 def update_report(rows,missing,simulation_page=None):
     from simulation import build
     if simulation_page is None:simulation_page=build(load(HERE/'edit_manifest.json'))
-    state=HERE/'report_state.json'
+    state=HERE/('report_state_'+ACTIVE['signature']+'.json')
     old=load(state) if state.exists() else dict(rows=[],missing=[])
     merged={r['key']:r for r in old['rows']}
     merged.update({r['key']:r for r in rows})
@@ -187,7 +191,7 @@ def main():
     parser.add_argument('--selection')
     parser.add_argument('--simulation-only',action='store_true')
     parser.add_argument('--plan-only',action='store_true',help='No Unity calls or screenshots')
-    args=parser.parse_args()
+    args=options(parser)
     rules=load(HERE/'edit_rules.json')
     manifest=load(HERE/'edit_manifest.json')
     wanted=selected_keys(args.selection,manifest)

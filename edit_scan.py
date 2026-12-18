@@ -75,4 +75,7 @@ def scan():
     print('Manifest:',len(rows),'entries')
 
 if __name__=='__main__':
+    import argparse
+    from settings import options
+    options(argparse.ArgumentParser())
     scan()

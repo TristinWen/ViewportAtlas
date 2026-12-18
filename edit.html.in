@@ -1,9 +1,9 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Duo 界面适配清单</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__PROFILE__ 界面适配清单</title>
 <style>
-*{box-sizing:border-box}body{margin:24px auto;padding:0 18px;max-width:1500px;background:#f1f5f8;color:#173042;font:15px/1.5 system-ui,sans-serif}h1,h2,p{margin:0 0 8px}header{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}button,select,input{font:inherit;padding:7px 10px;background:white;border:1px solid #c9d7df;border-radius:6px;color:inherit}button{cursor:pointer}button.on{background:#176963;color:white}article{background:white;padding:14px;margin:12px 0;border-radius:9px;border:1px solid #dbe4eb}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}figure{margin:0}figcaption,small{color:#526b7c}figure img{width:100%;height:clamp(160px,33vw,475px);background:#253443;object-fit:contain;object-position:top center;cursor:zoom-in;border-radius:5px}dialog{background:#172d3b;color:white;border:0;max-width:97vw}dialog img{display:block;max-width:92vw;max-height:85vh}#page{display:flex;gap:10px;align-items:center}
-</style><h1>Duo 界面适配清单</h1><p>离屏模拟 · 原图已内嵌，点击放大。勾选后可连同三张原图一起导出。</p>
+*{box-sizing:border-box}body{margin:24px auto;padding:0 18px;max-width:1500px;background:#f1f5f8;color:#173042;font:15px/1.5 system-ui,sans-serif}h1,h2,p{margin:0 0 8px}header{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}button,select,input{font:inherit;padding:7px 10px;background:white;border:1px solid #c9d7df;border-radius:6px;color:inherit}button{cursor:pointer}button.on{background:#176963;color:white}article{background:white;padding:14px;margin:12px 0;border-radius:9px;border:1px solid #dbe4eb}.grid{display:grid;grid-template-columns:repeat(__COLS__,minmax(0,1fr));gap:9px}figure{margin:0}figcaption,small{color:#526b7c}figure img{width:100%;height:clamp(160px,33vw,475px);background:#253443;object-fit:contain;object-position:top center;cursor:zoom-in;border-radius:5px}dialog{background:#172d3b;color:white;border:0;max-width:97vw}dialog img{display:block;max-width:92vw;max-height:85vh}#page{display:flex;gap:10px;align-items:center}
+</style><h1>__PROFILE__ 界面适配清单</h1><p>离屏模拟 · 原图已内嵌，点击放大。勾选后可连同全部原图一起导出。</p>
 <details id="simulation"><summary style="cursor:pointer;color:#126a63;font-weight:600">ULoop 模拟清单 · 筛选与导出</summary><iframe loading="lazy" title="模拟清单" style="width:100%;height:75vh;border:0" srcdoc="__SIMULATION__"></iframe></details><header><button id="issues">已发现问题</button><button id="review">人工审核</button><select id="group" aria-label="项目"><option value="">全部项目</option><option>Hometown</option><option>LoveHouse</option><option>ChatRoom</option><option>Libra</option></select><select id="author" aria-label="作者"><option value="">全部作者</option></select><select id="layout" aria-label="铺满方式"><option value="">全部布局</option><option>全屏</option><option>非全屏</option><option>待确认</option></select><input id="query" aria-label="搜索" placeholder="界面、作者或宿主项目"></header>
-__SELECTION__<p><small>只展示内容有效的宿主三图。非全屏允许露出场景，全屏检查漏底。点击图片放大。</small></p><details><summary>补拍覆盖</summary><p id="coverage" style="white-space:pre-wrap"></p></details><div id="status"></div><main id="results"></main><div id="page"><button id="prev">上一页</button><span id="pages"></span><button id="next">下一页</button></div>
+__SELECTION__<p><small>只展示内容有效的宿主截图。非全屏允许露出场景，全屏检查漏底。点击图片放大。</small></p><details><summary>补拍覆盖</summary><p id="coverage" style="white-space:pre-wrap"></p></details><div id="status"></div><main id="results"></main><div id="page"><button id="prev">上一页</button><span id="pages"></span><button id="next">下一页</button></div>
 <dialog id="zoom"><form method="dialog"><button>关闭</button></form><img alt="预览大图"></dialog>
 <script>
 const rows=[];
@@ -12,7 +12,7 @@ const batch=initBatch(rows.map(r=>({key:r.key,host:r.title,author:r.author,proje
 const el=id=>document.getElementById(id);
 const coverage=__COVERAGE__;
 el('coverage').textContent=coverage;
-const labels=['普通竖屏 · 1125 × 2436','Duo 竖屏 · 1878 × 2670','Duo 横屏 · 2670 × 1878'];
+const labels=atlasConfig.labels;
 const imageUrl=i=>i;
 let tab=rows.some(r=>r.issue)?"issues":"review",page=0;
 for(const a of [...new Set(rows.map(r=>r.author))].sort())el('author').add(new Option(a,a));

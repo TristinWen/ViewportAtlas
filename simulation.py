@@ -1,5 +1,6 @@
 """Generate the ULoop work queue from static evidence, without starting Unity."""
 import csv,re
+from settings import selection
 from duo import HERE,PROJECTS,load
 from collections import Counter
 
@@ -65,7 +66,7 @@ def build(rows):
 <h1>ULoop 模拟清单</h1><p>模拟配置 · 尚未运行 Unity · 共享界面按项目分别列出</p>"""
     for n,label in [(0,'项目'),(2,'作者'),(5,'状态')]:
         page+=f'<select data-col="{n}"><option value="">全部{label}</option>'+''.join('<option>'+html.escape(v)+'</option>' for v in sorted({row[n] for row in result}))+'</select>'
-    page+=(HERE/'selection.html.in').read_text(encoding='utf8')
+    page+=selection()
     tasks=[]
     page+='<input id="search" placeholder="宿主、资源或模拟依据"><b></b><table><thead><tr>'+''.join('<th>'+v+'</th>' for v in ['项目','宿主与资源','作者','类型','模拟依据','状态'])+'</tr></thead><tbody>'
     for row in sorted(result,key=lambda x:('旧报告' not in x[4],x[0],x[1])):

@@ -1,0 +1,16 @@
+{
+  "profile": "Duo",
+  "guide": "README.md",
+  "reference": [1125,2436],
+  "profiles": {
+    "Duo": [
+      ["普通竖屏",1125,2436,"portrait"],
+      ["Duo 竖屏",1878,2670,"widePortrait"],
+      ["Duo 横屏",2670,1878,"landscape"]
+    ],
+    "Phone": [
+      ["手机竖屏",1080,1920,"portrait"],
+      ["手机横屏",1920,1080,"landscape"]
+    ]
+  }
+}

@@ -12,7 +12,8 @@ var modelAsset = !hasModel || externalMesh ? null : AssetDatabase.LoadAssetAtPat
 if (!windowAsset || (hasModel && !externalMesh && !modelAsset))
     throw new System.InvalidOperationException("Window or model asset was not found.");
 
-var resolutions = new[] { new Vector2Int(1125, 2436), new Vector2Int(1878, 2670), new Vector2Int(2670, 1878) };
+var resolutions = new[] { __RESOLUTIONS__ };
+var modes = new[] { __MODES__ };
 for (var i = 0; i < resolutions.Length; i++)
 {
     var size = resolutions[i];
@@ -27,7 +28,7 @@ for (var i = 0; i < resolutions.Length; i++)
     Texture2D output = null;
     try
     {
-        var scale = Mathf.Min(size.x / (i == 2 ? 2436f : 1125f), size.y / (i == 2 ? 1125f : 2436f));
+        var scale = Mathf.Min(size.x / (size.x > size.y ? __RH__f : __RW__f), size.y / (size.x > size.y ? __RW__f : __RH__f));
         var cameraObject = new GameObject("Audit UI camera", typeof(Camera));
         SceneManager.MoveGameObjectToScene(cameraObject, scene);
         var camera = cameraObject.GetComponent<Camera>();
@@ -129,7 +130,7 @@ for (var i = 0; i < resolutions.Length; i++)
                 continue;
             var apply = type.GetMethod("Apply");
             type.GetMethod("RecordBase").Invoke(component, null);
-            apply.Invoke(component, new[] { System.Enum.ToObject(apply.GetParameters()[0].ParameterType, i == 0 ? 0 : i == 1 ? 2 : 1) });
+            apply.Invoke(component, new[] { System.Enum.ToObject(apply.GetParameters()[0].ParameterType, modes[i]) });
         }
 
         Canvas.ForceUpdateCanvases();
@@ -331,5 +332,5 @@ var sample = new Newtonsoft.Json.Linq.JObject();
         if (modelTarget) RenderTexture.ReleaseTemporary(modelTarget);
     }
 }
-return "Three model fixture captures written.";
+return "UI fixture captures written.";
 

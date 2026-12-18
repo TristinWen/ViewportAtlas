@@ -7,7 +7,7 @@ PROJECTS = {
     'LoveHouse': Path('D:/LoveHouse/LoveHouse.Unity'),
     'ChatRoom': Path('D:/ChatRoom/ChatRoom.Unity')
 }
-SIZES = {'A': [1125, 2436], 'B': [1878, 2670], 'C': [2670, 1878]}
+from settings import SIZES
 def load(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
