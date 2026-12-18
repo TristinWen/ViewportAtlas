@@ -1,0 +1,5 @@
+    var modelScene = EditorSceneManager.NewPreviewScene();
+    RenderTexture modelTarget = null;
+    Mesh sampleMesh = null;
+    Texture2D sampleTexture = null;
+    Material sampleMaterial = null;

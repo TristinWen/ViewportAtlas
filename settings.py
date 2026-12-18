@@ -32,6 +32,9 @@ def selection():
 def options(parser):
     parser.add_argument('--profile',help='settings.json 中的分辨率方案')
     parser.add_argument('--guide',help='随报告和 ZIP 分发的 Markdown 执行文档')
+    parser.add_argument('--adapter',choices=['auto','ugui','libra'],default='auto')
+    parser.add_argument('--root',help='Unity project root')
+    parser.add_argument('--config',help='Optional generic UGUI JSON overrides')
     args=parser.parse_args()
     configure(args.profile,args.guide)
     print(ACTIVE['profile'],ACTIVE['labels'],ACTIVE['guide'])

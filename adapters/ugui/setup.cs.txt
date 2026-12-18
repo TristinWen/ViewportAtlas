@@ -1,0 +1,8 @@
+        var localScaler = window.GetComponent<CanvasScaler>();
+        if (localScaler) localScaler.enabled = false;
+        var proof = new System.Collections.Generic.List<Graphic>();
+        var changes = 0;
+        __CONTENT__
+        Canvas.ForceUpdateCanvases();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+        Canvas.ForceUpdateCanvases();

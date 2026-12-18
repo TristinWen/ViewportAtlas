@@ -1,0 +1,2 @@
+if (!windowAsset) throw new System.InvalidOperationException("Missing UI prefab");
+var scaler = windowAsset.GetComponent<CanvasScaler>();

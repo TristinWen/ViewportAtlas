@@ -1,5 +1,5 @@
 """Read-only static checks and optional standalone Roslyn compile. Never launches Unity."""
-from recipes import *
+from adapters.libra.recipes import *
 from edit_preview import source
 import subprocess,tempfile,sys
 def verify():

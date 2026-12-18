@@ -2,11 +2,7 @@ import json, subprocess
 from pathlib import Path
 from PIL import Image, ImageStat
 HERE = Path(__file__).resolve().parent
-PROJECTS = {
-    'Hometown': Path('D:/Hometown/Hometown/Hometown.Unity'),
-    'LoveHouse': Path('D:/LoveHouse/LoveHouse.Unity'),
-    'ChatRoom': Path('D:/ChatRoom/ChatRoom.Unity')
-}
+PROJECTS = {}
 from settings import SIZES
 def load(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))

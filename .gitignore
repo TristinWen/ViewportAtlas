@@ -9,3 +9,9 @@
 !/bindings.json
 !/edit_rules.json
 !/settings.json
+!/adapters/
+!/adapters/*.py
+!/adapters/libra/
+!/adapters/ugui/
+!/adapters/*/*.py
+!/adapters/*/*.cs.txt

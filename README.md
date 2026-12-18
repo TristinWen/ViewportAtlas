@@ -4,13 +4,49 @@ Unity 双屏适配巡检工具。使用 ULoop 在编辑模式模拟宿主界面�
 
 ## 环境
 
-Windows、Python 3.10+、ripgrep、Pillow、Unity 2022.3 和 ULoop CLI。当前规则面向 Hometown、LoveHouse、ChatRoom 及其 Libra 包。需要本机另备项目和资源。
+Windows、Python 3.10+、ripgrep、Pillow、Unity 2022.3 和 ULoop CLI。Libra 适配器面向 Hometown、LoveHouse、ChatRoom 及其 Libra 包。需要本机另备项目和资源。
 
-- 在 duo.py 的 PROJECTS 配置三个项目根目录。
-- 在 recipes.py 的 SOFA 配置设施样例 FBX 及同目录贴图。缺失时记录待补。
+- 在 adapters/libra/projects.py 的 PROJECTS 配置三个项目根目录。
+- 在 adapters/libra/recipes.py 的 SOFA 配置设施样例 FBX 及同目录贴图。缺失时记录待补。
 - bindings.json 保存宿主与子项的映射。edit_rules.json 保存共享模拟规则和项目覆盖项。
 
-## 首次使用
+## 通用 UGUI 项目
+
+指定陌生 Unity 项目根目录会自动选择 ugui。省略根目录沿用 Libra 三项目模式。要在已登记的项目上强制走通用路径，显式添加 --adapter ugui。
+
+~~~powershell
+python -X utf8 edit_scan.py --root D:/MyGame
+python -X utf8 edit_preview.py --root D:/MyGame --plan-only
+python -X utf8 edit_preview.py --root D:/MyGame --host Assets/UI/A.prefab
+python -X utf8 edit_preview.py --root D:/MyGame --report
+~~~
+
+扫描支持 Assets 和嵌入式非 Unity 包里的文本序列化 UGUI Prefab，跟踪 RectTransform、根 Canvas、变体和嵌套引用。场景引用作为独立使用的线索。仅嵌套使用且没有根 Canvas 的资源默认随父级显示。名称不决定角色。场景内没有 Prefab 的 UI、二进制资源和 UI Toolkit 不在扫描范围内。脚本运行后才创建的内容需要额外配置。输出按项目路径隔离在 workspaces 下。
+
+扫描和截图都可传 --config local.json。每次运行使用同一配置。示例
+
+~~~json
+{
+  "defaults": {"author": "UI Team"},
+  "overrides": {
+    "Assets/UI/A.prefab": {
+      "role": "prefab", "layout": "partial", "body": "Card",
+      "reference": [1080, 1920], "match": 0.5,
+      "activate": ["Card"], "texts": {"Card/Label": "示例文字"}
+    },
+    "Assets/UI/B.prefab": {"role": "child"},
+    "Assets/UI/C.prefab": {"layout": "full", "fillRoot": true}
+  }
+}
+~~~
+
+优先使用显式 reference 和 match，其次读取根 CanvasScaler，缺少时按 1 像素每单位预览。外部场景 Canvas 的缩放可放在 defaults。full 检测漏底，partial 按 body 相对路径比较比例，未声明用途的界面交给人工复核。needs 可写明无法模拟的依赖，记录待补。角色支持 prefab、child、support。
+
+## 扩展适配器
+
+adapters/__init__.py 负责选择模块和输出目录。新增模块需注册 CLI 名称和工作区规则，实现 rules、scan、compile_plans、source、infer_layout、group、build，并声明 rescan。共享引擎处理分辨率、ULoop、离屏渲染、空图、几何检测、报告和导出。模块通过 header、scale、setup 及可选 allocate、release 模板定制场景。Libra 专用模拟和模型资源处理位于 adapters/libra。
+
+## Libra 首次使用
 
 在仓库目录运行以下命令，生成清单并离线核对配置。
 

@@ -1,0 +1,1 @@
+        var scale = Mathf.Min(size.x / (size.x > size.y ? __RH__f : __RW__f), size.y / (size.x > size.y ? __RW__f : __RH__f));

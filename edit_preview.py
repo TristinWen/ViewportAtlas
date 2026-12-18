@@ -7,25 +7,9 @@ import re
 import tempfile
 from duo import HERE, SIZES, load, save, call, image_gate
 
+from adapters import adapter_for, workspace
 from settings import ACTIVE,NAMES,selection,options
 LAYOUT={'full':'全屏','partial':'非全屏','unknown':'待确认'}
-
-def infer_layout(samples,opts):
-    if opts.get('layout')!='auto':return
-    opts['layout']='unknown'
-    # Infer a stable foreground panel, never infer fullscreen from opacity alone.
-    choices=[]
-    for path,x,y,a,b,check,masked,button in samples[0]['boxes']:
-        if masked or button or path.count('/')>1:continue
-        leaf=path.split('/')[-1].lower()
-        if leaf=='node_panels':continue
-        if not re.search(r'panel|dialog|popup|window|node_content|img_ui_tips_bg',leaf):continue
-        area=(a-x)*(b-y)/(math.prod(next(iter(SIZES.values()))))
-        if not .05<area<.91:continue
-        if all(sum(t[0]==path and not t[6] and t[3]>t[1] and t[4]>t[2] for t in s['boxes'])==1 for s in samples):
-            choices.append((area,path))
-    if len(choices)==1:
-        opts.update(layout='partial',body=choices[0][1],inferred=True)
 
 def measure(samples,options,rules):
     mode=options.get('layout','unknown')
@@ -35,7 +19,7 @@ def measure(samples,options,rules):
     baseline={}
     for index,((width,height),sample) in enumerate(zip(SIZES.values(),samples)):
         label=NAMES[index]
-        if not sample.get('verified') and (sample['graphics']<2 or sample['leak']>.998):
+        if not sample.get('verified') and (sample['graphics']<options.get('minGraphics',2) or sample['leak']>.998):
             raise ValueError(label+' 可见内容不足')
         if mode=='full' and sample['leak']>rules['leakFraction']:
             flags.append(f"{label} 全屏漏底 {sample['leak']:.1%}")
@@ -69,28 +53,11 @@ def measure(samples,options,rules):
     return flags
 
 def source(row,folder):
-    opts=row['options']
-    model=opts.get('model',row.get('model')) or {}
-    parts=model.get('parts',[])
-    path=model.get('path','')
-    if model.get('kind')=='avatar' and not path:
-        root='Packages/com.withme8.libra/Res/libra_player/Female'
-        path=root+'/Female_Skeleton.prefab'
-        parts=parts or [f'{root}/Female_{p}/LOD0/Female_{p}_LOD0.prefab' for p in ('Cloth','Head','Hair')]
-    if model and not path: raise ValueError('待指定本地模型资源和槽位')
-    fixture={k:opts.get(k,v) for k,v in dict(itemCount=3,framePhoto=False,texts={},images={},hidden=[],activate=[],particleTime=0,auto=False,listSample=False,icon="",photo="",title="",fade=False,display="",rawTarget="",videoTarget="").items()}
-    if type(fixture['itemCount']) is not int or not 1<=fixture['itemCount']<=10:raise ValueError('Invalid sample list size')
-    values=dict(DIFFUSE=model.get('texture',''),FIXTURE=json.dumps(fixture,ensure_ascii=False),WINDOW=row['prefab'],MODEL=path,OUT=folder.as_posix(),SLOT=model.get('slot',''),
-                BODY=opts.get('body',''),MOUNTS=json.dumps(opts.get('mounts',[]),ensure_ascii=False),
-                FILL=opts.get('fillRoot',row['role']=='window'),YAW=str(model.get('yaw',180)),
-                ELEVATION=str(model.get('elevation',0)),CAMERA_YAW=str(model.get('cameraYaw',0)))
-    code=(HERE/'edit.cs.txt').read_text(encoding='utf8')
-    code=code.replace('//MESH',(HERE/'mesh.cs.txt').read_text(encoding='utf8')).replace('//SAMPLES',(HERE/'samples.cs.txt').read_text(encoding='utf8'))
+    code=adapter_for(row).source(row,folder)
     code=code.replace('__RESOLUTIONS__',','.join(f'new Vector2Int({w},{h})' for w,h in SIZES.values()))
     code=code.replace('__MODES__',','.join(map(str,ACTIVE['variants'])))
     code=code.replace('__RW__',str(ACTIVE['ref'][0])).replace('__RH__',str(ACTIVE['ref'][1]))
-    code=code.replace('__PARTS__','new string[] {'+', '.join(map(json.dumps,parts))+'}')
-    return re.sub(r'__([A-Z_]+)__',lambda m:json.dumps(values[m[1]]),code)
+    return code
 
 def render(row,folder,rules):
     if not row['prefab']: raise ValueError('待定位 Window 的 Prefab')
@@ -106,12 +73,17 @@ def render(row,folder,rules):
     samples=[]
     for i,key in enumerate(SIZES):
         sample=load(folder/f'{i}.json')
+        if sample.pop('encoding',None)=='base64':
+            import base64
+            for box in sample['boxes']:
+                box[0]=base64.b64decode(box[0]).decode()
+            save(folder/f'{i}.json',sample)
         try:
             image_gate(folder/f'{i}.png',key)
         except RuntimeError as exc:
             if not opts.get('texts') or not sample.get('verified') or '空图' not in str(exc): raise
         samples.append(sample)
-    infer_layout(samples,opts)
+    adapter_for(row).infer_layout(samples,opts)
     flags=measure(samples,opts,rules)
     mode=opts.get('layout','unknown')
     layout=LAYOUT[mode]
@@ -122,7 +94,7 @@ def render(row,folder,rules):
     note=' · '.join(flags) or '待人工复核构图、间距与内容'
     if opts.get('auto'): note+=' · ULoop 模拟内容 · '+'、'.join(row.get('templates',[]))
     if opts.get('inferred'): note+=' · 主体推断 '+opts['body']
-    return dict(key=row['key'],script=row.get('source',''),screenshots=[(folder/f'{i}.png').as_posix() for i in range(len(SIZES))],group='Libra' if path.startswith('Packages/com.withme8.libra/') else project,
+    return dict(key=row['key'],script=row.get('source',''),screenshots=[(folder/f'{i}.png').as_posix() for i in range(len(SIZES))],group=adapter_for(row).group(row),shared=adapter_for(row).group(row)!=project,
                 title=row['host'],author=author,project=project,layout=layout,path=path,
                 kind=layout,meta=f'Author {author} · {project}',issue=bool(flags),note=note,
                 modelNote='ULoop 离屏模型样例' if opts.get('model',row.get('model')) else '',
@@ -134,6 +106,8 @@ def publish(rows,missing,simulation_page,target=FINAL):
     import base64,html,hashlib
     template=(HERE/'edit.html.in').read_text(encoding='utf8')
     template=template.replace('__PROFILE__',html.escape(ACTIVE['profile'])).replace('__COLS__',str(min(3,len(SIZES))))
+    groups=sorted({r[k] for r in rows for k in ('group','project')})
+    template=template.replace('__GROUPS__',''.join('<option>'+html.escape(g)+'</option>' for g in groups))
     counts=f'有效截图 {len(rows)} 组，待补 {len(missing)} 组。'
     for m in missing:
         counts+='\n'+m['project']+' / '+m['host']+' · '+m['reason']
@@ -173,20 +147,22 @@ def publish(rows,missing,simulation_page,target=FINAL):
     finally:
         temp.unlink(missing_ok=True)
 
-def update_report(rows,missing,simulation_page=None):
-    from simulation import build
-    if simulation_page is None:simulation_page=build(load(HERE/'edit_manifest.json'))
-    state=HERE/('report_state_'+ACTIVE['signature']+'.json')
+def update_report(rows,missing,simulation_page,base):
+    state=base/('report_state_'+ACTIVE['signature']+'.json')
     old=load(state) if state.exists() else dict(rows=[],missing=[])
     merged={r['key']:r for r in old['rows']}
     merged.update({r['key']:r for r in rows})
-    pending={(m['project'],m['host']):m for m in old['missing']}
-    for r in rows:pending.pop((r['project'],r['title']),None)
-    pending.update({(m['project'],m['host']):m for m in missing})
+    def identity(item):
+        return (item['project'],item.get('host',item.get('title')),item.get('path',''))
+    pending={identity(m):m for m in old['missing']}
+    for r in rows:
+        pending.pop(identity(r),None)
+        pending.pop((r['project'],r['title'],''),None)
+    pending.update({identity(m):m for m in missing})
     for key,r in list(merged.items()):
-        if (r['project'],r['title']) in pending:del merged[key]
+        if identity(r) in pending or (r['project'],r['title'],'') in pending:del merged[key]
     data=dict(rows=list(merged.values()),missing=list(pending.values()))
-    publish(data['rows'],data['missing'],simulation_page)
+    publish(data['rows'],data['missing'],simulation_page,base/FINAL.name)
     save(state,data)
 
 def checkpoint(out,rows,missing):
@@ -231,23 +207,26 @@ def main():
     parser.add_argument('--simulation-only',action='store_true')
     parser.add_argument('--plan-only',action='store_true',help='No Unity calls or screenshots')
     args=options(parser)
+    adapter,base,rules=workspace(args)
     if args.keep<1:parser.error('--keep must be positive')
     quick=args.quick or (not args.report and bool(args.host or args.selection))
     if quick:
         from quick import stitch,finish
-        if (HERE/'quick-runs').is_symlink() or (HERE/'quick-runs').exists() and (HERE/'quick-runs').resolve()!=HERE/'quick-runs':
+        if (base/'quick-runs').is_symlink() or (base/'quick-runs').exists() and (base/'quick-runs').resolve()!=base/'quick-runs':
             parser.error('quick-runs must be a local directory')
-    rules=load(HERE/'edit_rules.json')
-    manifest=load(HERE/'edit_manifest.json')
+    manifest=adapter.scan(rules) if adapter.rescan else load(base/'edit_manifest.json')
     wanted=selected_keys(args.selection,manifest)
-    from recipes import compile_plans
+    compile_plans=adapter.compile_plans
     plans={p['key']:p for p in compile_plans(manifest, persist=not quick)}
     if args.host:
         matched={r['project']+'/'+(r['host'] if r['role']=='window' else r['prefab']) for r in manifest
-                 if r['host']==args.host and r['role'] in ('window','prefab') and (not args.project or args.project==r['project'])}
+                 if args.host in (r['host'],r['prefab']) and r['role'] in ('window','prefab') and (not args.project or args.project==r['project'])}
         wanted=matched if wanted is None else wanted & matched
         if not wanted:parser.error('未找到指定的宿主')
     if args.simulation_only and wanted is None:wanted=set(plans)
+    if wanted==set():
+        print('No matching hosts')
+        return
     if wanted is not None:
         wanted={plans.get(k,{}).get('redirect',k) for k in wanted}
     if args.plan_only:
@@ -262,7 +241,7 @@ def main():
             checks[row['project'],plan.get('status','普通预览')]+=1
         print(checks)
         return
-    out=HERE/('quick-runs' if quick else 'previews')/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    out=base/('quick-runs' if quick else 'previews')/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     out.mkdir(parents=True)
     rows,missing=[],[]
     for project in rules['projects']:
@@ -298,8 +277,8 @@ def main():
         finish(out,rows,args.keep)
         if not rows:raise SystemExit(f'No valid screenshots. Check {out}/pending.json')
     else:
-        update_report(rows,missing)
-    print(out if quick else FINAL,len(rows),'groups',len(missing),'pending')
+        update_report(rows,missing,adapter.build(manifest),base)
+    print(out if quick else base/FINAL.name,len(rows),'groups',len(missing),'pending')
 
 if __name__=='__main__':
     main()

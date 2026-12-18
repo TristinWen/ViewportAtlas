@@ -2,8 +2,9 @@
 import re
 from collections import defaultdict,Counter
 from pathlib import Path
-from duo import HERE,PROJECTS,load,save
-from facility_fixture import bake
+from adapters.libra.projects import PROJECTS
+from duo import HERE,load,save
+from .facility_fixture import bake
 
 LIB='Packages/com.withme8.libra/Res/'
 UI=LIB+'libra_ui_prefab/'

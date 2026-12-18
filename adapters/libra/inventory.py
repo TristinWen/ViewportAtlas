@@ -1,7 +1,7 @@
 import re,json,subprocess
 from pathlib import Path
 out={}
-from duo import PROJECTS
+from adapters.libra.projects import PROJECTS
 projects={k.replace('ChatRoom','Chatroom'):v for k,v in PROJECTS.items()}
 for name,root in projects.items():
  p=Path(root)
@@ -41,5 +41,6 @@ for name,root in projects.items():
   rows.append(dict(window=k,author=author,source=f,path=path.replace('Packages/libra/','Packages/com.withme8.libra/'),group='Libra' if path.startswith('Packages/') else name))
  out[name]=rows
  print(name,len(rows),sum(bool(r['path']) for r in rows),flush=True)
-Path('inventory.json').write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf8')
+import sys
+(Path(sys.argv[1])/'inventory.json').write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf8')
 

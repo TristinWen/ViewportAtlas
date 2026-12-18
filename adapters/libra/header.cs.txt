@@ -1,0 +1,5 @@
+var hasModel = !string.IsNullOrEmpty(__MODEL__);
+var externalMesh = __MODEL__.EndsWith(".meshbin");
+var modelAsset = !hasModel || externalMesh ? null : AssetDatabase.LoadAssetAtPath<GameObject>(__MODEL__);
+if (!windowAsset || (hasModel && !externalMesh && !modelAsset))
+    throw new System.InvalidOperationException("Window or model asset was not found.");

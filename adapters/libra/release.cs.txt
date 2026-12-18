@@ -1,0 +1,5 @@
+        if (sampleMesh) UnityEngine.Object.DestroyImmediate(sampleMesh);
+        if (sampleTexture) UnityEngine.Object.DestroyImmediate(sampleTexture);
+        if (sampleMaterial) UnityEngine.Object.DestroyImmediate(sampleMaterial);
+        EditorSceneManager.ClosePreviewScene(modelScene);
+        if (modelTarget) RenderTexture.ReleaseTemporary(modelTarget);

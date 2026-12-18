@@ -1,0 +1,31 @@
+        float scale = 1f;
+        var reference = new Vector2(__WIDTH__, __HEIGHT__);
+        float match = __MATCH__;
+        var mode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        if (reference.x == 0 && scaler && scaler.enabled)
+        {
+            if (scaler.uiScaleMode == CanvasScaler.ScaleMode.ScaleWithScreenSize)
+            {
+                reference = scaler.referenceResolution;
+                match = scaler.matchWidthOrHeight;
+                mode = scaler.screenMatchMode;
+            }
+            else if (scaler.uiScaleMode == CanvasScaler.ScaleMode.ConstantPhysicalSize)
+            {
+                float dpi = Screen.dpi > 0 ? Screen.dpi : scaler.fallbackScreenDPI;
+                float units = scaler.physicalUnit == CanvasScaler.Unit.Points ? 72f :
+                    scaler.physicalUnit == CanvasScaler.Unit.Picas ? 6f :
+                    scaler.physicalUnit == CanvasScaler.Unit.Centimeters ? 2.54f :
+                    scaler.physicalUnit == CanvasScaler.Unit.Millimeters ? 25.4f : 1f;
+                scale = dpi / units;
+            }
+            else scale = scaler.scaleFactor;
+        }
+        if (reference.x > 0)
+        {
+            var sx = size.x / reference.x;
+            var sy = size.y / reference.y;
+            scale = mode == CanvasScaler.ScreenMatchMode.Expand ? Mathf.Min(sx,sy) :
+                mode == CanvasScaler.ScreenMatchMode.Shrink ? Mathf.Max(sx,sy) :
+                Mathf.Pow(sx,1f-match)*Mathf.Pow(sy,match);
+        }
