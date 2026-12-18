@@ -18,6 +18,15 @@
     "Hometown/FacilityDetailWindow": {
       "layout": "partial",
       "body": "node_facility_detail_content/node_demo/panel_facility_demo/img_bg"
+    },
+    "ChatRoom/Assets/Res/ui_prefab/player/ui_player_interact_invite.prefab": {
+      "fillRoot": true
+    },
+    "ChatRoom/FacilityFramePhotoDisplayWindow": {
+      "framePhoto": true
+    },
+    "LoveHouse/LoveIslandUpgradeWindow": {
+      "itemCount": 2
     }
   },
   "hostModels": {

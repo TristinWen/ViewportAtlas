@@ -17,7 +17,7 @@
                     var first = layout.transform.GetChild(0);
                     if (!first.name.ToLowerInvariant().Contains("item")) continue;
                     first.gameObject.SetActive(true);
-                    for (int n=1; n<3; n++)
+                    for (int n=1; n<(int)fixture["itemCount"]; n++)
                     {
                         var copy = UnityEngine.Object.Instantiate(first.gameObject,layout.transform,false);
                         copy.name = first.name + "_" + n;

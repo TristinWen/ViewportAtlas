@@ -49,8 +49,12 @@ for (var i = 0; i < resolutions.Length; i++)
         var canvasRect = (RectTransform)canvas.transform;
         canvasRect.sizeDelta = new Vector2(size.x / scale, size.y / scale);
         var window = (GameObject)PrefabUtility.InstantiatePrefab(windowAsset, scene);
-        var root = (RectTransform)window.transform;
+        var root = window.transform as RectTransform;
+        if (!root) throw new System.InvalidOperationException("No UI RectTransform on root");
+        var originalRect = (RectTransform)windowAsset.transform;
         root.SetParent(canvasRect, false);
+        root.anchoredPosition3D = originalRect.anchoredPosition3D;
+        root.sizeDelta = originalRect.sizeDelta;
         window.SetActive(true);
         camera.aspect = (float)size.x/size.y;
         if (__FILL__)
@@ -241,6 +245,22 @@ for (var i = 0; i < resolutions.Length; i++)
         slot.enabled = true;
         slot.color = Color.white;
         proof.Add(slot);
+        }
+        if ((bool)fixture["framePhoto"])
+        {
+            var photoView = (RectTransform)root.Find("ScrollView");
+            var frameNode = (RectTransform)photoView.Find("NodeContent");
+            var tex = frameNode.Find("RawImagePhoto").GetComponent<RawImage>().texture;
+            var frameGraphic = frameNode.GetComponent<Graphic>();
+            var displayControl = photoView.GetComponent<Libra.Client.ImageDisplay>();
+            var frameFlags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var dtype = displayControl.GetType();
+            dtype.GetField("mRectTransform",frameFlags).SetValue(displayControl,photoView);
+            dtype.GetField("mImage",frameFlags).SetValue(displayControl,frameGraphic);
+            frameNode.sizeDelta = new Vector2(photoView.rect.width,photoView.rect.width*tex.height/tex.width);
+            dtype.GetMethod("CalcScale",frameFlags).Invoke(displayControl,null);
+            var frameFactor = (float)dtype.GetField("mNormalStateMinScale",frameFlags).GetValue(displayControl);
+            frameNode.localScale = new Vector3(frameFactor,frameFactor,1f);
         }
         frame = RenderTexture.GetTemporary(size.x, size.y, 24, RenderTextureFormat.ARGB32);
         camera.targetTexture = frame;

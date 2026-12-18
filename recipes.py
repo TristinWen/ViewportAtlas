@@ -46,7 +46,7 @@ def tree(file):
             paths[norm(label)].add('@'+label)
     return {k:next(iter(v)) for k,v in paths.items() if len(v)==1}
 
-def compile_plans(rows):
+def compile_plans(rows, persist=True):
     rules=load(HERE/'edit_rules.json')
     bindings=load(HERE/'bindings.json')
     legacy=defaultdict(list);children=bindings['items']
@@ -141,7 +141,11 @@ def compile_plans(rows):
             slot=rules['slots'].get(name,'RawImageRenderer')
             if not node(slot):
                 target,file=rules['modelMounts'].get(name,('',''))
-                if not mount(node(target),UI+file):plan['block']='模型槽位未定位 '+slot
+                meta=Path(str(local(project,UI+file))+'.meta')
+                guid=re.search(r'^guid: (\w+)',meta.read_text(encoding='utf8'),re.M) if meta.is_file() else None
+                if guid and ('m_SourcePrefab: {fileID: 100100000, guid: '+guid[1]+',') in local(project,path).read_text(encoding='utf8'):
+                    opt['embedded']=True
+                elif not mount(node(target),UI+file):plan['block']='模型槽位未定位 '+slot
             model['slot']=slot
             if model['kind']=='facility':
                 model.update(path=mesh,texture=SOFA.with_name(SOFA.stem+'_D.png').as_posix(),yaw=150,elevation=15)
@@ -156,7 +160,7 @@ def compile_plans(rows):
         if '动画' in tags:opt.setdefault('particleTime',0.65)
         opt.update(rules['overrides'].get(key,{}))
         if plan.get('block'):plan['status']='待补资源'
-    save(HERE/'simulation_plans.json',plans)
+    if persist:save(HERE/'simulation_plans.json',plans)
     return plans
 if __name__=='__main__':
     plans=compile_plans(load(HERE/'edit_manifest.json'))

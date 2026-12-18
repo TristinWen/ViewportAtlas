@@ -78,7 +78,8 @@ def source(row,folder):
         path=root+'/Female_Skeleton.prefab'
         parts=parts or [f'{root}/Female_{p}/LOD0/Female_{p}_LOD0.prefab' for p in ('Cloth','Head','Hair')]
     if model and not path: raise ValueError('待指定本地模型资源和槽位')
-    fixture={k:opts.get(k,v) for k,v in dict(texts={},images={},hidden=[],activate=[],particleTime=0,auto=False,listSample=False,icon="",photo="",title="",fade=False,display="",rawTarget="",videoTarget="").items()}
+    fixture={k:opts.get(k,v) for k,v in dict(itemCount=3,framePhoto=False,texts={},images={},hidden=[],activate=[],particleTime=0,auto=False,listSample=False,icon="",photo="",title="",fade=False,display="",rawTarget="",videoTarget="").items()}
+    if type(fixture['itemCount']) is not int or not 1<=fixture['itemCount']<=10:raise ValueError('Invalid sample list size')
     values=dict(DIFFUSE=model.get('texture',''),FIXTURE=json.dumps(fixture,ensure_ascii=False),WINDOW=row['prefab'],MODEL=path,OUT=folder.as_posix(),SLOT=model.get('slot',''),
                 BODY=opts.get('body',''),MOUNTS=json.dumps(opts.get('mounts',[]),ensure_ascii=False),
                 FILL=opts.get('fillRoot',row['role']=='window'),YAW=str(model.get('yaw',180)),
@@ -130,7 +131,7 @@ def render(row,folder,rules):
 FINAL=HERE/'Duo-界面适配清单.html'
 
 def publish(rows,missing,simulation_page,target=FINAL):
-    import base64,html
+    import base64,html,hashlib
     template=(HERE/'edit.html.in').read_text(encoding='utf8')
     template=template.replace('__PROFILE__',html.escape(ACTIVE['profile'])).replace('__COLS__',str(min(3,len(SIZES))))
     counts=f'有效截图 {len(rows)} 组，待补 {len(missing)} 组。'
@@ -144,11 +145,28 @@ def publish(rows,missing,simulation_page,target=FINAL):
     try:
         with temp.open('w',encoding='utf8') as stream:
             stream.write(before)
-            for row in rows:
+            stream.write('</script>\n')
+            metadata=[];assets={}
+            for idx,row in enumerate(rows):
                 item=row.copy()
                 paths=item.pop('screenshots')
                 if len(paths)!=len(SIZES):raise ValueError('截图数量不匹配 '+row['title'])
-                item['imgs']=['data:image/png;base64,'+base64.b64encode(Path(f).read_bytes()).decode('ascii') for f in paths]
+                item['imgs']=[]
+                for i,f in enumerate(paths):
+                    payload=Path(f).read_bytes()
+                    digest=hashlib.sha256(payload).digest()
+                    if digest in assets:
+                        item['imgs'].append(assets[digest])
+                        continue
+                    key=f'png-{idx}-{i}'
+                    assets[digest]=key
+                    item['imgs'].append(key)
+                    stream.write(f'<script type="application/octet-stream" id="{key}">')
+                    stream.write(base64.b64encode(payload).decode('ascii'))
+                    stream.write('</script>\n')
+                metadata.append(item)
+            stream.write('<script>\n')
+            for item in metadata:
                 stream.write('rows.push('+json.dumps(item,ensure_ascii=False).replace('<',r'\u003c')+');\n')
             stream.write(after)
         temp.replace(target)
@@ -184,19 +202,51 @@ def selected_keys(path,manifest):
     if keys-known:raise ValueError('清单已变化，请重新导出 '+str(keys-known))
     return keys
 
+def wait_editor(project, timeout=60):
+    import time
+    deadline=time.monotonic()+timeout
+    while True:
+        try:
+            status=call(project,'status')
+        except RuntimeError as exc:
+            try:status=json.loads(str(exc))
+            except ValueError:raise exc
+        if status.get('IsPlaying') or status.get('UnityProcessRunning') is False:
+            return '需打开对应 Unity 项目并保持编辑模式'
+        if status.get('Ready') and status.get('IsPlaying') is False:return ''
+        if time.monotonic()>=deadline:
+            return str(status.get('Message') or status.get('State') or '编辑器尚未就绪')[:200]
+        time.sleep(3)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument('--quick',action='store_true',help='Only local screenshots and contact sheets')
+    modes.add_argument('--report',action='store_true',help='Merge results into the full HTML')
+    parser.add_argument('--keep',type=int,default=3,help='Recent completed quick runs to keep')
+    parser.add_argument('--items',type=int,choices=range(1,11),help='Sample list length')
     parser.add_argument('--project')
     parser.add_argument('--host')
     parser.add_argument('--selection')
     parser.add_argument('--simulation-only',action='store_true')
     parser.add_argument('--plan-only',action='store_true',help='No Unity calls or screenshots')
     args=options(parser)
+    if args.keep<1:parser.error('--keep must be positive')
+    quick=args.quick or (not args.report and bool(args.host or args.selection))
+    if quick:
+        from quick import stitch,finish
+        if (HERE/'quick-runs').is_symlink() or (HERE/'quick-runs').exists() and (HERE/'quick-runs').resolve()!=HERE/'quick-runs':
+            parser.error('quick-runs must be a local directory')
     rules=load(HERE/'edit_rules.json')
     manifest=load(HERE/'edit_manifest.json')
     wanted=selected_keys(args.selection,manifest)
     from recipes import compile_plans
-    plans={p['key']:p for p in compile_plans(manifest)}
+    plans={p['key']:p for p in compile_plans(manifest, persist=not quick)}
+    if args.host:
+        matched={r['project']+'/'+(r['host'] if r['role']=='window' else r['prefab']) for r in manifest
+                 if r['host']==args.host and r['role'] in ('window','prefab') and (not args.project or args.project==r['project'])}
+        wanted=matched if wanted is None else wanted & matched
+        if not wanted:parser.error('未找到指定的宿主')
     if args.simulation_only and wanted is None:wanted=set(plans)
     if wanted is not None:
         wanted={plans.get(k,{}).get('redirect',k) for k in wanted}
@@ -206,27 +256,24 @@ def main():
         for row in manifest:
             if row['role'] not in ('window','prefab'):continue
             if args.project and args.project!=row['project']:continue
-            if args.host and args.host!=row['host']:continue
             key=row['project']+'/'+(row['host'] if row['role']=='window' else row['prefab'])
             if wanted is not None and key not in wanted:continue
             plan=plans.get(key,{})
             checks[row['project'],plan.get('status','普通预览')]+=1
         print(checks)
         return
-    out=HERE/'previews'/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    out=HERE/('quick-runs' if quick else 'previews')/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     out.mkdir(parents=True)
     rows,missing=[],[]
     for project in rules['projects']:
         if args.project and project!=args.project: continue
         if wanted and not any(k.startswith(project+'/') for k in wanted):continue
         try:
-            status=call(project,'status')
-            error='' if status.get('Ready') and status.get('IsPlaying') is False else '需编辑模式'
+            error=wait_editor(project)
         except Exception as e:
             error=str(e)[:200]
         for i,row in enumerate(manifest):
             if row['project']!=project or row['role'] not in ('window','prefab'): continue
-            if args.host and args.host!=row['host']: continue
             key=project+'/'+(row['host'] if row['role']=='window' else row['prefab'])
             if wanted is not None and key not in wanted:continue
             row=dict(row,key=key)
@@ -238,13 +285,21 @@ def main():
             try:
                 if plan.get('block'):raise ValueError(plan['block'])
                 if error: raise ValueError(error)
-                rows.append(render(row,out/str(i),rules))
+                if args.items is not None:
+                    row['options']['itemCount']=args.items
+                result=render(row,out/str(i),rules)
+                if quick:stitch(result)
+                rows.append(result)
             except Exception as exc:
                 missing.append(dict(project=project,host=row['host'],path=row['prefab'],reason=str(exc)[:450],simulation=row.get('simulation',[]),author=row['author']))
             if (len(rows)+len(missing))%10==0:checkpoint(out,rows,missing)
         checkpoint(out,rows,missing)
-    update_report(rows,missing)
-    print(FINAL,len(rows),'groups',len(missing),'pending')
+    if quick:
+        finish(out,rows,args.keep)
+        if not rows:raise SystemExit(f'No valid screenshots. Check {out}/pending.json')
+    else:
+        update_report(rows,missing)
+    print(out if quick else FINAL,len(rows),'groups',len(missing),'pending')
 
 if __name__=='__main__':
     main()

@@ -13,7 +13,10 @@ const el=id=>document.getElementById(id);
 const coverage=__COVERAGE__;
 el('coverage').textContent=coverage;
 const labels=atlasConfig.labels;
-const imageUrl=i=>i;
+function imageUrl(i){
+ if(i.startsWith('data:'))return i;
+ return 'data:image/png;base64,'+document.getElementById(i).textContent;
+}
 let tab=rows.some(r=>r.issue)?"issues":"review",page=0;
 for(const a of [...new Set(rows.map(r=>r.author))].sort())el('author').add(new Option(a,a));
 el('author').onchange=el('layout').onchange=()=>{page=0;show()};

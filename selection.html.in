@@ -50,6 +50,7 @@ function initBatch(data,scope){
    const items=[...picked].map((k,n)=>{
     const x=byKey.get(k),dir='images/'+String(n+1).padStart(3,'0')+'_'+(x.project+'_'+x.host).replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,85);
     const screenshots=(x.screenshots||[]).map((src,i)=>{
+     if(src.startsWith('png-'))src=imageUrl(src);
      if(!src.startsWith('data:image/png;base64,'))throw Error('缺少内嵌截图 '+k);
      const path=dir+"/"+String(i+1).padStart(2,"0")+"_"+sizes[i].replace(/[^0-9]+/g,"_")+".png";
      const str=atob(src.slice(22)),bytes=new Uint8Array(str.length);

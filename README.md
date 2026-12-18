@@ -26,7 +26,21 @@ python -X utf8 edit_preview.py --simulation-only --plan-only
 python -X utf8 edit_preview.py --project Hometown --host ProfileWindow
 ~~~
 
-打开 Duo-界面适配清单.html 查看结果。模拟样例不能替代运行时切屏和镜头验证。批量执行及任务包说明见 [README.md](README.md)。
+指定 --host 或 --selection 时默认快速验证。终端打印每个宿主的 preview.jpg，直接打开即可核对各分辨率。2 到 10 个有效宿主还会生成一张总览图。原始 PNG 和尺寸数据保存在 quick-runs 下。不会更新全量 HTML 或生成 ZIP。
+
+## 快速验证
+
+~~~powershell
+python -X utf8 edit_preview.py --selection "D:/任务/tasks.json" --keep 5
+python -X utf8 edit_preview.py --project LoveHouse --host LoveIslandUpgradeWindow --items 3
+~~~
+
+- --quick 可强制仅截图。--report 可将指定宿主合并到全量 HTML。未指定宿主或任务包的批量巡检沿用全量报告流程。
+- --keep 默认保留最近 3 批。成功生成新预览后，只清理 quick-runs 内带完成标记的旧批次工具输出，不清理全量报告资源。长期保留的截图请另存。
+- --items 可指定 1 至 10 行样例，适用于开启列表模拟且只有一个 Item 模板的布局。恋爱岛升级默认两行，可用三行做压力验证。
+- 编辑器重载时最多等待约一分钟。执行失败或空图可在对应批次 pending.json 查看原因。
+
+全量报告为 Duo-界面适配清单.html。模拟样例不能替代运行时切屏和镜头验证。批量执行及任务包说明见 [README.md](README.md)。
 
 ## 分辨率与执行说明
 
