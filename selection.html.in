@@ -1,0 +1,71 @@
+<style>
+#batch{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:#fff;border:1px solid #d6e1eb;padding:12px;border-radius:10px;margin:12px 0}
+#batch button{font:inherit;border:1px solid #c2d5de;border-radius:6px;background:white;color:#183349;cursor:pointer;padding:7px 12px}
+#batch button.export{background:#116c65;color:white}#batch button:disabled{opacity:.45;cursor:default}
+#batch strong{margin-right:auto}.pick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0;color:#116c65}
+.pick input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#116c65}.pick input[type=text]{min-width:90px;width:100%;max-width:420px;padding:6px;margin:0;border:1px solid #cfdee7;border-radius:5px;box-sizing:border-box}
+</style>
+<div id="batch"><strong id="picked"></strong><button id="addMatches">全选筛选结果</button><button id="removeMatches">取消筛选结果</button><button id="clearPicks">清空选择</button><button class="export" id="jsonOut">导出 ZIP · JSON</button><button id="mdOut">导出 ZIP · Markdown</button></div>
+<script>
+function initBatch(data,scope){
+ const id=s=>document.getElementById(s),storeKey='duo.batch.'+location.pathname;
+ const byKey=new Map(data.map(x=>[x.key,x]));
+ let old={},matches=[];
+ try{old=JSON.parse(localStorage.getItem(storeKey)||'{}')}catch{}
+ const picked=new Set((old.keys||[]).filter(k=>byKey.has(k))),notes=old.notes||{};
+ function update(){
+  for(const input of document.querySelectorAll('input[data-pick]'))input.checked=picked.has(input.dataset.pick);
+  id('picked').textContent='已选 '+picked.size+' 项 · 当前筛选 '+matches.length+' 项';
+  id('jsonOut').disabled=id('mdOut').disabled=!picked.size;
+  try{localStorage.setItem(storeKey,JSON.stringify({keys:[...picked],notes}))}catch{}
+ }
+ function control(item){
+  const wrap=document.createElement('div'),box=document.createElement('input'),label=document.createElement('label'),note=document.createElement('input');
+  wrap.className='pick';box.type='checkbox';box.dataset.pick=item.key;box.checked=picked.has(item.key);
+  label.append(box,' 选取 '+item.project);note.type='text';note.placeholder='给 AI 的备注（可选）';note.value=notes[item.key]||'';
+  box.onchange=()=>{if(box.checked)picked.add(item.key);else picked.delete(item.key);update()};
+  note.oninput=()=>{notes[item.key]=note.value;update()};
+  wrap.append(label,note);return wrap;
+ }
+ id('addMatches').onclick=()=>{for(const x of matches)picked.add(x.key);update()};
+ id('removeMatches').onclick=()=>{for(const x of matches)picked.delete(x.key);update()};
+ id('clearPicks').onclick=()=>{picked.clear();update()};
+ function download(format){
+  try{
+   const stamp=new Date().toISOString(),enc=new TextEncoder(),files=[],directory=[];
+   const table=Uint32Array.from({length:256},(_,v)=>{for(let i=0;i<8;i++)v=(v>>>1)^((v&1)?0xedb88320:0);return v});
+   let offset=0;
+   function header(n){const b=new Uint8Array(n),v=new DataView(b.buffer);return {b,u:(i,x)=>v.setUint16(i,x,true),l:(i,x)=>v.setUint32(i,x,true)}}
+   function add(name,data){
+    const path=enc.encode(name),bytes=typeof data==='string'?enc.encode(data):data;
+    if(offset+bytes.length>0xff000000||directory.length>=65534)throw Error('文件过大，请分批导出');
+    let crc=0xffffffff;for(let i=0;i<bytes.length;i++)crc=(crc>>>8)^table[(crc^bytes[i])&255];crc^=0xffffffff;
+    const h=header(30);h.l(0,0x04034b50);h.u(4,20);h.u(6,2048);h.u(12,33);h.l(14,crc);h.l(18,bytes.length);h.l(22,bytes.length);h.u(26,path.length);
+    const c=header(46);c.l(0,0x02014b50);c.u(4,20);c.b.set(h.b.subarray(4),6);c.l(42,offset);
+    files.push(new Blob([h.b,path,bytes]));directory.push(new Blob([c.b,path]));offset+=30+path.length+bytes.length;
+   }
+   const sizes=['普通竖屏 1125×2436','Duo 竖屏 1878×2670','Duo 横屏 2670×1878'];
+   const items=[...picked].map((k,n)=>{
+    const x=byKey.get(k),dir='images/'+String(n+1).padStart(3,'0')+'_'+(x.project+'_'+x.host).replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,85);
+    const screenshots=(x.screenshots||[]).map((src,i)=>{
+     if(!src.startsWith('data:image/png;base64,'))throw Error('缺少内嵌截图 '+k);
+     const path=dir+'/'+['01_portrait','02_duo_portrait','03_duo_landscape'][i]+'.png';
+     const str=atob(src.slice(22)),bytes=new Uint8Array(str.length);
+     for(let j=0;j<str.length;j++)bytes[j]=str.charCodeAt(j);
+     add(path,bytes);return path;
+    });
+    return {...x,comment:notes[k]||'',screenshots};
+   });
+   const guide=['# Unity Duo 界面适配任务','先读 tasks.'+format+'，共 '+items.length+' 项。图片相对清单所在目录，保持目录结构。按需打开图片。',scope==='review'?'截图来自 Unity 编辑模式离屏模拟，列表、模型、姿势、镜头和数据可能为样例。人工审核表示尚未确认，不代表有缺陷。':'这是模拟准备清单，尚未实拍，不含截图。检查资源和挂点，不据此判定适配异常。','截图顺序为 '+sizes.join('、')+'。检查横屏越界、遮挡、拉伸、镜头裁切。全屏背景铺满，非全屏主体保持比例，允许露底。Panel 和 Item 挂回宿主检查。','comment 是审核人备注，note 是检测线索。优先核对备注，结合截图和实际源代码判断。path 和 script 相对于对应 Unity 项目根目录。Packages/com.withme8.libra 为共享包，修改时检查跨项目影响。','仅按接收者授权的范围分析或修改。没有源码时列出建议，不声称已修复。逐项说明问题、依据、修改和三分辨率验证状态，无法验证时明确标记。'].join('\n\n');
+   add('README.md',guide);
+   if(format==='json')add('tasks.json',JSON.stringify({schema:'duo-selection-v1',scope,created:stamp,count:items.length,guide:'README.md',sizes,items},null,2));
+   else add('tasks.md',['# Duo 批量处理清单','请先阅读 [任务说明](README.md)',...items.map(x=>['## '+x.project+' / '+x.host,'作者 '+x.author,'资源 '+x.path,x.script?'脚本 '+x.script:'','状态 '+x.status,x.layout,x.note,x.model,x.comment?'审核人备注 '+x.comment:'',...x.screenshots.map((src,i)=>'!['+sizes[i]+']('+src+')')].filter(Boolean).join('\n\n'))].join('\n\n'));
+   const index=new Blob(directory),end=header(22);end.l(0,0x06054b50);end.u(8,directory.length);end.u(10,directory.length);end.l(12,index.size);end.l(16,offset);
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([...files,index,end.b],{type:'application/zip'}));
+   a.download='Duo-'+scope+'-'+format+'-'+stamp.replace(/[^0-9]/g,'')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }catch(e){alert('导出失败 '+e.message)}
+ }
+ id('jsonOut').onclick=()=>download('json');id('mdOut').onclick=()=>download('md');
+ return {control,filter(items){matches=items;update()}};
+}
+</script>

@@ -1,0 +1,125 @@
+        var changes = 0;
+        if ((bool)fixture["auto"])
+        {
+            foreach (var hide in fixture["hidden"])
+            {
+                var target = root.Find((string)hide);
+                if (target) target.gameObject.SetActive(false);
+            }
+            foreach (var group in window.GetComponentsInChildren<CanvasGroup>(false))
+                if (group.alpha < 0.01f && (group.transform == root || group.transform.parent == root))
+                    group.alpha = 1f;
+            if ((bool)fixture["listSample"])
+            {
+                foreach (var layout in window.GetComponentsInChildren<LayoutGroup>(false))
+                {
+                    if (layout.transform.childCount != 1) continue;
+                    var first = layout.transform.GetChild(0);
+                    if (!first.name.ToLowerInvariant().Contains("item")) continue;
+                    first.gameObject.SetActive(true);
+                    for (int n=1; n<3; n++)
+                    {
+                        var copy = UnityEngine.Object.Instantiate(first.gameObject,layout.transform,false);
+                        copy.name = first.name + "_" + n;
+                    }
+                    changes++;
+                }
+            }
+            foreach (var slider in window.GetComponentsInChildren<Slider>(false))
+                if (!slider.interactable || slider.name.ToLowerInvariant().Contains("progress"))
+                    slider.normalizedValue = 0.62f;
+            var icon = AssetDatabase.LoadAssetAtPath<Sprite>((string)fixture["icon"]);
+            var reward = AssetDatabase.LoadAssetAtPath<Texture2D>((string)fixture["icon"]);
+            var diamond = AssetDatabase.LoadAssetAtPath<Texture2D>(((string)fixture["icon"]).Replace("gold_coin.png","diamond_score.png"));
+            var iconIndex = 0;
+            var photo = AssetDatabase.LoadAssetAtPath<Texture2D>((string)fixture["photo"]);
+            foreach (var graphic in window.GetComponentsInChildren<Graphic>(false))
+            {
+                if (!graphic.enabled || proof.Contains(graphic)) continue;
+                var label = graphic.name.ToLowerInvariant();
+                if (label.Contains("placeholder") || graphic.GetComponentInParent<InputField>() || graphic.GetComponentInParent<TMPro.TMP_InputField>()) continue;
+                var legacyText = graphic as Text;
+                var richText = graphic as TMPro.TMP_Text;
+                if (legacyText || richText)
+                {
+                    var current = legacyText ? legacyText.text : richText.text;
+                    if (!string.IsNullOrWhiteSpace(current) && current != "New Text" && current != "Text" && current != "New Text (TMP)") continue;
+                    var value = "示例内容";
+                    if (label.Contains("time") || label.Contains("duration")) value = "01:23:45";
+                    else if (label.Contains("price") || label.Contains("cost")) value = "1,280";
+                    else if (label.Contains("level") || label.Contains("lv")) value = "Lv.24";
+                    else if (label.Contains("count") || label.Contains("num") || label.Contains("amount")) value = "128";
+                    else if (label.Contains("name") || label.Contains("nick")) value = "星月小岛";
+                    else if (label.Contains("desc") || label.Contains("content") || label.Contains("tips")) value = "完成今日任务后即可领取奖励";
+                    else if (label.Contains("title")) value = string.IsNullOrEmpty((string)fixture["title"]) ? "活动详情" : (string)fixture["title"];
+                    else if (label.Contains("btn") || graphic.GetComponentInParent<Button>()) value = "确定";
+                    if (legacyText) legacyText.text = value;
+                    else richText.text = value;
+                    changes++;
+                }
+                var image = graphic as Image;
+                if (image && !image.sprite && icon && (label.Contains("icon") || label.Contains("avatar") || label.Contains("reward")))
+                {
+                    image.sprite = icon;
+                    changes++;
+                }
+                if (image && image.type == Image.Type.Filled && label.Contains("progress"))
+                    image.fillAmount = 0.62f;
+                var raw = graphic as RawImage;
+                if (raw && !raw.texture && reward && label == "img_icon")
+                {
+                    raw.texture = diamond && iconIndex++ % 2 == 1 ? diamond : reward;
+                    changes++;
+                }
+                if (raw && !raw.texture && photo && (label.Contains("photo") || label.Contains("avatar") || label.Contains("preview") || label.Contains("banner")))
+                {
+                    raw.texture = photo;
+                    changes++;
+                }
+            }
+            var rawTarget = (string)fixture["rawTarget"];
+            var videoTarget = (string)fixture["videoTarget"];
+            var media = string.IsNullOrEmpty(rawTarget) ? videoTarget : rawTarget;
+            if (!string.IsNullOrEmpty(media))
+            {
+                var surface = root.Find(media);
+                if (!surface || !photo) throw new System.InvalidOperationException("Missing media slot " + media);
+                for (var t = surface; t && t != root; t = t.parent) t.gameObject.SetActive(true);
+                var presenter = surface.GetComponent<RawImage>();
+                if (!presenter && !string.IsNullOrEmpty(videoTarget))
+                {
+                    var still = new GameObject("Video sample",typeof(RectTransform),typeof(RawImage));
+                    SceneManager.MoveGameObjectToScene(still,scene);
+                    presenter = still.GetComponent<RawImage>();
+                    presenter.rectTransform.SetParent(surface,false);
+                    presenter.rectTransform.anchorMin = Vector2.zero;
+                    presenter.rectTransform.anchorMax = Vector2.one;
+                    presenter.rectTransform.sizeDelta = Vector2.zero;
+                }
+                if (!presenter) throw new System.InvalidOperationException("Missing RawImage " + media);
+                presenter.texture = photo;
+                presenter.enabled = true;
+                var fit = presenter.GetComponent<AspectRatioFitter>();
+                if (fit) fit.aspectRatio = (float)photo.width/photo.height;
+                proof.Add(presenter);
+            }
+            var display = (string)fixture["display"];
+            if (!string.IsNullOrEmpty(display))
+            {
+                var holder = root.Find(display) as RectTransform;
+                if (!holder || !photo) throw new System.InvalidOperationException("Image source missing");
+                var picture = new GameObject("SampleGraphic",typeof(RectTransform),typeof(RawImage));
+                SceneManager.MoveGameObjectToScene(picture,scene);
+                var raw = picture.GetComponent<RawImage>();
+                raw.rectTransform.SetParent(holder,false);
+                raw.texture = photo;
+                var factor = Mathf.Min(holder.rect.width / photo.width, holder.rect.height / photo.height);
+                raw.rectTransform.sizeDelta = new Vector2(photo.width,photo.height) * factor;
+                proof.Add(raw);
+            }
+            if ((bool)fixture["fade"])
+            {
+                var bg = root.Find("loading_bg").GetComponent<Graphic>();
+                bg.color = new Color(0f,0f,0f,0.65f);
+            }
+        }

@@ -1,0 +1,4614 @@
+{
+  "hosts": [
+    {
+      "project": "ChatRoom",
+      "host": "ChainChorusMainWindow",
+      "children": [
+        "ChainChorusLyricPanel",
+        "ChainChorusModeSheetPanel",
+        "ChainChorusStatusTipPanel",
+        "MainPlayerItem",
+        "RoomBottomButtonsPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Bar.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Buttons.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Cards.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Chrome.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Events.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Grab.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Hud.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_Recover.cs",
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusMainWindow_SignUp.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "FacilitySuitChildInfoWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/FacilitySuitChildInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilitySuitChildInfoWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/FacilitySuitChildInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilitySuitChildInfoWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/FacilitySuitChildInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "OutfitPreviewWindow",
+      "children": [
+        "OutfitPreviewItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/OutfitPreview/OutfitPreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "DressUpShoppingCarWindow",
+      "children": [
+        "DressUpShoppingCarItem",
+        "DressUpShoppingCarPriceItem",
+        "DressUpShoppingCarPricePanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/DressUpShoppingCarWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "DressUpShoppingCarWindow",
+      "children": [
+        "DressUpShoppingCarItem",
+        "DressUpShoppingCarPriceItem",
+        "DressUpShoppingCarPricePanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/DressUpShoppingCarWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "HomeTownBagMainUIWindow",
+      "children": [
+        "BagFacilitiesItem",
+        "BagFacilitiesSuitItem",
+        "BagFacilitiesSuitUIPanel",
+        "BagItem",
+        "BagMainSubTabItem",
+        "CurrencyItem",
+        "CurrencyPanel",
+        "HomeTownBagFacilitiesItem",
+        "HomeTownBagFacilitiesUIPanel",
+        "HomeTownBagItem",
+        "HomeTownBagMainTabItem",
+        "HomeTownBagNormalPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Bag/HomeTownBagMainUIWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "InteractionReturnRewardWindow",
+      "children": [
+        "GoodsItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/InteractionReturnRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "InteractionWindow",
+      "children": [
+        "EmotionChangedItem",
+        "GiftItem",
+        "GiftObtainItem",
+        "InteractItem",
+        "IntimacyChangedItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InteractionUI/InteractionWindow.cs",
+        "Assets/Scripts/Game/Client/UI/InteractionUI/InteractionWindow_IslanderChange.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderInvitationIslandLandingWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/IslanderInvitationIslandLandingWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "OwnerUpgradeUnlockPreviewWindow",
+      "children": [
+        "OwnerUpgradeUnlockPreviewItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/User/OwnerUpgradeUnlockPreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIDingDongTreeLevelWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/User/UIDingDongTreeLevelWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIHotSpringMainWindow",
+      "children": [
+        "ChatPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/HotSpring/UIHotSpringMainWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UserUpgradeWindow",
+      "children": [
+        "GoodsItem",
+        "UserUpgradeUnlockItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/User/UserUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "DressUpShoppingCarWindow",
+      "children": [
+        "DressUpShoppingCarItem",
+        "DressUpShoppingCarPriceItem",
+        "DressUpShoppingCarPricePanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/DressUpShoppingCarWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "RibbonWishRecordMoreWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Ribbon/RibbonWishRecordMoreWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UILoveValueProgressWindow",
+      "children": [
+        "UILoveValueProgressSectionItem",
+        "UILoveValueProgressTaskItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/LoveValueProgress/UILoveValueProgressWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "DressUpWindow",
+      "children": [
+        "DressUpActivityItem",
+        "DressUpActivityPanel",
+        "DressUpBagItem",
+        "DressUpBagPanel",
+        "DressUpBagPartTabItem",
+        "DressUpBagSubTabItem",
+        "DressUpHairColorItem",
+        "DressUpHairColorRegionItem",
+        "DressUpPartTabItem",
+        "DressUpShopChooseHairColorPanel",
+        "DressUpShopItem",
+        "DressUpShopPanel",
+        "DressUpSkinColorItem",
+        "DressUpSubTabItem",
+        "DressUpUpLoadShowPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Align.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Avatar.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Bag.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Camera.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Display.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_HairColor.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_History.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Photo.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Save.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Shop.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Wear.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "OutfitPreviewWindow",
+      "children": [
+        "OutfitPreviewItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/OutfitPreview/OutfitPreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "PlayerSkinSuitChildInfoWindow",
+      "children": [
+        "PlayerSkinSuitAnimationTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/PlayerSkinSuitChildInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "ProfileWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Profile/ProfileWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "DressUpWindow",
+      "children": [
+        "DressUpActivityItem",
+        "DressUpActivityPanel",
+        "DressUpBagItem",
+        "DressUpBagPanel",
+        "DressUpBagPartTabItem",
+        "DressUpBagSubTabItem",
+        "DressUpHairColorItem",
+        "DressUpHairColorRegionItem",
+        "DressUpPartTabItem",
+        "DressUpShopChooseHairColorPanel",
+        "DressUpShopItem",
+        "DressUpShopPanel",
+        "DressUpSkinColorItem",
+        "DressUpSubTabItem",
+        "DressUpUpLoadShowPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Align.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Avatar.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Bag.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Camera.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Display.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_HairColor.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_History.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Photo.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Save.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Shop.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Wear.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallFarmWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallFarmWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallForestWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallForestWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallOceanWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallOcenaWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilityDetailWindow",
+      "children": [
+        "FacilityDemoPanel",
+        "FacilityTagItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Shop/FacilityDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilityShopConfirmPurchaseWindow",
+      "children": [
+        "FacilityDemoPanel",
+        "FacilityDropdownItem",
+        "FacilityDropdownPanel",
+        "FacilityTagItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Shop/FacilityShopConfirmPurchaseWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "OutfitPreviewWindow",
+      "children": [
+        "OutfitPreviewItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/OutfitPreview/OutfitPreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerSkinSuitChildInfoWindow",
+      "children": [
+        "PlayerSkinSuitAnimationTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/PlayerSkinSuitChildInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ProfileWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Profile/ProfileWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ResultWindow",
+      "children": [
+        "PlayerItem",
+        "ResultPlayerInfoBoardItem",
+        "ResultTheFirstBoard"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/UI/Result/ResultWindow.cs",
+        "Assets/Scripts/Game/Client/MiniGame/UI/Result/ResultWindow_CameraFraming.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ShowResultWindow",
+      "children": [
+        "LevelResultNumBoardItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Common/ShowResult/ShowResultWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilityDetailWindow",
+      "children": [
+        "FacilityDemoPanel",
+        "FacilityTagItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Shop/FacilityDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilityShopConfirmPurchaseWindow",
+      "children": [
+        "FacilityDemoPanel",
+        "FacilityDropdownItem",
+        "FacilityDropdownPanel",
+        "FacilityTagItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Shop/FacilityShopConfirmPurchaseWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "ProfileWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Profile/ProfileWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "AppMsgBoxB1Window",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/AppMsgBoxB1Window.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "AppMsgBoxB2Window",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/AppMsgBoxB2Window.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "ChainChorusRecoverWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Main/ChainChorusRecoverWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "DebugLoginWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/Debug/DebugLoginWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "FacilityFramePhotoDisplayWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityFramePhotoDisplayWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "FacilityFramePhotoSelectWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityFramePhotoSelectWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "FacilitySuitWindow",
+      "children": [
+        "FacilitySkinChildItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/FacilitySuitWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "FullScreenVideoWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/FullScreenVideoWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "ImagePreviewWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/ImagePreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "InputTeenPwdWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/NativeApp/InputTeenPwdWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "LoadThemeWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/Entry/LoadThemeWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "LoadingWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/LoadingWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "LoginWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/Login/LoginWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "MainWindow",
+      "children": [
+        "ActiveItem",
+        "AnnouncementPanel",
+        "MainPlayerItem",
+        "MainSingPlayerItem",
+        "RoomBottomButtonsPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Main/MainWindow.cs",
+        "Assets/Scripts/Game/Client/UI/Main/MainWindow_Buttons.cs",
+        "Assets/Scripts/Game/Client/UI/Main/MainWindow_Events.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "MicInviteWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Room/MicInviteWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "MicListWindow",
+      "children": [
+        "MicListItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Room/MicListWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "MsgBoxWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/MsgBoxWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "PhotoEffectsWindow",
+      "children": [
+        "PhotoEffectItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/PhotoEffectsWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "PhotoWindow",
+      "children": [
+        "PhotoEffectPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/PhotoWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "PlayerBehaviorWindow",
+      "children": [
+        "PlayerBehaviorAnimationItem",
+        "PlayerBehaviorAnimationPanel",
+        "PlayerBehaviorAnimationSkinItem",
+        "PlayerBehaviorEmojiDynamicItem",
+        "PlayerBehaviorEmojiPanel",
+        "PlayerBehaviorEmojiStaticItem",
+        "PlayerBehaviorPropItem",
+        "PlayerBehaviorPropPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Player/Behavior/PlayerBehaviorWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "PlayerInteractInviteWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Interaction/Player/PlayerInteractInviteWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "PlayerInteractionWindow",
+      "children": [
+        "PlayerInteractionItem",
+        "PlayerInteractionSpecificItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Interaction/Player/PlayerInteractionWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "PlayerSkinSuitWindow",
+      "children": [
+        "ItemPlayerSkinChild"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/PlayerSkinSuitWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "ReconnectTipsWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/ReconnectTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "RelayBehaviorWindow",
+      "children": [
+        "RelayBehaviorActionItem",
+        "RelayBehaviorActionPanel",
+        "RelayBehaviorEmojiItem",
+        "RelayBehaviorEmojiPanel",
+        "RelayBehaviorInteractionItem",
+        "RelayBehaviorInteractionTargetItem",
+        "RelayBehaviorPropItem",
+        "RelayBehaviorPropPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/RelayBehavior/RelayBehaviorWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "SceneInteractiveWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/GameView/Player/SceneInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "ScreenEffectWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/ScreenEffectWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "SeatApplyWindow",
+      "children": [
+        "SeatApplyItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Room/SeatApplyWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "ShareWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/ShareWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "SimpleMsgBoxWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/MsgBox/SimpleMsgBoxWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "SimpleMsgBoxWindow2",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/MsgBox/SimpleMsgBoxWindow2.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "SongRequestWindow",
+      "children": [
+        "SongRequestItem",
+        "SongRequestTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/Music/Catalog/UI/SongRequestWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "SongSettlementWindow",
+      "children": [
+        "SongSettlementItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/SongSettlement/SongSettlementWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TipsWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/TipsWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureCpRewardPreviewWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureCpRewardPreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureCpRewardWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureCpRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureDetailWindow",
+      "children": [
+        "TreasureDetailItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureDrawResultWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureDrawResultWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureExchangeWindow",
+      "children": [
+        "TreasureExchangeItem",
+        "TreasureExchangeOptionItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureExchangeWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasurePhaseRewardObtainedWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasurePhaseRewardObtainedWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasurePhaseRewardWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasurePhaseRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureRecordWindow",
+      "children": [
+        "TreasureRecordAwardItem",
+        "TreasureRecordItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureRecordWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureRuleWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureRuleWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "TreasureWindow",
+      "children": [
+        "TreasureButtonItem",
+        "TreasureShowItem",
+        "TreasureTabItem",
+        "TreasureWishExchangeItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main_Appearance.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main_DrawProgress.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_WishExchange.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "UIFullScreenImgWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/UIFullScreenImgWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "UIGiftWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/SendGift/UIGiftWindow.cs"
+      ]
+    },
+    {
+      "project": "ChatRoom",
+      "host": "UISkinSuitShowWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/UISkinSuitShowWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "AcceleratorCardWindow",
+      "children": [
+        "AccCardItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/AcceleratorCard/AcceleratorCardWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ActivityPayWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/ActivityUI/ActivityPayWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ActivityWindow",
+      "children": [
+        "ActivityItem",
+        "ActivityRewardItem",
+        "ActivityRightItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/ActivityUI/ActivityWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "AppMsgBoxB1Window",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/AppMsgBoxB1Window.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "AppMsgBoxB2Window",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/AppMsgBoxB2Window.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "BagGiftBreakDownWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Bag/BagGiftBreakDownWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "BattleWindow",
+      "children": [
+        "LevelCampPanel",
+        "LevelCampPlayerItem",
+        "LevelPlayerInfoItem",
+        "LevelPlayersPanel",
+        "LevelRightButtonsPanel",
+        "LevelTimerPanel",
+        "SkillButtonPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/UI/Battle/BattleWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "BuildingConstructionWindow",
+      "children": [
+        "BuildingUpgradeCostItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/BuildingConstructionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "BuildingInteractiveWindow",
+      "children": [
+        "BuildingInteractiveItem",
+        "BuildingInteractiveLoveIslandItem",
+        "BuildingInteractiveUnlockItem",
+        "FacilityInteractiveItem",
+        "GroundItemInteractiveItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/Interactive/BuildingInteractiveWindow.cs",
+        "Assets/Scripts/Game/Client/UI/BuildingUI/Interactive/BuildingInteractiveWindow_BuildingJob.cs",
+        "Assets/Scripts/Game/Client/UI/BuildingUI/Interactive/BuildingInteractiveWindow_Facility.cs",
+        "Assets/Scripts/Game/Client/UI/BuildingUI/Interactive/BuildingInteractiveWindow_GroundItem.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "BuildingIslanderSelectionWindow",
+      "children": [
+        "CultivateRewardItem",
+        "IslanderSelectionItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/BuildingIslanderSelectionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "BuildingMainUIWindow",
+      "children": [
+        "BuildingExplorePanel",
+        "BuildingInfoPanel",
+        "BuildingUpgradeCostItem",
+        "BuildingUpgradeRewardItem",
+        "BuildingUpgradeUIPanel",
+        "CultivateRewardItem",
+        "CultivateSeedItem",
+        "CultivateUIPanel",
+        "ProductionRecordsItem",
+        "ProductionRecordsPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/BuildingMainUIWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "BuildingUpgradeCompleteWindow",
+      "children": [
+        "BuildingUpgradeChangeItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/BuildingUpgradeCompleteWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "CheckBackWindow",
+      "children": [
+        "LevelJoystickPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/CheckBack/UI/CheckBackWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "CollectRewardWindow",
+      "children": [
+        "GoodsItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/CollectRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "CommonItemInfoTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Common/CommonItemInfoTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "CountdownWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/UI/CountdownWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "DebugLoginWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/Debug/DebugLoginWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "DiaryAndAlbumMainWindow",
+      "children": [
+        "DiaryPanel",
+        "PhotoItem",
+        "PhotoPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/DiaryAndAlbum/DiaryAndAlbumMainWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "DodgeWindow",
+      "children": [
+        "LevelJoystickPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Dodge/UI/DodgeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EffectMoveWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/EffectMoveWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EmailDetailWindow",
+      "children": [
+        "GoodsItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Email/EmailDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EmailWindow",
+      "children": [
+        "CommonFirstTabItem",
+        "CommonSecondTabItem",
+        "CommonTabPanel",
+        "EmailFriendPanel",
+        "EmailItem",
+        "EmailSystemPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Email/EmailWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EmotionGuideWindow",
+      "children": [
+        "EmotionGuideItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/EmotionGuideWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EnterExhibitionHallFarmWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/Entry/EnterExhibitionHallWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EnterExhibitionHallForestWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/Entry/EnterExhibitionHallWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EnterExhibitionHallOceanWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/Entry/EnterExhibitionHallWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "EnterMiniGameWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Entry/EnterMiniGameWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallItemInfoFarmFlowerWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallItemInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallItemInfoFarmFruitWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallItemInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallItemInfoFarmMedicineWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallItemInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallItemInfoForestWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallItemInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ExhibitionHallItemInfoOceanWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/UI/ExhibitionHallItemInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilitiesBuildingWindow",
+      "children": [
+        "BagFacilitiesBuildingItem",
+        "FacilityBuildingTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilitiesBuildingWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilityEditorInteractiveWindow",
+      "children": [
+        "FacilityEditorInteractiveItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityEditorInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilityFramePhotoDisplayWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityFramePhotoDisplayWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilityFramePhotoSelectWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityFramePhotoSelectWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilityInfoWindow",
+      "children": [
+        "BagSuitSubFacilitiesItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Bag/FacilityInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FacilitySuitWindow",
+      "children": [
+        "FacilitySkinChildItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/FacilitySuitWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FootprintWindow",
+      "children": [
+        "FootPrintItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/FootprintWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FriendWindow",
+      "children": [
+        "FriendCollectItem",
+        "FriendCollectScrollViewPanel",
+        "FriendHelpItem",
+        "FriendHelpScrollViewPanel",
+        "FriendIslandItem",
+        "FriendIslandScrollViewPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/FriendUI/FriendWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "FullScreenVideoWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/FullScreenVideoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "GuideMaskWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/GuideMaskWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "HandBookMainTypeWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/HandBookMainTypeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "HandbookWindow",
+      "children": [
+        "HandbookItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/HandbookWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "HoleBookWindow",
+      "children": [
+        "LevelJoystickPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/HoleBook/HoleBookWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "HotSpringInteractionWindow",
+      "children": [
+        "HotSpringInteractionItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/HotSpring/HotSpringInteractionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "HudWindow",
+      "children": [
+        "PlayerHudItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/UI/Battle/HudWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ImageDisplayWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/ImageDisplayWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ImagePreviewWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/ImagePreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "InputTeenPwdWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/NativeApp/InputTeenPwdWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "InsectCaptureBattleWindow",
+      "children": [
+        "InsectBattleStaminaChangeItem",
+        "UIInsectInUseMeshBagPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InsectUI/InsectCaptureBattleWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "InsectCaptureResultWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InsectUI/InsectCaptureResultWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "InsectMaintainWindow",
+      "children": [
+        "InsectMaintainItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InsectUI/InsectMaintainWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IntimacyGuideWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/IntimacyGuideWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslandEventSettlementWindow",
+      "children": [
+        "IslandEventRewardItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/TaskUI/IslandEventSettlementWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslandMessageMainWindow",
+      "children": [
+        "IslandMessageAddressBookItem",
+        "IslandMessageAddressBookPanel",
+        "IslandMessageChatPanel",
+        "IslandMessageInsectTideItem",
+        "IslandMessageInsectTidePanel",
+        "IslandMessagePanel",
+        "IslanderMessageItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderMessage/IslandMessageMainWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslandOwnerDetailsWindow",
+      "children": [
+        "IslandOwnerDetailsOptionsPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Player/IslandOwnerDetailsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslandWindow",
+      "children": [
+        "LevelJoystickPanel",
+        "PanelJump"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Island/UI/IslandWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderDialogWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/IslanderDialogWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderEmotionUpgradeWindow",
+      "children": [
+        "UpgradeContentItem",
+        "UpgradeMethodItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/IslanderEmotionUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderInteractiveWindow",
+      "children": [
+        "InteractiveDialogItem",
+        "IslanderGiftBtnItem",
+        "IslanderIdentityBtnItem",
+        "IslanderInteractionBtnItem",
+        "IslanderSignBtnItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Interactive/IslanderInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderIntimacyUpgradeWindow",
+      "children": [
+        "UpgradeContentItem",
+        "UpgradeMethodItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/IslanderIntimacyUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderMessageCommonTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderMessage/IslanderMessageCommonTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderSelectionWindow",
+      "children": [
+        "CultivateRewardItem",
+        "IslanderSelectionItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/IslanderSelectionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderSkillInfoWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/IslanderSkillInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderUpgradeWindow",
+      "children": [
+        "BuildingUpgradeChangeItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/IslanderUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "IslanderWindow",
+      "children": [
+        "IslanderSettledItem",
+        "IslanderSettledPanel",
+        "PetAdoptableItem",
+        "PetModelItem",
+        "PetPanel",
+        "PetTalentItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/IslanderWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ItemGetWindow",
+      "children": [
+        "GoodsItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/ItemGetWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "KebabWindow",
+      "children": [
+        "LevelJoystickPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Kebab/UI/KebabWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "LeaveExhibitionHallWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/ExhibitionHall/Entry/LeaveExhibitionHallWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "LeaveMiniGameWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Entry/LeaveMiniGameWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "LevelEndWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Common/LevelEnd/LevelEndWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "LightningRippleWindow",
+      "children": [
+        "LevelJoystickPanel",
+        "PanelJump"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/LightningRipple/UI/LightningRippleWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "LoadModuleWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/LoadModuleWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "LoadingWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/LoadingWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "LoginWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/Login/LoginWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MainUIWindow",
+      "children": [
+        "ChatPanel",
+        "PetInteractionDetailPanel",
+        "PetSideBarItem",
+        "PetSideBarPanel",
+        "QueueItem",
+        "QueuePanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/MainUI/MainUIWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MsgBoxWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/MsgBoxWindow.cs",
+        "Packages/libra/Base/Client/UI/CommonUI/MsgBoxWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MuseumDonateResultWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Museum/MuseumDonateResultWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MuseumDonateWindow",
+      "children": [
+        "MuseumDonateItem",
+        "MuseumDonateLoopScrollviewPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Museum/MuseumDonateWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MuseumHonorHallDetailWindow",
+      "children": [
+        "MuseumHonorHallItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Museum/MuseumHonorHallDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MuseumHonorHallWindow",
+      "children": [
+        "MuseumHonorHallItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Museum/MuseumHonorHallWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MuseumRatingWindow",
+      "children": [
+        "MuseumRatingItem",
+        "MuseumRatingSubItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Museum/MuseumRatingWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MuseumRuleWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Museum/MuseumRuleWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MuseumWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/MuseumWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "MusicBoxWindow",
+      "children": [
+        "MusicBoxItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/MusicBox/MusicBoxWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "NoticeWindow",
+      "children": [
+        "NoticeItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/NoticeUI/NoticeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PayWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/BuildingUI/PayWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetAdoptWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetAdoptWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetAdventureTravelEffectWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetAdventureTravelEffectWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetDetailCardWindow",
+      "children": [
+        "PetInteractionDetailPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetDetailCardWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetDetailWindow",
+      "children": [
+        "PetAdoptableItem",
+        "PetModelItem",
+        "PetPanel",
+        "PetTalentItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetEmotionUpgradeWindow",
+      "children": [
+        "UpgradeContentItem",
+        "UpgradeMethodItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/PetEmotionUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetEventAnimationWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetEventAnimationWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetInteractionPropertyIncreaseWindow",
+      "children": [
+        "PetInteractionPropertyIncreaseItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetInteractionPropertyIncreaseWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetInteractionWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetInteractionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetInteractiveWindow",
+      "children": [
+        "InteractiveDialogItem",
+        "PetInfoBtnItem",
+        "PetInteractionBtnItem",
+        "PetOutBtnItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Interactive/PetInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetIntimacyUpgradeWindow",
+      "children": [
+        "UpgradeContentItem",
+        "UpgradeMethodItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/PetIntimacyUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetLevelUpgradeWindow",
+      "children": [
+        "UpgradeContentItem",
+        "UpgradeMethodItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/PetLevelUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetSatietyUpgradeWindow",
+      "children": [
+        "UpgradeContentItem",
+        "UpgradeMethodItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/PetSatietyUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetSelectionWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetSelectionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetSetBirthdayWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetSetBirthdayWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetSettledWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetSettledWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetStartVisitWindow",
+      "children": [
+        "PetVisitRewardItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetStartVisitWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetStrengthUpgradeWindow",
+      "children": [
+        "UpgradeContentItem",
+        "UpgradeMethodItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PropertyUpgradeUI/PetStrengthUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetSummonEffectWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetSummonEffectWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetTalentDetailWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetTalentDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetUpgradeWindow",
+      "children": [
+        "BuildingUpgradeChangeItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetVisitAreaWindow",
+      "children": [
+        "AdventureRecordsItem",
+        "AdventureRecordsPanel",
+        "PetVisitAreaItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetVisitAreaWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetVisitSpotWindow",
+      "children": [
+        "PetVisitSpotItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetVisitSpotWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetVisitUnlockWindow",
+      "children": [
+        "PetVisitUnlockItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetVisitUnlockWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PetWishWindow",
+      "children": [
+        "PetWishItem",
+        "PetWishRewardItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/PetWishWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PhotoEffectsWindow",
+      "children": [
+        "PhotoEffectItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/PhotoEffectsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PhotoWindow",
+      "children": [
+        "PhotoEffectPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/PhotoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerBehaviorWindow",
+      "children": [
+        "PlayerBehaviorAnimationItem",
+        "PlayerBehaviorAnimationPanel",
+        "PlayerBehaviorAnimationSkinItem",
+        "PlayerBehaviorEmojiDynamicItem",
+        "PlayerBehaviorEmojiPanel",
+        "PlayerBehaviorEmojiStaticItem",
+        "PlayerBehaviorPropItem",
+        "PlayerBehaviorPropPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Player/Behavior/PlayerBehaviorWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerEmotionEffectTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Player/PlayerEmotionEffectTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerEmotionEffectWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Player/PlayerEmotionEffectWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerEmotionUnlockTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Player/PlayerEmotionUnlockTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerEmotionWindow",
+      "children": [
+        "PlayerEmotionAnimatedStickerItem",
+        "PlayerEmotionAnimatedStickerPanel",
+        "PlayerEmotionCharacterAnimationItem",
+        "PlayerEmotionCharacterAnimationPanel",
+        "PlayerEmotionCharacterSkinAnimationItem",
+        "PlayerEmotionEffectStickerItem",
+        "PlayerEmotionEffectStickerPanel",
+        "PlayerEmotionQuickReplyItem",
+        "PlayerEmotionQuickReplyPanel",
+        "PlayerEmotionStaticStickerItem",
+        "PlayerEmotionStaticStickerPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Player/PlayerEmotionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerHometownInteractionWindow",
+      "children": [
+        "PlayerInteractionItem",
+        "PlayerInteractionSpecificItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Player/PlayerHometownInteractionWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerInteractInviteWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Interaction/Player/PlayerInteractInviteWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerInteractiveWindow",
+      "children": [
+        "PlayerInfoBtnItem",
+        "PlayerInteractionBtnItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Interactive/PlayerInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerListWindow",
+      "children": [
+        "PlayerListFriendItem",
+        "PlayerListPlayerItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Player/PlayerListWindow.cs",
+        "Packages/libra/Game/Client/UI/Player/PlayerListWindow_InviteFriend.cs",
+        "Packages/libra/Game/Client/UI/Player/PlayerListWindow_IslandPlayer.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PlayerSkinSuitWindow",
+      "children": [
+        "ItemPlayerSkinChild"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/PlayerSkinSuitWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "PuzzleWindow",
+      "children": [
+        "LevelJoystickPanel",
+        "PuzzlePlayerMonitorItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Puzzle/UI/PuzzleWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "QueueTipWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/QueueUI/QueueTipWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "QuickGazeWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/QuickGaze/UI/QuickGazeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ReconnectTipsWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/ReconnectTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "SceneInteractiveWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/GameView/Player/SceneInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ScreenEffectWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/ScreenEffectWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "SettingWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Setting/SettingWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ShareWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/ShareWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ShopConfirmPurchaseWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/ShopUI/ShopConfirmPurchaseWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ShopInsectWindow",
+      "children": [
+        "CurrencyItem",
+        "CurrencyPanel",
+        "InsectDiscountShopPanel",
+        "InsectFixShopPanel",
+        "InsectShopItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/ShopUI/ShopInsectWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ShopPurchaseSucceedWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Shop/ShopPurchaseSucceedWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "ShopWindow",
+      "children": [
+        "CommonTopFirstTabItem",
+        "CommonTopSecondTabItem",
+        "CommonTopTabPanel",
+        "CurrencyItem",
+        "CurrencyPanel",
+        "FacilityShopItem",
+        "FacilityShopPanel",
+        "PetShopItem",
+        "PetShopPanel",
+        "ProduceShopItem",
+        "ProduceShopPanel",
+        "SupplyShopPanel",
+        "WarehouseShopItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/ShopUI/ShopWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "SimpleMsgBoxWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/MsgBox/SimpleMsgBoxWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "SimpleMsgBoxWindow2",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/MsgBox/SimpleMsgBoxWindow2.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "SlideWindow",
+      "children": [
+        "LevelJoystickPanel",
+        "PanelJump"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Slide/UI/SlideWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "SnowballsWindow",
+      "children": [
+        "LevelJoystickPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Snowballs/UI/SnowballsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "SongRequestWindow",
+      "children": [
+        "SongRequestItem",
+        "SongRequestTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/Music/Catalog/UI/SongRequestWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TaskActivityRewardWindow",
+      "children": [
+        "TaskBoxRewardInfoItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/TaskUI/TaskActivityRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TaskMainWindow",
+      "children": [
+        "IslandEventItem",
+        "IslandEventPanel",
+        "IslandEventRewardItem",
+        "TaskActivityBoxItem",
+        "TaskDailyPanel",
+        "TaskDevelopmentPanel",
+        "TaskItem",
+        "TaskRewardItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/TaskUI/TaskMainWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TheifWindow",
+      "children": [
+        "LevelJoystickPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/MiniGame/Level/Theif/UI/TheifWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TipsWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/TipsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureCpRewardPreviewWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureCpRewardPreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureCpRewardWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureCpRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureDetailWindow",
+      "children": [
+        "TreasureDetailItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureDrawResultWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureDrawResultWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureExchangeWindow",
+      "children": [
+        "TreasureExchangeItem",
+        "TreasureExchangeOptionItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureExchangeWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasurePhaseRewardObtainedWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasurePhaseRewardObtainedWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasurePhaseRewardWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasurePhaseRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureRecordWindow",
+      "children": [
+        "TreasureRecordAwardItem",
+        "TreasureRecordItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureRecordWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureRuleWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureRuleWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TreasureWindow",
+      "children": [
+        "TreasureButtonItem",
+        "TreasureShowItem",
+        "TreasureTabItem",
+        "TreasureWishExchangeItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main_Appearance.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main_DrawProgress.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_WishExchange.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "TutorialWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/TutorialUI/TutorialWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UICaptureInsectsRadarWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InsectUI/UICaptureInsectsRadarWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UICommonMaskWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Common/UICommonMaskWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIFullScreenImgWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/UIFullScreenImgWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIGiftWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/SendGift/UIGiftWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIGroundItemsTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Common/UIGroundItemsTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIHelperWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Common/UIHelperWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIHotSpringDuckWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/HotSpring/UIHotSpringDuckWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIHotSpringPropWindow",
+      "children": [
+        "HotSpringPropItem",
+        "HotSpringPropTipsPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/HotSpring/UIHotSpringPropWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIInsectMeshBagChooseWindow",
+      "children": [
+        "UIItemMeshBagChoose"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InsectUI/UIInsectMeshBagChooseWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIInsectReadyWindow",
+      "children": [
+        "GroundItemInteractiveItem",
+        "InsectStonePickPanel",
+        "UIInsectInUseMeshBagPanel",
+        "UIInsectReadyItemBlue",
+        "UIInsectReadyItemColorful",
+        "UIInsectReadyItemCyan",
+        "UIInsectReadyItemOrange",
+        "UIInsectReadyItemPurple",
+        "UIInsectReadyItemWhite",
+        "UIInsectReadyMaintainItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InsectUI/Ready/UIInsectReadyWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIInsectUpgradeMainWindow",
+      "children": [
+        "BuildingUpgradeCostItem",
+        "BuildingUpgradeRewardItem",
+        "BuildingUpgradeUIPanel",
+        "UIInsectUpgradeLevelInfoItem",
+        "UIInsectUpgradeLevelInfoPanel",
+        "UIInsectUpgradeProbabilityPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/InsectUI/Upgrade/UIInsectUpgradeMainWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIIslandInfoWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/User/UIIslandInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIIslanderInfoWindow",
+      "children": [
+        "IslanderGrowUpPanel",
+        "IslanderInformationPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/UIIslanderInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIIslanderSettledCompletedWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/IslanderUI/UIIslanderSettledCompletedWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIMainPhoneWindow",
+      "children": [
+        "UIPhoneBottomItem",
+        "UIPhoneItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/MainUI/UIMainPhoneWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIPetGuideTaskWindow",
+      "children": [
+        "TaskRewardItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/UIPetGuideTaskWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIPetHouseBuildingWindow",
+      "children": [
+        "BuildingUpgradeCostItem",
+        "CultivateRewardItem",
+        "PetHouseCheckInItem",
+        "UIHouseItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/PetUI/UIPetHouseBuildingWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UIResetIslandNameWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/User/UIResetIslandNameWindow.cs"
+      ]
+    },
+    {
+      "project": "Hometown",
+      "host": "UISkinSuitShowWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/UISkinSuitShowWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "AppMsgBoxB1Window",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/AppMsgBoxB1Window.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "AppMsgBoxB2Window",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/AppMsgBoxB2Window.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "BuildingInteractiveWindow",
+      "children": [
+        "BuildingInteractiveItem",
+        "BuildingInteractiveReminderItem",
+        "LoveTreeWaterReminderItem",
+        "LoveTreeWishReminderItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Building/BuildingInteractiveWindow.cs",
+        "Assets/Scripts/Game/Client/UI/Building/BuildingInteractiveWindow_LoveTreeWishTags.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "CommonItemInfoTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Common/CommonItemInfoTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "DebugLoginWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/Debug/DebugLoginWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "DressUpWindow",
+      "children": [
+        "DressUpActivityItem",
+        "DressUpActivityPanel",
+        "DressUpBagItem",
+        "DressUpBagPanel",
+        "DressUpBagPartTabItem",
+        "DressUpBagSubTabItem",
+        "DressUpHairColorItem",
+        "DressUpHairColorRegionItem",
+        "DressUpPartTabItem",
+        "DressUpShopChooseHairColorPanel",
+        "DressUpShopItem",
+        "DressUpShopPanel",
+        "DressUpSkinColorItem",
+        "DressUpSubTabItem",
+        "DressUpUpLoadShowPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Align.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Avatar.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Bag.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Camera.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Display.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_HairColor.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_History.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Photo.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Save.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Shop.cs",
+        "Packages/libra/Game/Client/UI/DressUp/DressUpWindow_Wear.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilitiesBuildingWindow",
+      "children": [
+        "BagFacilitiesBuildingItem",
+        "FacilityBuildingTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilitiesBuildingWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilityEditorInteractiveWindow",
+      "children": [
+        "FacilityEditorInteractiveItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityEditorInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilityFramePhotoDisplayWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityFramePhotoDisplayWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilityFramePhotoSelectWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/FacilitiesBuilding/FacilityFramePhotoSelectWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilityInfoWindow",
+      "children": [
+        "BagSuitSubFacilitiesItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Bag/FacilityInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FacilitySuitWindow",
+      "children": [
+        "FacilitySkinChildItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/FacilitySuitWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FirstEnterIslandGuideWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/FirstEnterGuide/FirstEnterIslandGuideWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FirstEnterLoveTreeGuideWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/FirstEnterGuide/FirstEnterLoveTreeGuideWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FirstEnterOurHomeGuideWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/FirstEnterGuide/FirstEnterOurHomeGuideWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "FullScreenVideoWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/FullScreenVideoWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "ImagePreviewWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/ImagePreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "InputTeenPwdWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/NativeApp/InputTeenPwdWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "LoadModuleWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/LoadModuleWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "LoadingWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/LoadingWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "LoginWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/Login/LoginWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "LoveHouseBagMainUIWindow",
+      "children": [
+        "BagFacilitiesItem",
+        "BagFacilitiesItemLoveTree",
+        "BagFacilitiesSuitItem",
+        "BagFacilitiesSuitUIPanel",
+        "BagMainSubTabItem",
+        "BagMainTabItem",
+        "CurrencyItem",
+        "CurrencyPanel",
+        "LoveHouseBagFacilitiesUIPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Bag/LoveHouseBagMainUIWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "LoveIslandUpgradeWindow",
+      "children": [
+        "LoveIslandUpgradeItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/LoveValueProgress/LoveIslandUpgradeWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "LoveSeaWindow",
+      "children": [
+        "LoveSeaFriendPanel",
+        "LoveSeaItem",
+        "LoveSeaWorldPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/LoveSea/LoveSeaWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "MsgBoxWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/MsgBoxWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PhotoEffectsWindow",
+      "children": [
+        "PhotoEffectItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/PhotoEffectsWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PhotoWindow",
+      "children": [
+        "PhotoEffectPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/PhotoWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerBehaviorWindow",
+      "children": [
+        "PlayerBehaviorAnimationItem",
+        "PlayerBehaviorAnimationPanel",
+        "PlayerBehaviorAnimationSkinItem",
+        "PlayerBehaviorEmojiDynamicItem",
+        "PlayerBehaviorEmojiPanel",
+        "PlayerBehaviorEmojiStaticItem",
+        "PlayerBehaviorPropItem",
+        "PlayerBehaviorPropPanel"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Player/Behavior/PlayerBehaviorWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerEmotionEffectTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Emotion/PlayerEmotionEffectTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerEmotionUnlockTipsWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Emotion/PlayerEmotionUnlockTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerEmotionWindow",
+      "children": [
+        "PlayerEmotionAnimatedStickerItem",
+        "PlayerEmotionAnimatedStickerPanel",
+        "PlayerEmotionCharacterAnimationItem",
+        "PlayerEmotionCharacterAnimationPanel",
+        "PlayerEmotionCharacterSkinAnimationItem",
+        "PlayerEmotionEffectStickerItem",
+        "PlayerEmotionEffectStickerPanel",
+        "PlayerEmotionStaticStickerItem",
+        "PlayerEmotionStaticStickerPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Emotion/PlayerEmotionWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerInteractInviteWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Interaction/Player/PlayerInteractInviteWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerInteractionWindow",
+      "children": [
+        "PlayerInteractionItem",
+        "PlayerInteractionSpecificItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Interaction/Player/PlayerInteractionWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerInteractiveWindow",
+      "children": [
+        "PlayerInfoBtnItem",
+        "PlayerInteractionBtnItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Interactive/PlayerInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerListWindow",
+      "children": [
+        "PlayerListFriendItem",
+        "PlayerListPlayerItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Player/PlayerListWindow.cs",
+        "Packages/libra/Game/Client/UI/Player/PlayerListWindow_InviteFriend.cs",
+        "Packages/libra/Game/Client/UI/Player/PlayerListWindow_IslandPlayer.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerSkinSuitChildInfoWindow",
+      "children": [
+        "PlayerSkinSuitAnimationTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/PlayerSkinSuitChildInfoWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "PlayerSkinSuitWindow",
+      "children": [
+        "ItemPlayerSkinChild"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/PlayerSkinSuitWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "ReconnectTipsWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/ReconnectTipsWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "RibbonWishCreateWindow",
+      "children": [
+        "RibbonWishCreateItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Ribbon/RibbonWishCreateWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "RibbonWishRecordDetailWindow",
+      "children": [
+        "RibbonWishRecordItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Ribbon/RibbonWishRecordDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "RibbonWishRecordWindow",
+      "children": [
+        "RibbonWishRecordItem"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Ribbon/RibbonWishRecordWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "SceneInteractiveWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/GameView/Player/SceneInteractiveWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "ScreenEffectWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/ScreenEffectWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "SettingWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Setting/SettingWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "ShareWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Share/ShareWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "ShopPurchaseSucceedWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Shop/ShopPurchaseSucceedWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "ShopWindow",
+      "children": [
+        "CommonTopFirstTabItem",
+        "CommonTopSecondTabItem",
+        "CommonTopTabPanel",
+        "CurrencyItem",
+        "CurrencyPanel",
+        "FacilityPackageShopItem",
+        "FacilityPackageShopPanel",
+        "FacilityShopItem",
+        "FacilityShopPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Shop/ShopWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "SimpleMsgBoxWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/MsgBox/SimpleMsgBoxWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "SimpleMsgBoxWindow2",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/MsgBox/SimpleMsgBoxWindow2.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "SongRequestWindow",
+      "children": [
+        "SongRequestItem",
+        "SongRequestTabItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/Music/Catalog/UI/SongRequestWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TipsWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Base/Client/UI/CommonUI/TipsWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureCpRewardPreviewWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureCpRewardPreviewWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureCpRewardWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureCpRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureDetailWindow",
+      "children": [
+        "TreasureDetailItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureDetailWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureDrawResultWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureDrawResultWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureExchangeWindow",
+      "children": [
+        "TreasureExchangeItem",
+        "TreasureExchangeOptionItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureExchangeWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasurePhaseRewardObtainedWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasurePhaseRewardObtainedWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasurePhaseRewardWindow",
+      "children": [
+        "TreasureDrawItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasurePhaseRewardWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureRecordWindow",
+      "children": [
+        "TreasureRecordAwardItem",
+        "TreasureRecordItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureRecordWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureRuleWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureRuleWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "TreasureWindow",
+      "children": [
+        "TreasureButtonItem",
+        "TreasureShowItem",
+        "TreasureTabItem",
+        "TreasureWishExchangeItem"
+      ],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main_Appearance.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_Main_DrawProgress.cs",
+        "Packages/libra/Game/Client/UI/Treasure/TreasureWindow_WishExchange.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UIFullScreenImgWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/DressUp/UIFullScreenImgWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UIGiftWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/SendGift/UIGiftWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UILoveChamberMainWindow",
+      "children": [
+        "ChatPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/LoveChamber/UILoveChamberMainWindow.cs",
+        "Assets/Scripts/Game/Client/UI/LoveChamber/UILoveChamberMainWindow_Event.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UILoveDaysWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Building/UILoveDaysWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UILoveHouseHelperWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Common/UILoveHouseHelperWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UILoveMainHelperWindow",
+      "children": [],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Main/UILoveMainHelperWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UILoveMainWindow",
+      "children": [
+        "ChatPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/Main/UILoveMainWindow.cs",
+        "Assets/Scripts/Game/Client/UI/Main/UILoveMainWindow_Event.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UILoveTreeMainWindow",
+      "children": [
+        "ChatPanel"
+      ],
+      "source": [
+        "Assets/Scripts/Game/Client/UI/LoveTree/UILoveTreeMainWindow.cs",
+        "Assets/Scripts/Game/Client/UI/LoveTree/UILoveTreeMainWindow_LoveTreeWishTags.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UISkinSuitShowWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Treasure/UISkinSuitShowWindow.cs"
+      ]
+    },
+    {
+      "project": "LoveHouse",
+      "host": "UITipsImgWindow",
+      "children": [],
+      "source": [
+        "Packages/libra/Game/Client/UI/Common/UITipsImgWindow.cs"
+      ]
+    }
+  ],
+  "items": {
+    "PlayerNameItem": "item_name_player.prefab",
+    "btn_close": "btn_close.prefab",
+    "ChainChorusLightStagePanel": "panel_chain_chorus_light_stage.prefab",
+    "ChainChorusLyricPanel": "panel_chain_chorus_lyric.prefab",
+    "ChainChorusModeSheetPanel": "panel_chain_chorus_mode_sheet.prefab",
+    "ChainChorusStatusTipPanel": "panel_chain_chorus_status_tip.prefab",
+    "UIKaraokeInstance": "ui_karaoke.prefab",
+    "AnnouncementPanel": "panel_announcement.prefab",
+    "RoomBottomButtonsPanel": "panel_room_bottom_buttons.prefab",
+    "ActiveItem": "ui_active_item.prefab",
+    "MainPlayerItem": "ui_item_main_player.prefab",
+    "MainSingPlayerItem": "ui_item_main_sing_player.prefab",
+    "RelayBehaviorActionPanel": "panel_relay_behavior_action.prefab",
+    "RelayBehaviorEmojiPanel": "panel_relay_behavior_emoji.prefab",
+    "RelayBehaviorPropPanel": "panel_relay_behavior_prop.prefab",
+    "RelayBehaviorActionItem": "ui_item_relay_behavior.prefab",
+    "RelayBehaviorEmojiItem": "ui_item_relay_behavior_emoji.prefab",
+    "RelayBehaviorInteractionItem": "ui_item_relay_behavior_interaction.prefab",
+    "RelayBehaviorInteractionTargetItem": "ui_item_relay_behavior_target.prefab",
+    "MicListItem": "ui_item_mic_list.prefab",
+    "SeatApplyItem": "ui_item_seat_apply.prefab",
+    "SongSettlementItem": "ui_item_song_settlement.prefab",
+    "ui_load_theme": "ui_load_theme.prefab",
+    "ui_load_theme_2": "ui_load_theme_2.prefab",
+    "ui_login": "ui_login.prefab",
+    "ui_login_2": "ui_login_2.prefab",
+    "fx_ui_ziwo_jiantou": "fx_ui_ziwo_jiantou.prefab",
+    "PlayerChatItem": "item_chat_player.prefab",
+    "item_name_player": "item_name_player.prefab",
+    "PlayerBehaviorEmojiHUDItem": "item_player_behavior_emoji.prefab",
+    "item_self_arrow": "item_self_arrow.prefab",
+    "ui_bag_facilities": "ui_bag_facilities.prefab",
+    "BagFacilitiesSuitUIPanel": "ui_bag_facilities_suit.prefab",
+    "ui_bag_normal_panel": "ui_bag_normal_panel.prefab",
+    "BtnStarCorner_Brown": "BtnStarCorner_Brown.prefab",
+    "CurrencyPanel": "panel_currency.prefab",
+    "FacilityDemoPanel": "panel_facility_demo.prefab",
+    "FacilityDropdownPanel": "panel_facility_dropdown.prefab",
+    "ui_effect_move": "ui_effect_move.prefab",
+    "CurrencyItem": "ui_item_currency.prefab",
+    "FacilityDropdownItem": "ui_item_facility_dropdown.prefab",
+    "FacilityTagItem": "ui_item_facility_tag.prefab",
+    "ui_item_mask": "ui_item_mask.prefab",
+    "ui_tips_img": "ui_tips_img.prefab",
+    "DressUpBagItem": "item_dress_up.prefab",
+    "item_dress_up_activity": "item_dress_up_activity.prefab",
+    "DressUpBagPartTabItem": "item_dress_up_bag_part_tab.prefab",
+    "DressUpBagSubTabItem": "item_dress_up_bag_subtab.prefab",
+    "item_dress_up_hair_color": "item_dress_up_hair_color.prefab",
+    "item_dress_up_hair_color_region": "item_dress_up_hair_color_region.prefab",
+    "DressUpPartTabItem": "item_dress_up_part_tab.prefab",
+    "DressUpShopItem": "item_dress_up.prefab",
+    "DressUpShoppingCarItem": "item_dress_up_shopping_car.prefab",
+    "DressUpShoppingCarPriceItem": "item_dress_up_shopping_car_price.prefab",
+    "DressUpSubTabItem": "item_dress_up_subtab.prefab",
+    "panel_dress_up_activity": "panel_dress_up_activity.prefab",
+    "panel_dress_up_bag": "panel_dress_up_bag.prefab",
+    "panel_dress_up_shop": "panel_dress_up_shop.prefab",
+    "panel_dress_up_shop_choose_hair_color": "panel_dress_up_shop_choose_hair_color.prefab",
+    "DressUpShoppingCarPricePanel": "panel_dress_up_shopping_car_price.prefab",
+    "DressUpUpLoadShowPanel": "panel_dress_up_upload_pic.prefab",
+    "BagFacilitiesSuitItem": "ui_item_bag_facilities_suit.prefab",
+    "FacilityEditorInteractiveItem": "ui_item_facility_editor_interactive.prefab",
+    "ItemPlayerSkinChild": "ui_item_player_skin_child.prefab",
+    "PlayerSkinSuitAnimationTabItem": "ui_item_suit_animation_tab.prefab",
+    "launcher_msg_box": "launcher_msg_box.prefab",
+    "libra_app_msg_box_b2": "libra_app_msg_box_b2.prefab",
+    "libra_assets_browser": "libra_assets_browser.prefab",
+    "libra_debug_login_window": "libra_debug_login_window.prefab",
+    "libra_debug_video": "libra_debug_video.prefab",
+    "libra_debug_window_landscape": "libra_debug_window_landscape.prefab",
+    "libra_debug_window_portrait": "libra_debug_window_portrait.prefab",
+    "libra_input_teen_pwd": "libra_input_teen_pwd.prefab",
+    "libra_progress_bar": "libra_progress_bar.prefab",
+    "libra_reconnect": "libra_reconnect.prefab",
+    "msg_box_style_1": "msg_box_style_1.prefab",
+    "msg_box_style_2": "msg_box_style_2.prefab",
+    "msg_box_style_3": "msg_box_style_3.prefab",
+    "ui_item_song_request": "ui_item_song_request.prefab",
+    "ui_item_song_request_tab": "ui_item_song_request_tab.prefab",
+    "ui_song_request": "ui_song_request.prefab",
+    "ui_outfit_preview_item": "ui_outfit_preview_item.prefab",
+    "PlayerBehaviorAnimationItem": "ui_player_behavior_animation_item.prefab",
+    "PlayerBehaviorAnimationPanel": "ui_player_behavior_animation_panel.prefab",
+    "PlayerBehaviorAnimationSkinItem": "ui_player_behavior_animation_skin_item.prefab",
+    "PlayerBehaviorEmojiDynamicItem": "ui_player_behavior_emoji_dynamic_item.prefab",
+    "PlayerBehaviorEmojiPanel": "ui_player_behavior_emoji_panel.prefab",
+    "PlayerBehaviorEmojiStaticItem": "ui_player_behavior_emoji_static_item.prefab",
+    "PlayerBehaviorPropItem": "ui_player_behavior_prop_item.prefab",
+    "PlayerBehaviorPropPanel": "ui_player_behavior_prop_panel.prefab",
+    "PlayerInteractionItem": "ui_item_player_interaction.prefab",
+    "ui_player_interact_invite": "ui_player_interact_invite.prefab",
+    "ui_profile_options": "ui_profile_options.prefab",
+    "PhotoEffectPanel": "ui_photo_effect_panel.prefab",
+    "PhotoEffectItem": "ui_photo_effects_item.prefab",
+    "panel_facility_package_shop": "panel_facility_package_shop.prefab",
+    "ui_item_facility_package_shop": "ui_item_facility_package_shop.prefab",
+    "ui_item_facility_shop": "ui_item_facility_shop.prefab",
+    "ui_shop_purchase_succeed": "ui_shop_purchase_succeed.prefab",
+    "skin_suit_show_model": "skin_suit_show_model.prefab",
+    "TreasureButtonItem": "ui_item_treasure_button.prefab",
+    "TreasureDetailItem": "ui_item_treasure_detail.prefab",
+    "TreasureDrawItem": "ui_item_treasure_draw.prefab",
+    "TreasureExchangeItem": "ui_item_treasure_exchange.prefab",
+    "TreasureExchangeOptionItem": "ui_item_treasure_exchange_option.prefab",
+    "TreasureRecordItem": "ui_item_treasure_record.prefab",
+    "TreasureRecordAwardItem": "ui_item_treasure_record_award.prefab",
+    "TreasureShowItem": "ui_item_treasure_show.prefab",
+    "TreasureTabItem": "ui_item_treasure_tab.prefab",
+    "TreasureWishExchangeItem": "ui_item_treasure_wish_exchange.prefab",
+    "ui_treasure": "ui_treasure.prefab",
+    "ui_facility_editor_interactive": "ui_facility_editor_interactive.prefab",
+    "ui_guide": "ui_guide.prefab",
+    "ui_guide_mask": "ui_guide_mask.prefab",
+    "ui_image_display": "ui_image_display.prefab",
+    "ui_loading": "ui_loading.prefab",
+    "ui_loading_fade": "ui_loading_fade.prefab",
+    "PrefabInst": "ui_tips.prefab",
+    "PrefabInstance": "fx_ui_tuowei_renwu.prefab",
+    "headIcon": "headIcon.prefab",
+    "PlayerHudItem": "item_hud.prefab",
+    "joystick": "joystick.prefab",
+    "LevelCampPlayerItem": "item_level_camp_player.prefab",
+    "LevelPlayerInfoItem": "item_level_player_info.prefab",
+    "LevelCampPanel": "panel_level_camp.prefab",
+    "LevelPlayersPanel": "panel_level_players_info.prefab",
+    "LevelRightButtonsPanel": "panel_level_right_buttons.prefab",
+    "LevelTimerPanel": "panel_level_timer.prefab",
+    "SkillButtonPanel": "panel_skill_button.prefab",
+    "PanelJump": "panel_jump.prefab",
+    "LevelJoystickPanel": "panel_level_joystick.prefab",
+    "LevelResultNumBoardItem": "item_level_result_num_board.prefab",
+    "PuzzlePlayerMonitorItem": "item_puzzle_player_monitor.prefab",
+    "PlayerItem": "item_result_player_info.prefab",
+    "ResultPlayerInfoBoardItem": "item_result_player_info_board.prefab",
+    "ResultTheFirstBoard": "item_result_the_first_board.prefab",
+    "IslanderEmergencyItem": "item_emergency_islander.prefab",
+    "PetEmergencyItem": "item_emergency_pet.prefab",
+    "EmotionAnimatedItem": "item_emotion_animated_hotspring.prefab",
+    "EmotionStaticItem": "item_emotion_static_hotspring.prefab",
+    "IslanderExploreItem": "item_explore_islander.prefab",
+    "PlayerMaintainingItem": "item_maintaining_player.prefab",
+    "IslanderNameItem": "item_name_islander.prefab",
+    "PetNameItem": "item_name_pet.prefab",
+    "PetRepeatDialogHUDItem": "item_repeat_dialog_pet.prefab",
+    "PlayerReplyItem": "item_reply_player_hotspring.prefab",
+    "item_self_arrow_hotspring": "item_self_arrow_hotspring.prefab",
+    "PetVisitRewardHUDItem": "item_visit_reward_pet.prefab",
+    "ScreenshotItem": "item_screenshot.prefab",
+    "AdventureRecordsPanel": "ui_building_adventure_records.prefab",
+    "CultivateUIPanel": "ui_building_cultivate.prefab",
+    "BuildingInfoPanel": "ui_building_info.prefab",
+    "ProductionRecordsPanel": "ui_building_production_records.prefab",
+    "BuildingUpgradeUIPanel": "ui_building_upgrade.prefab",
+    "ui_musemu_exhibition_info_item": "ui_musemu_exhibition_info_item.prefab",
+    "item_chat": "item_chat.prefab",
+    "ChatPanel": "panel_chat.prefab",
+    "BtnSlicedTiling": "BtnSlicedTiling.prefab",
+    "BtnStarCorner_Bule": "BtnStarCorner_Bule.prefab",
+    "BtnStarCorner_Dark_Green": "BtnStarCorner_Dark_Green.prefab",
+    "BtnStarCorner_Gray": "BtnStarCorner_Gray.prefab",
+    "BtnStarCorner_Green": "BtnStarCorner_Green.prefab",
+    "BtnStarCorner_Red": "BtnStarCorner_Red.prefab",
+    "BtnStarCorner_Yellow": "BtnStarCorner_Yellow.prefab",
+    "Common_TipsBg_Style1_1": "Common_TipsBg_Style1_1.prefab",
+    "Common_TipsBg_Style1_2": "Common_TipsBg_Style1_2.prefab",
+    "Common_TipsBg_Style1_3": "Common_TipsBg_Style1_3.prefab",
+    "ImgAnimals": "ImgAnimals.prefab",
+    "ImgAnimals1": "ImgAnimals1.prefab",
+    "ImgAnimals2": "ImgAnimals2.prefab",
+    "ImgAnimals3": "ImgAnimals3.prefab",
+    "ImgAnimals4": "ImgAnimals4.prefab",
+    "ImgAnimals5": "ImgAnimals5.prefab",
+    "ImgAnimals7": "ImgAnimals7.prefab",
+    "ImgAnimals7StarCatercorner": "ImgAnimals7StarCatercorner.prefab",
+    "ImgAnimals8": "ImgAnimals8.prefab",
+    "ImgAnimals_Style1_1": "ImgAnimals_Style1_1.prefab",
+    "ImgAnimals_Style1_2": "ImgAnimals_Style1_2.prefab",
+    "ImgAnimals_Style1_3": "ImgAnimals_Style1_3.prefab",
+    "ImgStarCorner": "ImgStarCorner.prefab",
+    "ImgStarCorner_Red": "ImgStarCorner_Red.prefab",
+    "ImgUITipsBG_Bule": "ImgUITipsBG_Bule.prefab",
+    "ImgUITipsBG_Yellow": "ImgUITipsBG_Yellow.prefab",
+    "ImgUIWinBgWithDown": "ImgUIWinBgWithDown.prefab",
+    "ImgUIWinBgWithUp": "ImgUIWinBgWithUp.prefab",
+    "ImgUIWinBgWithUp_Gray": "ImgUIWinBgWithUp_Gray.prefab",
+    "CommonTabPanel": "panel_common_tab.prefab",
+    "CommonTopTabPanel": "panel_common_top_tab.prefab",
+    "CommonFirstTabItem": "ui_item_common_first_tab.prefab",
+    "CommonSecondTabItem": "ui_item_common_second_tab.prefab",
+    "CommonTopFirstTabItem": "ui_item_common_top_first_tab.prefab",
+    "CommonTopSecondTabItem": "ui_item_common_top_second_tab.prefab",
+    "ui_item_quality_name": "ui_item_quality_name.prefab",
+    "ui_rolling_number": "ui_rolling_number.prefab",
+    "DiaryNonePage": "DiaryNonePage.prefab",
+    "DiaryPage": "DiaryPage.prefab",
+    "PhotoItem": "item_photo.prefab",
+    "PhotoPanel": "panel_photo.prefab",
+    "photo_page": "photo_page.prefab",
+    "DiaryPanel": "ui_diary_panel.prefab",
+    "EmailSystemPanel": "panel_email_base.prefab",
+    "EmailItem": "ui_item_email.prefab",
+    "HotSpringPropTipsPanel": "panel_hot_spring_prop_tips.prefab",
+    "InsectMaintainItem": "ui_insect_maintain_item.prefab",
+    "InsectStonePickPanel": "ui_insect_stone_pick_panel.prefab",
+    "UIInsectUpgradeLevelInfoPanel": "ui_insect_upgrade_level_panel.prefab",
+    "UIInsectUpgradeProbabilityPanel": "ui_insect_upgrade_refresh_probability_panel.prefab",
+    "UIInsectInUseMeshBagPanel": "ui_insect_useing_meshbag_panel.prefab",
+    "ui_item_insect_battle_hit": "ui_item_insect_battle_hit.prefab",
+    "InsectBattleStaminaChangeItem": "ui_item_insect_battle_stamina_change.prefab",
+    "ui_item_insect_name": "ui_item_insect_name.prefab",
+    "InteractiveDialogItem": "item_interactive_dialog.prefab",
+    "IslanderIdentityBtnItem": "item_islander_Identity_btn.prefab",
+    "IslanderGiftBtnItem": "item_islander_gift_btn.prefab",
+    "IslanderInteractionBtnItem": "item_islander_interaction_btn.prefab",
+    "IslanderSignBtnItem": "item_islander_sign_btn.prefab",
+    "PetInfoBtnItem": "item_pet_info_btn.prefab",
+    "PetInteractionBtnItem": "item_pet_interaction_btn.prefab",
+    "PetOutBtnItem": "item_pet_out_btn.prefab",
+    "PlayerInfoBtnItem": "item_player_info_btn.prefab",
+    "PlayerInteractionBtnItem": "item_player_interaction_btn.prefab",
+    "IslanderSelectionItem": "item_islander_selection.prefab",
+    "IslanderSettledItem": "item_islander_settled.prefab",
+    "IslanderGrowUpPanel": "panel_islander_grow_up.prefab",
+    "IslanderInformationPanel": "panel_islander_information.prefab",
+    "IslanderSettledPanel": "panel_islander_settled.prefab",
+    "ui_item_islandevent_reward": "ui_item_islandevent_reward.prefab",
+    "BuildingUpgradeChangeItem": "item_building_upgrade_change.prefab",
+    "EmotionChangedItem": "item_emotion_add.prefab",
+    "GoodsItem": "item_goods.prefab",
+    "IntimacyChangedItem": "item_intimacy_add.prefab",
+    "AccCardItem": "ui_item_acccard.prefab",
+    "ActivityItem": "ui_item_activity.prefab",
+    "ActivityRewardItem": "ui_item_activity_reward.prefab",
+    "ActivityRightItem": "ui_item_activity_right.prefab",
+    "TaskActivityBoxItem": "ui_item_activitybox.prefab",
+    "AdventureRecordsItem": "ui_item_adventure_record.prefab",
+    "HomeTownBagItem": "ui_item_bag.prefab",
+    "HomeTownBagFacilitiesItem": "ui_item_bag_facilities.prefab",
+    "BagFacilitiesBuildingItem": "ui_item_bag_facilities_building.prefab",
+    "HomeTownBagMainTabItem": "ui_item_bag_main_tab.prefab",
+    "BagMainSubTabItem": "ui_item_bag_sub_tab.prefab",
+    "BuildingInteractiveItem": "ui_item_building_interactive.prefab",
+    "BuildingInteractiveUnlockItem": "ui_item_building_unlock_interactive.prefab",
+    "ui_item_chat": "ui_item_chat.prefab",
+    "ui_item_collect": "ui_item_collect.prefab",
+    "CultivateRewardItem": "ui_item_cultivateraward.prefab",
+    "EmotionGuideItem": "ui_item_emotion_guide.prefab",
+    "IslandEventItem": "ui_item_event.prefab",
+    "IslandEventRewardItem": "ui_item_event_reward.prefab",
+    "FacilityBuildingTabItem": "ui_item_facilities_building_tab.prefab",
+    "FacilityInteractiveItem": "ui_item_facility_interactive.prefab",
+    "FootPrintItem": "ui_item_footprint.prefab",
+    "FriendCollectItem": "ui_item_friend_collect.prefab",
+    "FriendHelpItem": "ui_item_friend_help.prefab",
+    "FriendIslandItem": "ui_item_friend_island.prefab",
+    "GiftItem": "ui_item_gift.prefab",
+    "GiftObtainItem": "ui_item_gift_obtain.prefab",
+    "HandbookItem": "ui_item_handbook.prefab",
+    "HotSpringInteractionItem": "ui_item_hot_spring_change_pos.prefab",
+    "HotSpringPropItem": "ui_item_hot_spring_prop.prefab",
+    "UIHouseItem": "ui_item_house.prefab",
+    "PetHouseCheckInItem": "ui_item_house_pet_info.prefab",
+    "UIInsectReadyItemWhite": "ui_item_insect_ready_baise.prefab",
+    "UIInsectReadyItemColorful": "ui_item_insect_ready_colorful.prefab",
+    "UIInsectReadyItemOrange": "ui_item_insect_ready_huangse.prefab",
+    "UIInsectReadyItemBlue": "ui_item_insect_ready_lanse.prefab",
+    "UIInsectReadyItemCyan": "ui_item_insect_ready_qingse.prefab",
+    "UIInsectReadyItemPurple": "ui_item_insect_ready_zise.prefab",
+    "UIInsectUpgradeLevelInfoItem": "ui_item_insect_upgrade_level_pro.prefab",
+    "UIInsectReadyMaintainItem": "ui_item_insectready_maintain_choose.prefab",
+    "InteractItem": "ui_item_interact.prefab",
+    "GroundItemInteractiveItem": "ui_item_interactive_ground_item.prefab",
+    "BuildingInteractiveLoveIslandItem": "ui_item_interactive_love_island_item.prefab",
+    "IslanderMessageItem": "ui_item_islander_message.prefab",
+    "IslandMessageAddressBookItem": "ui_item_islander_message_addressbook.prefab",
+    "IslandMessageInsectTideItem": "ui_item_islander_message_insect_tide.prefab",
+    "UIItemMeshBagChoose": "ui_item_meshbag_choose.prefab",
+    "NoticeItem": "ui_item_notice.prefab",
+    "OwnerUpgradeUnlockPreviewItem": "ui_item_owner_upgrade_preview.prefab",
+    "PetSideBarItem": "ui_item_pet_side.prefab",
+    "UIPhoneItem": "ui_item_phone.prefab",
+    "UIPhoneBottomItem": "ui_item_phone_bottom.prefab",
+    "ProductionRecordsItem": "ui_item_production_record.prefab",
+    "QueueItem": "ui_item_queue.prefab",
+    "CultivateSeedItem": "ui_item_seed.prefab",
+    "BagSuitSubFacilitiesItem": "ui_item_suit_sub_faclity.prefab",
+    "TaskItem": "ui_item_task.prefab",
+    "TaskRewardItem": "ui_item_task_reward.prefab",
+    "UpgradeContentItem": "ui_item_upgrade_content.prefab",
+    "UpgradeMethodItem": "ui_item_upgrade_method.prefab",
+    "BuildingUpgradeCostItem": "ui_item_upgradecost.prefab",
+    "BuildingUpgradeRewardItem": "ui_item_upgradereward.prefab",
+    "UserUpgradeUnlockItem": "ui_item_user_upgrade_unlock.prefab",
+    "TaskBoxRewardInfoItem": "ui_task_box_reward_info_item.prefab",
+    "IslandMessageAddressBookPanel": "ui_message_addressbook_panel.prefab",
+    "IslandMessageChatPanel": "ui_message_chat_panel.prefab",
+    "IslandMessageInsectTidePanel": "ui_message_insect_tide_panel.prefab",
+    "IslandMessagePanel": "ui_message_panel.prefab",
+    "MuseumDonateItem": "item_museum_donate.prefab",
+    "MuseumHonorHallItem": "item_museum_honor_hall.prefab",
+    "MuseumRatingItem": "item_museum_rating.prefab",
+    "MuseumRatingSubItem": "item_museum_rating_sub.prefab",
+    "MuseumDonateLoopScrollviewPanel": "panel_museum_donate.prefab",
+    "MusicBoxItem": "ui_item_music_box.prefab",
+    "BuildingExplorePanel": "panel_building_explore.prefab",
+    "FriendHelpScrollViewPanel": "panel_friend_help_scrollview.prefab",
+    "FriendIslandScrollViewPanel": "panel_friend_loop_scrollview.prefab",
+    "QueuePanel": "panel_queue.prefab",
+    "PetPanel": "panel_pet.prefab",
+    "PetInteractionDetailPanel": "panel_pet_interaction_detail.prefab",
+    "PetInteractionGiftObtainPanel": "panel_pet_interaction_gift_obtain.prefab",
+    "PetInteractionInteractPanel": "panel_pet_interaction_interact.prefab",
+    "PetInteractionFeedPanel": "panel_pet_interaction_loop_scrollview.prefab",
+    "PetInteractionOutPanel": "panel_pet_interaction_out.prefab",
+    "PetSideBarPanel": "panel_pet_side_bar.prefab",
+    "pet_selection_item": "pet_selection_item.prefab",
+    "PetAdoptableItem": "ui_item_pet_adoptable.prefab",
+    "PetInteractionInteractItem": "ui_item_pet_interaction_interact.prefab",
+    "PetInteractionPropertyIncreaseItem": "ui_item_pet_interaction_property_increase.prefab",
+    "PetModelItem": "ui_item_pet_model.prefab",
+    "PetTalentItem": "ui_item_pet_talent.prefab",
+    "PetWishItem": "ui_item_pet_wish.prefab",
+    "PetWishRewardItem": "ui_item_pet_wish_reward.prefab",
+    "PetVisitAreaItem": "ui_item_pet_visit_area.prefab",
+    "PetVisitRewardItem": "ui_item_pet_visit_reward.prefab",
+    "PetVisitSpotItem": "ui_item_pet_visit_spot.prefab",
+    "PetVisitUnlockItem": "ui_item_pet_visit_unlock.prefab",
+    "item_player_action": "item_player_action.prefab",
+    "PlayerListFriendItem": "item_player_list_friend.prefab",
+    "PlayerListPlayerItem": "item_player_list_player.prefab",
+    "IslandOwnerDetailsOptionsPanel": "panel_island_owner_details_options.prefab",
+    "PlayerEmotionAnimatedStickerItem": "ui_player_emotion_animated_sticker_item.prefab",
+    "PlayerEmotionAnimatedStickerPanel": "ui_player_emotion_animated_sticker_panel.prefab",
+    "PlayerEmotionCharacterAnimationItem": "ui_player_emotion_character_animation_item.prefab",
+    "PlayerEmotionCharacterAnimationPanel": "ui_player_emotion_character_animation_panel.prefab",
+    "PlayerEmotionCharacterSkinAnimationItem": "ui_player_emotion_character_skin_animation_item.prefab",
+    "PlayerEmotionEffectStickerItem": "ui_player_emotion_effect_sticker_item.prefab",
+    "PlayerEmotionEffectStickerPanel": "ui_player_emotion_effect_sticker_panel.prefab",
+    "PlayerEmotionQuickReplyItem": "ui_player_emotion_quick_replies_item.prefab",
+    "PlayerEmotionQuickReplyPanel": "ui_player_emotion_quick_replies_panel.prefab",
+    "PlayerEmotionStaticStickerItem": "ui_player_emotion_static_sticker_item.prefab",
+    "PlayerEmotionStaticStickerPanel": "ui_player_emotion_static_sticker_panel.prefab",
+    "FacilityShopPanel": "panel_facility_shop.prefab",
+    "InsectDiscountShopPanel": "panel_insect_discount_shop.prefab",
+    "InsectFixShopPanel": "panel_insect_fix_shop.prefab",
+    "PetShopPanel": "panel_pet_shop.prefab",
+    "ProduceShopPanel": "panel_produce_shop.prefab",
+    "SupplyShopPanel": "panel_supply_shop.prefab",
+    "InsectShopItem": "ui_item_insect_shop.prefab",
+    "ProduceShopItem": "ui_item_shop.prefab",
+    "TaskDailyPanel": "ui_task_daily_panel.prefab",
+    "TaskDevelopmentPanel": "ui_task_development_panel.prefab",
+    "IslandEventPanel": "ui_task_islandevent_panel.prefab",
+    "ui_fadeinout": "ui_fadeinout.prefab",
+    "HomeTownBagFacilitiesUIPanel": "ui_bag_facilities.prefab",
+    "HomeTownBagNormalPanel": "ui_bag_normal_panel.prefab",
+    "libra_app_msg_box_b1": "libra_app_msg_box_b1.prefab",
+    "ui_avatar_model_preview": "ui_avatar_model_preview.prefab",
+    "ui_item_player_interaction": "ui_item_player_interaction.prefab",
+    "ui_player_interaction": "ui_player_interaction.prefab",
+    "FacilityShopItem": "ui_item_facility_shop.prefab",
+    "ui_tips": "ui_tips.prefab",
+    "common_bg_style1_1": "common_bg_style1_1.prefab",
+    "common_tipsbg_style1_1": "common_tipsbg_style1_1.prefab",
+    "common_tipsbg_style2_1": "common_tipsbg_style2_1.prefab",
+    "ui_player_emotion_effect": "ui_player_emotion_effect.prefab",
+    "ui_player_emotion_quick_replies_item": "ui_player_emotion_quick_replies_item.prefab",
+    "ui_player_emotion_quick_replies_panel": "ui_player_emotion_quick_replies_panel.prefab",
+    "BagFacilitiesItemLoveTree": "ui_item_bag_love_facilities.prefab",
+    "BagMainTabItem": "ui_item_bag_main_tab.prefab",
+    "BuildingInteractiveReminderItem": "ui_item_building_interactive_reminder.prefab",
+    "ui_item_love_tree_tag": "ui_item_love_tree_tag.prefab",
+    "ui_item_love_tree_tag_2": "ui_item_love_tree_tag_2.prefab",
+    "ui_item_love_tree_tag_3": "ui_item_love_tree_tag_3.prefab",
+    "ui_item_love_tree_tag_4": "ui_item_love_tree_tag_4.prefab",
+    "ui_item_love_tree_tag_5": "ui_item_love_tree_tag_5.prefab",
+    "ui_item_love_tree_tag_6": "ui_item_love_tree_tag_6.prefab",
+    "ui_item_love_tree_tag_7": "ui_item_love_tree_tag_7.prefab",
+    "ui_item_love_tree_tag_8": "ui_item_love_tree_tag_8.prefab",
+    "LoveTreeWaterReminderItem": "ui_item_love_tree_water_reminder.prefab",
+    "LoveTreeWishReminderItem": "ui_item_love_tree_wish_reminder.prefab",
+    "LoveIslandUpgradeItem": "ui_item_love_island_upgrade.prefab",
+    "LoveSeaWorldPanel": "panel_love_sea.prefab",
+    "LoveSeaItem": "ui_item_love_sea.prefab",
+    "UILoveValueProgressSectionItem": "ui_item_love_value_progress_section.prefab",
+    "UILoveValueProgressTaskItem": "ui_item_love_value_progress_task.prefab",
+    "RibbonWishCreateItem": "ui_item_ribbon_wish_create.prefab",
+    "RibbonWishRecordItem": "ui_item_ribbon_wish_record.prefab",
+    "LoveHouseBagFacilitiesUIPanel": "ui_bag_facilities.prefab",
+    "OutfitPreviewItem": "item_dress_up_shopping_car.prefab",
+    "FacilitySkinChildItem": "ui_item_player_skin_child.prefab",
+    "FacilityPackageShopPanel": "panel_facility_package_shop.prefab",
+    "FacilityPackageShopItem": "ui_item_facility_package_shop.prefab"
+  },
+  "mounts": [
+    [
+      "ChatRoom",
+      "MainWindow",
+      "NodeParent",
+      "panel_room_bottom_buttons.prefab"
+    ],
+    [
+      "ChatRoom",
+      "MainWindow",
+      "NodePlayerList",
+      "ui_item_main_player.prefab"
+    ],
+    [
+      "ChatRoom",
+      "MainWindow",
+      "NodeSingPlayerContent",
+      "ui_item_main_sing_player.prefab"
+    ],
+    [
+      "ChatRoom",
+      "RelayBehaviorWindow",
+      "NodeActionPanel",
+      "panel_relay_behavior_action.prefab"
+    ],
+    [
+      "ChatRoom",
+      "RelayBehaviorWindow",
+      "NodeEmojiPanel",
+      "panel_relay_behavior_emoji.prefab"
+    ],
+    [
+      "ChatRoom",
+      "RelayBehaviorWindow",
+      "NodePropPanel",
+      "panel_relay_behavior_prop.prefab"
+    ],
+    [
+      "ChatRoom",
+      "MicListWindow",
+      "Content",
+      "ui_item_mic_list.prefab"
+    ],
+    [
+      "ChatRoom",
+      "SeatApplyWindow",
+      "NodeParent",
+      "ui_item_seat_apply.prefab"
+    ],
+    [
+      "ChatRoom",
+      "SongSettlementWindow",
+      "NodePlayerList",
+      "ui_item_song_settlement.prefab"
+    ],
+    [
+      "ChatRoom",
+      "DressUpShoppingCarWindow",
+      "ScrollContent",
+      "item_dress_up_shopping_car.prefab"
+    ],
+    [
+      "ChatRoom",
+      "PlayerSkinSuitChildInfoWindow",
+      "NodeTabContent",
+      "ui_item_suit_animation_tab.prefab"
+    ],
+    [
+      "ChatRoom",
+      "PlayerInteractionWindow",
+      "ScrollView",
+      "ui_item_player_interaction.prefab"
+    ],
+    [
+      "ChatRoom",
+      "PhotoWindow",
+      "EffectNode",
+      "ui_photo_effect_panel.prefab"
+    ],
+    [
+      "ChatRoom",
+      "PhotoEffectsWindow",
+      "ScrollView",
+      "ui_photo_effects_item.prefab"
+    ],
+    [
+      "ChatRoom",
+      "TreasureDetailWindow",
+      "Content",
+      "ui_item_treasure_detail.prefab"
+    ],
+    [
+      "ChatRoom",
+      "TreasureDrawResultWindow",
+      "NodeContent",
+      "ui_item_treasure_draw.prefab"
+    ],
+    [
+      "ChatRoom",
+      "TreasureExchangeWindow",
+      "Content",
+      "ui_item_treasure_exchange.prefab"
+    ],
+    [
+      "ChatRoom",
+      "TreasureRecordWindow",
+      "Content",
+      "ui_item_treasure_record.prefab"
+    ],
+    [
+      "Hometown",
+      "HudWindow",
+      "NodeHud",
+      "item_hud.prefab"
+    ],
+    [
+      "Hometown",
+      "ShowResultWindow",
+      "NumBoardNode",
+      "item_level_result_num_board.prefab"
+    ],
+    [
+      "Hometown",
+      "ResultWindow",
+      "Self",
+      "item_result_player_info.prefab"
+    ],
+    [
+      "Hometown",
+      "ResultWindow",
+      "HudNode",
+      "item_result_player_info_board.prefab"
+    ],
+    [
+      "Hometown",
+      "PetVisitAreaWindow",
+      "NodeRecord",
+      "ui_building_adventure_records.prefab"
+    ],
+    [
+      "Hometown",
+      "UIHotSpringMainWindow",
+      "NodeSubUIPre",
+      "panel_chat.prefab"
+    ],
+    [
+      "Hometown",
+      "EmailWindow",
+      "NodeTab",
+      "panel_common_tab.prefab"
+    ],
+    [
+      "Hometown",
+      "ShopWindow",
+      "NodeTab",
+      "panel_common_top_tab.prefab"
+    ],
+    [
+      "Hometown",
+      "DiaryAndAlbumMainWindow",
+      "PanelPre",
+      "panel_photo.prefab"
+    ],
+    [
+      "Hometown",
+      "DiaryAndAlbumMainWindow",
+      "PanelPre",
+      "ui_diary_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "UIHotSpringPropWindow",
+      "NodePanelPre",
+      "panel_hot_spring_prop_tips.prefab"
+    ],
+    [
+      "Hometown",
+      "InsectMaintainWindow",
+      "ScrollRect",
+      "ui_insect_maintain_item.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectUpgradeMainWindow",
+      "PanelPre",
+      "ui_insect_upgrade_level_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectUpgradeMainWindow",
+      "PanelPre",
+      "ui_insect_upgrade_refresh_probability_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "InsectCaptureBattleWindow",
+      "NodeNetPanel",
+      "ui_insect_useing_meshbag_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "InsectCaptureBattleWindow",
+      "NodeTopEft",
+      "ui_item_insect_battle_stamina_change.prefab"
+    ],
+    [
+      "Hometown",
+      "BuildingIslanderSelectionWindow",
+      "Content",
+      "item_islander_selection.prefab"
+    ],
+    [
+      "Hometown",
+      "UIIslanderInfoWindow",
+      "PanelPre",
+      "panel_islander_grow_up.prefab"
+    ],
+    [
+      "Hometown",
+      "UIIslanderInfoWindow",
+      "PanelPre",
+      "panel_islander_information.prefab"
+    ],
+    [
+      "Hometown",
+      "IslanderWindow",
+      "NodeIslanderPanel",
+      "panel_islander_settled.prefab"
+    ],
+    [
+      "Hometown",
+      "BuildingUpgradeCompleteWindow",
+      "AttributeTrans",
+      "item_building_upgrade_change.prefab"
+    ],
+    [
+      "Hometown",
+      "UserUpgradeWindow",
+      "NodeRewardContent",
+      "item_goods.prefab"
+    ],
+    [
+      "Hometown",
+      "AcceleratorCardWindow",
+      "AccCardGrid",
+      "ui_item_acccard.prefab"
+    ],
+    [
+      "Hometown",
+      "ActivityWindow",
+      "NodeCardCotent",
+      "ui_item_activity.prefab"
+    ],
+    [
+      "Hometown",
+      "HomeTownBagMainUIWindow",
+      "MainTabsPre",
+      "ui_item_bag_main_tab.prefab"
+    ],
+    [
+      "Hometown",
+      "BuildingIslanderSelectionWindow",
+      "GrdRewardTran",
+      "ui_item_cultivateraward.prefab"
+    ],
+    [
+      "Hometown",
+      "EmotionGuideWindow",
+      "NodeEmotionItems",
+      "ui_item_emotion_guide.prefab"
+    ],
+    [
+      "Hometown",
+      "IslandEventSettlementWindow",
+      "Content",
+      "ui_item_event_reward.prefab"
+    ],
+    [
+      "Hometown",
+      "FacilitiesBuildingWindow",
+      "TabContent",
+      "ui_item_facilities_building_tab.prefab"
+    ],
+    [
+      "Hometown",
+      "FootprintWindow",
+      "NodeContent",
+      "ui_item_footprint.prefab"
+    ],
+    [
+      "Hometown",
+      "InteractionWindow",
+      "NodeGiftContent",
+      "ui_item_gift.prefab"
+    ],
+    [
+      "Hometown",
+      "InteractionWindow",
+      "NodeGiftObtainContent",
+      "ui_item_gift_obtain.prefab"
+    ],
+    [
+      "Hometown",
+      "HotSpringInteractionWindow",
+      "NodeItemPre",
+      "ui_item_hot_spring_change_pos.prefab"
+    ],
+    [
+      "Hometown",
+      "UIHotSpringPropWindow",
+      "GridLayout",
+      "ui_item_hot_spring_prop.prefab"
+    ],
+    [
+      "Hometown",
+      "UIPetHouseBuildingWindow",
+      "HouseContent",
+      "ui_item_house.prefab"
+    ],
+    [
+      "Hometown",
+      "UIPetHouseBuildingWindow",
+      "PetInfoContent",
+      "ui_item_house_pet_info.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectReadyWindow",
+      "TranBtns",
+      "ui_item_insect_ready_baise.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectReadyWindow",
+      "TranBtns",
+      "ui_item_insect_ready_colorful.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectReadyWindow",
+      "TranBtns",
+      "ui_item_insect_ready_huangse.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectReadyWindow",
+      "TranBtns",
+      "ui_item_insect_ready_lanse.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectReadyWindow",
+      "TranBtns",
+      "ui_item_insect_ready_qingse.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectReadyWindow",
+      "TranBtns",
+      "ui_item_insect_ready_zise.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectReadyWindow",
+      "Content",
+      "ui_item_insectready_maintain_choose.prefab"
+    ],
+    [
+      "Hometown",
+      "InteractionWindow",
+      "NodeInteractContent",
+      "ui_item_interact.prefab"
+    ],
+    [
+      "Hometown",
+      "UIInsectMeshBagChooseWindow",
+      "Content",
+      "ui_item_meshbag_choose.prefab"
+    ],
+    [
+      "Hometown",
+      "NoticeWindow",
+      "NodeContent",
+      "ui_item_notice.prefab"
+    ],
+    [
+      "Hometown",
+      "OwnerUpgradeUnlockPreviewWindow",
+      "SrContent",
+      "ui_item_owner_upgrade_preview.prefab"
+    ],
+    [
+      "Hometown",
+      "UIMainPhoneWindow",
+      "Content",
+      "ui_item_phone.prefab"
+    ],
+    [
+      "Hometown",
+      "UIMainPhoneWindow",
+      "NodeBtns",
+      "ui_item_phone_bottom.prefab"
+    ],
+    [
+      "Hometown",
+      "UIPetGuideTaskWindow",
+      "Content",
+      "ui_item_task_reward.prefab"
+    ],
+    [
+      "Hometown",
+      "BuildingConstructionWindow",
+      "Content",
+      "ui_item_upgradecost.prefab"
+    ],
+    [
+      "Hometown",
+      "UserUpgradeWindow",
+      "NodeUnlockContent",
+      "ui_item_user_upgrade_unlock.prefab"
+    ],
+    [
+      "Hometown",
+      "TaskActivityRewardWindow",
+      "ActivityBoxInfoGroup",
+      "ui_task_box_reward_info_item.prefab"
+    ],
+    [
+      "Hometown",
+      "IslandMessageMainWindow",
+      "PanelPre",
+      "ui_message_addressbook_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "IslandMessageMainWindow",
+      "PanelPre",
+      "ui_message_chat_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "IslandMessageMainWindow",
+      "PanelPre",
+      "ui_message_insect_tide_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "IslandMessageMainWindow",
+      "PanelPre",
+      "ui_message_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "MuseumHonorHallWindow",
+      "NodeContent",
+      "item_museum_honor_hall.prefab"
+    ],
+    [
+      "Hometown",
+      "MuseumRatingWindow",
+      "NodeContent",
+      "item_museum_rating.prefab"
+    ],
+    [
+      "Hometown",
+      "MuseumDonateWindow",
+      "NodePanel",
+      "panel_museum_donate.prefab"
+    ],
+    [
+      "Hometown",
+      "MusicBoxWindow",
+      "Content",
+      "ui_item_music_box.prefab"
+    ],
+    [
+      "Hometown",
+      "FriendWindow",
+      "NodeScrollView",
+      "panel_friend_help_scrollview.prefab"
+    ],
+    [
+      "Hometown",
+      "FriendWindow",
+      "NodeScrollView",
+      "panel_friend_loop_scrollview.prefab"
+    ],
+    [
+      "Hometown",
+      "MainUIWindow",
+      "NodePanelQueue",
+      "panel_queue.prefab"
+    ],
+    [
+      "Hometown",
+      "PetDetailWindow",
+      "NodePetPanel",
+      "panel_pet.prefab"
+    ],
+    [
+      "Hometown",
+      "PetDetailCardWindow",
+      "NodePetDetail",
+      "panel_pet_interaction_detail.prefab"
+    ],
+    [
+      "Hometown",
+      "PetInteractionWindow",
+      "NodeGiftObtain",
+      "panel_pet_interaction_gift_obtain.prefab"
+    ],
+    [
+      "Hometown",
+      "PetInteractionWindow",
+      "NodeInteract",
+      "panel_pet_interaction_interact.prefab"
+    ],
+    [
+      "Hometown",
+      "PetInteractionWindow",
+      "NodeFeed",
+      "panel_pet_interaction_loop_scrollview.prefab"
+    ],
+    [
+      "Hometown",
+      "PetInteractionWindow",
+      "NodeOut",
+      "panel_pet_interaction_out.prefab"
+    ],
+    [
+      "Hometown",
+      "MainUIWindow",
+      "NodePanelPetSideBar",
+      "panel_pet_side_bar.prefab"
+    ],
+    [
+      "Hometown",
+      "PetWishWindow",
+      "ContentWish",
+      "ui_item_pet_wish.prefab"
+    ],
+    [
+      "Hometown",
+      "PetWishWindow",
+      "ContentReward",
+      "ui_item_pet_wish_reward.prefab"
+    ],
+    [
+      "Hometown",
+      "PetStartVisitWindow",
+      "NodeRewardContent",
+      "ui_item_pet_visit_reward.prefab"
+    ],
+    [
+      "Hometown",
+      "PetVisitUnlockWindow",
+      "NodeItems",
+      "ui_item_pet_visit_unlock.prefab"
+    ],
+    [
+      "Hometown",
+      "PlayerListWindow",
+      "ScrollContent",
+      "item_player_list_friend.prefab"
+    ],
+    [
+      "Hometown",
+      "PlayerListWindow",
+      "ScrollContent",
+      "item_player_list_player.prefab"
+    ],
+    [
+      "Hometown",
+      "ShopInsectWindow",
+      "NodeDiscountPanel",
+      "panel_insect_discount_shop.prefab"
+    ],
+    [
+      "Hometown",
+      "ShopInsectWindow",
+      "NodeFixPanel",
+      "panel_insect_fix_shop.prefab"
+    ],
+    [
+      "Hometown",
+      "TaskMainWindow",
+      "SubUIPre",
+      "ui_task_daily_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "TaskMainWindow",
+      "SubUIPre",
+      "ui_task_development_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "TaskMainWindow",
+      "SubUIPre",
+      "ui_task_islandevent_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "HomeTownBagMainUIWindow",
+      "SubUI",
+      "ui_bag_facilities.prefab"
+    ],
+    [
+      "Hometown",
+      "HomeTownBagMainUIWindow",
+      "SubUI",
+      "ui_bag_normal_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "ShopWindow",
+      "NodeCurrency",
+      "panel_currency.prefab"
+    ],
+    [
+      "Hometown",
+      "FacilityShopConfirmPurchaseWindow",
+      "NodeDemo",
+      "panel_facility_demo.prefab"
+    ],
+    [
+      "Hometown",
+      "FacilityShopConfirmPurchaseWindow",
+      "NodeDropdown",
+      "panel_facility_dropdown.prefab"
+    ],
+    [
+      "Hometown",
+      "DressUpShoppingCarWindow",
+      "ScrollContent",
+      "item_dress_up_shopping_car.prefab"
+    ],
+    [
+      "Hometown",
+      "PlayerSkinSuitChildInfoWindow",
+      "NodeTabContent",
+      "ui_item_suit_animation_tab.prefab"
+    ],
+    [
+      "Hometown",
+      "PhotoWindow",
+      "EffectNode",
+      "ui_photo_effect_panel.prefab"
+    ],
+    [
+      "Hometown",
+      "PhotoEffectsWindow",
+      "ScrollView",
+      "ui_photo_effects_item.prefab"
+    ],
+    [
+      "Hometown",
+      "TreasureDetailWindow",
+      "Content",
+      "ui_item_treasure_detail.prefab"
+    ],
+    [
+      "Hometown",
+      "TreasurePhaseRewardWindow",
+      "NodeContent",
+      "ui_item_treasure_draw.prefab"
+    ],
+    [
+      "Hometown",
+      "TreasureExchangeWindow",
+      "Content",
+      "ui_item_treasure_exchange.prefab"
+    ],
+    [
+      "Hometown",
+      "TreasureRecordWindow",
+      "Content",
+      "ui_item_treasure_record.prefab"
+    ],
+    [
+      "LoveHouse",
+      "UILoveMainWindow",
+      "NodePanelChat",
+      "panel_chat.prefab"
+    ],
+    [
+      "LoveHouse",
+      "ShopWindow",
+      "NodeTab",
+      "panel_common_top_tab.prefab"
+    ],
+    [
+      "LoveHouse",
+      "LoveHouseBagMainUIWindow",
+      "MainTabsPre",
+      "ui_item_bag_main_tab.prefab"
+    ],
+    [
+      "LoveHouse",
+      "BuildingInteractiveWindow",
+      "NodeBuildingInteractive",
+      "ui_item_building_interactive.prefab"
+    ],
+    [
+      "LoveHouse",
+      "BuildingInteractiveWindow",
+      "NodeBuildingInteractive",
+      "ui_item_building_interactive_reminder.prefab"
+    ],
+    [
+      "LoveHouse",
+      "FacilitiesBuildingWindow",
+      "TabContent",
+      "ui_item_facilities_building_tab.prefab"
+    ],
+    [
+      "LoveHouse",
+      "BuildingInteractiveWindow",
+      "NodeBuildingInteractive",
+      "ui_item_love_tree_water_reminder.prefab"
+    ],
+    [
+      "LoveHouse",
+      "BuildingInteractiveWindow",
+      "NodeBuildingInteractive",
+      "ui_item_love_tree_wish_reminder.prefab"
+    ],
+    [
+      "LoveHouse",
+      "LoveIslandUpgradeWindow",
+      "NodeItems",
+      "ui_item_love_island_upgrade.prefab"
+    ],
+    [
+      "LoveHouse",
+      "UILoveValueProgressWindow",
+      "NodeTaskList",
+      "ui_item_love_value_progress_section.prefab"
+    ],
+    [
+      "LoveHouse",
+      "UILoveValueProgressWindow",
+      "NodeTaskList",
+      "ui_item_love_value_progress_task.prefab"
+    ],
+    [
+      "LoveHouse",
+      "PlayerListWindow",
+      "ScrollContent",
+      "item_player_list_friend.prefab"
+    ],
+    [
+      "LoveHouse",
+      "PlayerListWindow",
+      "ScrollContent",
+      "item_player_list_player.prefab"
+    ],
+    [
+      "LoveHouse",
+      "RibbonWishCreateWindow",
+      "Content",
+      "ui_item_ribbon_wish_create.prefab"
+    ],
+    [
+      "LoveHouse",
+      "RibbonWishRecordWindow",
+      "NodePinned",
+      "ui_item_ribbon_wish_record.prefab"
+    ],
+    [
+      "LoveHouse",
+      "LoveHouseBagMainUIWindow",
+      "SubUI",
+      "ui_bag_facilities.prefab"
+    ],
+    [
+      "LoveHouse",
+      "ShopWindow",
+      "NodeCurrency",
+      "panel_currency.prefab"
+    ],
+    [
+      "LoveHouse",
+      "FacilityShopConfirmPurchaseWindow",
+      "NodeDemo",
+      "panel_facility_demo.prefab"
+    ],
+    [
+      "LoveHouse",
+      "FacilityShopConfirmPurchaseWindow",
+      "NodeDropdown",
+      "panel_facility_dropdown.prefab"
+    ],
+    [
+      "LoveHouse",
+      "DressUpWindow",
+      "NodePartTab",
+      "item_dress_up_part_tab.prefab"
+    ],
+    [
+      "LoveHouse",
+      "OutfitPreviewWindow",
+      "NodeSidebarListContent",
+      "item_dress_up_shopping_car.prefab"
+    ],
+    [
+      "LoveHouse",
+      "DressUpWindow",
+      "NodeSubTab",
+      "item_dress_up_subtab.prefab"
+    ],
+    [
+      "LoveHouse",
+      "PlayerSkinSuitChildInfoWindow",
+      "NodeTabContent",
+      "ui_item_suit_animation_tab.prefab"
+    ],
+    [
+      "LoveHouse",
+      "PlayerInteractionWindow",
+      "ScrollView",
+      "ui_item_player_interaction.prefab"
+    ],
+    [
+      "LoveHouse",
+      "PhotoWindow",
+      "EffectNode",
+      "ui_photo_effect_panel.prefab"
+    ],
+    [
+      "LoveHouse",
+      "PhotoEffectsWindow",
+      "ScrollView",
+      "ui_photo_effects_item.prefab"
+    ],
+    [
+      "LoveHouse",
+      "TreasureDetailWindow",
+      "Content",
+      "ui_item_treasure_detail.prefab"
+    ],
+    [
+      "LoveHouse",
+      "TreasurePhaseRewardWindow",
+      "NodeContent",
+      "ui_item_treasure_draw.prefab"
+    ],
+    [
+      "LoveHouse",
+      "TreasureExchangeWindow",
+      "Content",
+      "ui_item_treasure_exchange.prefab"
+    ],
+    [
+      "LoveHouse",
+      "TreasureRecordWindow",
+      "Content",
+      "ui_item_treasure_record.prefab"
+    ]
+  ],
+  "dynamic": [
+    "LoadingWindow",
+    "ReconnectTipsWindow",
+    "ImageDisplayWindow",
+    "LoadingWindow",
+    "ReconnectTipsWindow",
+    "LoadingWindow"
+  ]
+}

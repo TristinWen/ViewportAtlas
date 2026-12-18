@@ -1,0 +1,335 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine.SceneManagement;
+
+if (Application.isPlaying) throw new System.InvalidOperationException("Edit Mode required");
+var windowAsset = AssetDatabase.LoadAssetAtPath<GameObject>(__WINDOW__);
+var hasModel = !string.IsNullOrEmpty(__MODEL__);
+var externalMesh = __MODEL__.EndsWith(".meshbin");
+var modelAsset = !hasModel || externalMesh ? null : AssetDatabase.LoadAssetAtPath<GameObject>(__MODEL__);
+if (!windowAsset || (hasModel && !externalMesh && !modelAsset))
+    throw new System.InvalidOperationException("Window or model asset was not found.");
+
+var resolutions = new[] { new Vector2Int(1125, 2436), new Vector2Int(1878, 2670), new Vector2Int(2670, 1878) };
+for (var i = 0; i < resolutions.Length; i++)
+{
+    var size = resolutions[i];
+    var scene = EditorSceneManager.NewPreviewScene();
+    var modelScene = EditorSceneManager.NewPreviewScene();
+    var previous = RenderTexture.active;
+    RenderTexture frame = null;
+    RenderTexture modelTarget = null;
+    Mesh sampleMesh = null;
+    Texture2D sampleTexture = null;
+    Material sampleMaterial = null;
+    Texture2D output = null;
+    try
+    {
+        var scale = Mathf.Min(size.x / (i == 2 ? 2436f : 1125f), size.y / (i == 2 ? 1125f : 2436f));
+        var cameraObject = new GameObject("Audit UI camera", typeof(Camera));
+        SceneManager.MoveGameObjectToScene(cameraObject, scene);
+        var camera = cameraObject.GetComponent<Camera>();
+        camera.enabled = false;
+        camera.scene = scene;
+        camera.orthographic = true;
+        camera.orthographicSize = size.y / scale * 0.5f;
+        camera.transform.position = new Vector3(0, 0, -1000);
+        camera.farClipPlane = 3000;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(0.13f, 0.18f, 0.24f);
+
+        var canvasObject = new GameObject("Audit canvas", typeof(RectTransform), typeof(Canvas));
+        SceneManager.MoveGameObjectToScene(canvasObject, scene);
+        var canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = camera;
+        var canvasRect = (RectTransform)canvas.transform;
+        canvasRect.sizeDelta = new Vector2(size.x / scale, size.y / scale);
+        var window = (GameObject)PrefabUtility.InstantiatePrefab(windowAsset, scene);
+        var root = (RectTransform)window.transform;
+        root.SetParent(canvasRect, false);
+        window.SetActive(true);
+        camera.aspect = (float)size.x/size.y;
+        if (__FILL__)
+        {
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
+            root.sizeDelta = Vector2.zero;
+            root.anchoredPosition3D = Vector3.zero;
+        }
+        var mounts = Newtonsoft.Json.Linq.JArray.Parse(__MOUNTS__);
+        foreach (var mount in mounts)
+        {
+            var where = (string)mount["at"];
+            Transform parent = where == "." ? root : root.Find(where);
+            if (where.StartsWith("@"))
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                    if (t.name == where.Substring(1))
+                    {
+                        if (parent) throw new System.InvalidOperationException("Ambiguous mount " + where);
+                        parent = t;
+                    }
+            if (where == "$scroll")
+                foreach (var scroll in root.GetComponentsInChildren<ScrollRect>(true))
+                    if (scroll.content && !scroll.name.ToLowerInvariant().Contains("des")) { parent = scroll.content; break; }
+            for (var t = parent; t && t != root; t = t.parent) t.gameObject.SetActive(true);
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>((string)mount["prefab"]);
+            if (!parent || !asset) throw new System.InvalidOperationException("Missing mount or child");
+            var existing = parent.Find((string)mount["name"] ?? asset.name);
+            if (existing) { existing.gameObject.SetActive(true); continue; }
+            var child = (GameObject)PrefabUtility.InstantiatePrefab(asset,scene);
+            child.transform.SetParent(parent,false);
+            child.name = (string)mount["name"] ?? asset.name;
+            child.SetActive(true);
+            if (!child.activeInHierarchy) throw new System.InvalidOperationException("Inactive mount");
+        }
+        var fixture = Newtonsoft.Json.Linq.JObject.Parse(__FIXTURE__);
+        var proof = new System.Collections.Generic.List<Graphic>();
+        foreach (var node in fixture["activate"])
+        {
+            var target = root.Find((string)node);
+            if (!target) throw new System.InvalidOperationException("Missing node " + node);
+            for (var t = target; t && t != root; t = t.parent) t.gameObject.SetActive(true);
+        }
+        foreach (var pair in ((Newtonsoft.Json.Linq.JObject)fixture["texts"]).Properties())
+        {
+            var target = root.Find(pair.Name);
+            for (var t = target; t && t != root; t = t.parent) t.gameObject.SetActive(true);
+            if (!target || !target.gameObject.activeInHierarchy) throw new System.InvalidOperationException("Missing text " + pair.Name);
+            var legacy = target.GetComponent<Text>();
+            var tmp = target.GetComponent<TMPro.TMP_Text>();
+            if (legacy) { legacy.text = (string)pair.Value; proof.Add(legacy); }
+            else if (tmp) { tmp.text = (string)pair.Value; proof.Add(tmp); }
+            else throw new System.InvalidOperationException("No text component " + pair.Name);
+        }
+        foreach (var pair in ((Newtonsoft.Json.Linq.JObject)fixture["images"]).Properties())
+        {
+            var target = root.Find(pair.Name);
+            for (var t = target; t && t != root; t = t.parent) t.gameObject.SetActive(true);
+            var img = target ? target.GetComponent<Image>() : null;
+            if (!img || !(img.sprite = AssetDatabase.LoadAssetAtPath<Sprite>((string)pair.Value)))
+                throw new System.InvalidOperationException("Missing sprite " + pair.Name);
+            proof.Add(img);
+        }
+//SAMPLES
+        var seconds = (float)fixture["particleTime"];
+        if (seconds > 0)
+            foreach (var fx in window.GetComponentsInChildren<ParticleSystem>(false))
+                fx.Simulate(seconds,false,true);
+        foreach (var component in window.GetComponentsInChildren<MonoBehaviour>(true))
+        {
+            if (!component)
+                continue;
+            var type = component.GetType();
+            if (type.Name == "RTRenderer")
+                component.enabled = false;
+            if (type.Name != "UILayoutVariants")
+                continue;
+            var apply = type.GetMethod("Apply");
+            type.GetMethod("RecordBase").Invoke(component, null);
+            apply.Invoke(component, new[] { System.Enum.ToObject(apply.GetParameters()[0].ParameterType, i == 0 ? 0 : i == 1 ? 2 : 1) });
+        }
+
+        Canvas.ForceUpdateCanvases();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+        Canvas.ForceUpdateCanvases();
+        if (hasModel)
+        {
+//MESH
+        model.transform.rotation = Quaternion.Euler(0f, float.Parse(__YAW__, System.Globalization.CultureInfo.InvariantCulture), 0f);
+        var parts = __PARTS__;
+        if (parts.Length > 0)
+        {
+            var bones = new System.Collections.Generic.Dictionary<string, Transform>();
+            foreach (var bone in model.GetComponentsInChildren<Transform>(true))
+                if (!bones.ContainsKey(bone.name))
+                    bones.Add(bone.name, bone);
+
+            foreach (var path in parts)
+            {
+                var partAsset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (!partAsset)
+                    throw new System.InvalidOperationException("Missing model part: " + path);
+                var part = (GameObject)PrefabUtility.InstantiatePrefab(partAsset, modelScene);
+                part.transform.SetParent(model.transform, false);
+                foreach (var component in part.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (!component || component.GetType().Name != "AvatarSkinRemapList")
+                        continue;
+                    var entries = (System.Array)component.GetType().GetField("Entries").GetValue(component);
+                    foreach (var entry in entries)
+                    {
+                        var type = entry.GetType();
+                        var renderer = (SkinnedMeshRenderer)type.GetField("Renderer").GetValue(entry);
+                        var names = (string[])type.GetField("BoneNames").GetValue(entry);
+                        var ownBones = (Transform[])type.GetField("OwnBones").GetValue(entry);
+                        var mapped = new Transform[names.Length];
+                        for (var index = 0; index < names.Length; index++)
+                            mapped[index] = !string.IsNullOrEmpty(names[index]) && bones.TryGetValue(names[index], out var sharedBone)
+                                ? sharedBone : ownBones[index];
+                        var rootName = (string)type.GetField("RootBoneName").GetValue(entry);
+                        renderer.bones = mapped;
+                        renderer.rootBone = !string.IsNullOrEmpty(rootName) && bones.TryGetValue(rootName, out var rootBone)
+                            ? rootBone : (Transform)type.GetField("OwnRootBone").GetValue(entry);
+                        renderer.updateWhenOffscreen = true;
+                    }
+                }
+            }
+        }
+        var renderers = model.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0)
+            throw new System.InvalidOperationException("Model fixture contains no active renderers.");
+        var bounds = renderers[0].bounds;
+        foreach (var renderer in renderers)
+            bounds.Encapsulate(renderer.bounds);
+
+        var modelCamObject = new GameObject("Audit model camera", typeof(Camera));
+        SceneManager.MoveGameObjectToScene(modelCamObject, modelScene);
+        var modelCam = modelCamObject.GetComponent<Camera>();
+        modelCam.enabled = false;
+        modelCam.scene = modelScene;
+        modelCam.clearFlags = CameraClearFlags.SolidColor;
+        modelCam.backgroundColor = Color.clear;
+        modelCam.orthographic = true;
+        modelCam.nearClipPlane = 0.01f;
+        modelCam.farClipPlane = 500f;
+        var elevation = float.Parse(__ELEVATION__, System.Globalization.CultureInfo.InvariantCulture);
+        var cameraYaw = float.Parse(__CAMERA_YAW__, System.Globalization.CultureInfo.InvariantCulture);
+        modelCam.transform.rotation = Quaternion.Euler(elevation, cameraYaw, 0f);
+        modelCam.transform.position = bounds.center - modelCam.transform.forward * (bounds.extents.magnitude + 5f);
+
+        var lightObject = new GameObject("Audit model light", typeof(Light));
+        SceneManager.MoveGameObjectToScene(lightObject, modelScene);
+        var light = lightObject.GetComponent<Light>();
+        light.type = LightType.Directional;
+        light.intensity = 1.3f;
+        light.transform.rotation = Quaternion.Euler(25f, -20f, 0f);
+
+        RawImage slot = null;
+        foreach (var candidate in window.GetComponentsInChildren<RawImage>(true))
+            if (candidate.name == __SLOT__ || (string.IsNullOrEmpty(__SLOT__) && (candidate.GetComponentInParent<Libra.Client.RTRenderer>() || candidate.name == "img_model" || candidate.name == "img_facility"))) { slot = candidate; break; }
+        if (!slot)
+            throw new System.InvalidOperationException("RawImage slot was not found.");
+        for (var t = slot.transform; t && t != root; t = t.parent) t.gameObject.SetActive(true);
+        Canvas.ForceUpdateCanvases();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+        Canvas.ForceUpdateCanvases();
+        if (!slot.gameObject.activeInHierarchy || slot.rectTransform.rect.width <= 0 || slot.rectTransform.rect.height <= 0)
+            throw new System.InvalidOperationException("RawImage slot is hidden or has no area.");
+
+        var aspect = slot.rectTransform.rect.width / slot.rectTransform.rect.height;
+        var modelHeight = 768;
+        var modelWidth = Mathf.Clamp(Mathf.RoundToInt(modelHeight * aspect), 64, 2048);
+        modelTarget = RenderTexture.GetTemporary(modelWidth, modelHeight, 24, RenderTextureFormat.ARGB32);
+        modelCam.targetTexture = modelTarget;
+        modelCam.aspect = (float)modelWidth / modelHeight;
+        var rotation = modelCam.transform.rotation;
+        var right = rotation * Vector3.right;
+        var up = rotation * Vector3.up;
+        var projectedWidth = Mathf.Abs(right.x) * bounds.extents.x + Mathf.Abs(right.y) * bounds.extents.y + Mathf.Abs(right.z) * bounds.extents.z;
+        var projectedHeight = Mathf.Abs(up.x) * bounds.extents.x + Mathf.Abs(up.y) * bounds.extents.y + Mathf.Abs(up.z) * bounds.extents.z;
+        modelCam.orthographicSize = Mathf.Max(projectedHeight, projectedWidth / modelCam.aspect) * 1.12f;
+        modelCam.Render();
+
+        foreach (var candidate in window.GetComponentsInChildren<RawImage>(true))
+            if (candidate != slot && candidate.name == "video_img")
+                candidate.gameObject.SetActive(false);
+        slot.texture = modelTarget;
+        slot.enabled = true;
+        slot.color = Color.white;
+        proof.Add(slot);
+        }
+        frame = RenderTexture.GetTemporary(size.x, size.y, 24, RenderTextureFormat.ARGB32);
+        camera.targetTexture = frame;
+        camera.Render();
+        RenderTexture.active = frame;
+        output = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
+        output.ReadPixels(new Rect(0, 0, size.x, size.y), 0, 0);
+        output.Apply();
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(__OUT__, i + ".png"), output.EncodeToPNG());
+var sample = new Newtonsoft.Json.Linq.JObject();
+        var boxes = new Newtonsoft.Json.Linq.JArray();
+        var vertices = new Vector3[4];
+        var total = 0;
+        foreach (var graphic in window.GetComponentsInChildren<Graphic>(false))
+        {
+            if (!graphic.isActiveAndEnabled || graphic.color.a < 0.02f)
+                continue;
+            total++;
+        }
+        sample["sampleChanges"] = changes;
+        sample["graphics"] = total;
+        sample["boxes"] = boxes;
+        foreach (var rect in window.GetComponentsInChildren<RectTransform>(false))
+        {
+            if (rect == root) continue;
+            var path = rect.name;
+            var ancestor = rect.parent;
+            while (ancestor && ancestor != root)
+            {
+                path = ancestor.name + "/" + path;
+                ancestor = ancestor.parent;
+            }
+            var isText = rect.GetComponent<TMPro.TMP_Text>() || rect.GetComponent<Text>();
+            var control = rect.GetComponent<Selectable>();
+            var clipped = rect.GetComponentInParent<ScrollRect>() || rect.GetComponentInParent<Mask>() || rect.GetComponentInParent<RectMask2D>();
+            if (!control && !isText && path != __BODY__ && rect.parent != root && !rect.GetComponent<Image>()) continue;
+            rect.GetWorldCorners(vertices);
+            var lo = new Vector2(float.MaxValue,float.MaxValue);
+            var hi = new Vector2(float.MinValue,float.MinValue);
+            foreach (var corner in vertices)
+            {
+                Vector2 point = camera.WorldToViewportPoint(corner);
+                lo = Vector2.Min(lo,point);
+                hi = Vector2.Max(hi,point);
+            }
+            boxes.Add(new Newtonsoft.Json.Linq.JArray(path,lo.x*size.x,lo.y*size.y,hi.x*size.x,hi.y*size.y,control != null || isText,clipped,control != null));
+        }
+        var original = output.GetPixels32();
+        foreach (var element in proof)
+        {
+            var alpha = element.canvasRenderer.GetAlpha();
+            element.canvasRenderer.SetAlpha(0f);
+            camera.Render();
+            RenderTexture.active = frame;
+            output.ReadPixels(new Rect(0,0,size.x,size.y),0,0);
+            output.Apply();
+            var hidden = output.GetPixels32();
+            element.canvasRenderer.SetAlpha(alpha);
+            int changed = 0;
+            for (int k=0; k<hidden.Length; k++)
+                if (Mathf.Abs(hidden[k].r-original[k].r)+Mathf.Abs(hidden[k].g-original[k].g)+Mathf.Abs(hidden[k].b-original[k].b)>45 && ++changed>=32) break;
+            if (changed<32) throw new System.InvalidOperationException("Invisible simulated content: "+element.name);
+        }
+        sample["verified"] = proof.Count;
+        camera.backgroundColor = Color.white;
+        camera.Render();
+        RenderTexture.active = frame;
+        output.ReadPixels(new Rect(0,0,size.x,size.y),0,0);
+        output.Apply();
+        var alternate = output.GetPixels32();
+        int exposed = 0;
+        for (int pixel = 0; pixel < original.Length; pixel+=4)
+            if (Mathf.Abs(original[pixel].r-alternate[pixel].r)>12)
+                exposed++;
+        sample["leak"] = 4.0 * exposed / original.Length;
+        System.IO.File.WriteAllText(System.IO.Path.Combine(__OUT__,i+".json"),sample.ToString());
+
+    }
+    finally
+    {
+        RenderTexture.active = previous;
+        if (sampleMesh) UnityEngine.Object.DestroyImmediate(sampleMesh);
+        if (sampleTexture) UnityEngine.Object.DestroyImmediate(sampleTexture);
+        if (sampleMaterial) UnityEngine.Object.DestroyImmediate(sampleMaterial);
+        if (output) UnityEngine.Object.DestroyImmediate(output);
+        EditorSceneManager.ClosePreviewScene(scene);
+        EditorSceneManager.ClosePreviewScene(modelScene);
+        if (frame) RenderTexture.ReleaseTemporary(frame);
+        if (modelTarget) RenderTexture.ReleaseTemporary(modelTarget);
+    }
+}
+return "Three model fixture captures written.";
+

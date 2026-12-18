@@ -1,0 +1,295 @@
+{
+  "projects": [
+    "Hometown",
+    "LoveHouse",
+    "ChatRoom"
+  ],
+  "ratioTolerance": 0.05,
+  "overflowPixels": 2,
+  "leakFraction": 0.001,
+  "overrides": {
+    "Hometown/MuseumHonorHallDetailWindow": {
+      "embedded": true,
+      "activate": []
+    },
+    "Hometown/ShopWindow": {
+      "layout": "full"
+    },
+    "Hometown/FacilityDetailWindow": {
+      "layout": "partial",
+      "body": "node_facility_detail_content/node_demo/panel_facility_demo/img_bg"
+    }
+  },
+  "hostModels": {
+    "ProfileWindow": {
+      "kind": "avatar"
+    },
+    "DressUpWindow": {
+      "kind": "avatar"
+    },
+    "OutfitPreviewWindow": {
+      "kind": "avatar"
+    },
+    "TreasureWindow": {
+      "kind": "avatar"
+    },
+    "UISkinSuitShowWindow": {
+      "kind": "avatar"
+    },
+    "PlayerSkinSuitChildInfoWindow": {
+      "kind": "avatar"
+    },
+    "FacilitySuitChildInfoWindow": {
+      "kind": "facility"
+    },
+    "FacilityDetailWindow": {
+      "kind": "facility"
+    },
+    "ResultWindow": {
+      "kind": "avatar"
+    }
+  },
+  "fixtures": {
+    "ReconnectTipsWindow": {
+      "prefab": "Packages/com.withme8.libra/Res/libra_ui_prefab/libra_reconnect.prefab",
+      "layout": "partial",
+      "body": "TxtTips",
+      "texts": {
+        "TxtTips": "正在重新连接，请稍候…"
+      },
+      "particleTime": 0.8
+    },
+    "TipsWindow": {
+      "prefab": "Packages/com.withme8.libra/Res/libra_ui_prefab/ui_tips.prefab",
+      "layout": "partial",
+      "body": "ImgBg",
+      "texts": {
+        "ImgBg/TxtContent": "网络连接不稳定，请稍后再试"
+      }
+    },
+    "LoadingWindow": {
+      "prefab": "Packages/com.withme8.libra/Res/libra_ui_prefab/ui_loading_fade.prefab",
+      "layout": "unknown",
+      "activate": [
+        "loading_bg"
+      ]
+    },
+    "ImageDisplayWindow": {
+      "prefab": "Packages/com.withme8.libra/Res/libra_ui_prefab/ui_image_display.prefab"
+    }
+  },
+  "bases": [
+    "UIWindow",
+    "PropertyUpgradeBaseWindow",
+    "MasterGuestTransWindow",
+    "EnterExhibitionHallWindow"
+  ],
+  "parts": {
+    "skin_suit_show_model": "UISkinSuitShowWindow",
+    "ui_avatar_model_preview": "OutfitPreviewWindow"
+  },
+  "resolve": {
+    "TreasureWindow": "Packages/com.withme8.libra/Res/libra_ui_prefab/treasure/ui_treasure.prefab",
+    "AssetsBrowserWindow": "Packages/com.withme8.libra/Res/libra_ui_prefab/libra_assets_browser.prefab",
+    "UITipsImgWindow": "Packages/com.withme8.libra/Res/libra_ui_prefab/common/ui_tips_img.prefab",
+    "MsgBoxWindow": "Packages/com.withme8.libra/Res/libra_ui_prefab/msg_box/msg_box_style_1.prefab",
+    "GuideMaskWindow": "Packages/com.withme8.libra/Res/libra_ui_prefab/ui_guide_mask.prefab",
+    "ShopPurchaseSucceedWindow": "Packages/com.withme8.libra/Res/libra_ui_prefab/shop/ui_shop_purchase_succeed.prefab",
+    "LoadModuleWindow": "Packages/com.withme8.libra/Res/libra_ui_prefab/ui_loading.prefab",
+    "LoginWindow": "Assets/Res/ui_prefab/ui_login.prefab",
+    "LoadThemeWindow": "Assets/Res/ui_prefab/ui_load_theme.prefab",
+    "BagMainUIWindow": "Assets/Res/ui_prefab/bag/ui_bag_main.prefab",
+    "FacilityDetailWindow": "Assets/Res/ui_prefab/shop/ui_facility_detail.prefab",
+    "FacilityShopConfirmPurchaseWindow": "Assets/Res/ui_prefab/shop/ui_facility_shop_confirm_purchase.prefab",
+    "FacilityInfoWindow": "Assets/Res/ui_prefab/bag/ui_facility_info.prefab",
+    "FacilitiesBuildingWindow": "Assets/Res/ui_prefab/ui_facilities_building.prefab",
+    "SettingWindow": "Assets/Res/ui_prefab/ui_setting.prefab",
+    "PlayerListWindow": "Assets/Res/ui_prefab/player/ui_player_list.prefab"
+  },
+  "slots": {
+    "FacilityDetailWindow": "img_facility",
+    "FacilityShopConfirmPurchaseWindow": "img_facility",
+    "ProfileWindow": "img_model",
+    "ResultWindow": "RawImageAvatarRenderer"
+  },
+  "modelMounts": {
+    "TreasureWindow": [
+      "node_model",
+      "treasure/skin_suit_show_model.prefab"
+    ],
+    "UISkinSuitShowWindow": [
+      "node_center",
+      "treasure/skin_suit_show_model.prefab"
+    ],
+    "OutfitPreviewWindow": [
+      "node_model",
+      "outfit_preview/ui_avatar_model_preview.prefab"
+    ],
+    "FacilityDetailWindow": [
+      "node_demo",
+      "common/panel_facility_demo.prefab"
+    ],
+    "FacilityShopConfirmPurchaseWindow": [
+      "node_demo",
+      "common/panel_facility_demo.prefab"
+    ]
+  },
+  "signals": {
+    "动态文案": "文案",
+    "空文本槽": "文案",
+    "动态图片": "图片",
+    "空纹理槽": "图片",
+    "列表或子项": "列表",
+    "挂载子项": "列表",
+    "动画或进度": "动画",
+    "透明组": "淡入",
+    "参数或条件显示": "条件显示",
+    "模型或相机": "镜头"
+  },
+  "titles": {
+    "TreasureWindow": "星穹祈愿",
+    "ShopWindow": "商店",
+    "ProfileWindow": "个人资料",
+    "FacilityDetailWindow": "设施详情",
+    "DressUpWindow": "装扮",
+    "PlayerSkinSuitChildInfoWindow": "装扮详情"
+  },
+  "mounts": {
+    "ShopWindow": {
+      "node_facility_panel": "panel_facility_shop.prefab"
+    },
+    "TreasureWindow": {
+      "node_tab_content": "ui_item_treasure_tab.prefab",
+      "node_show_content": "ui_item_treasure_show.prefab"
+    },
+    "DressUpWindow": {
+      "node_panels": "dress_up/panel_dress_up_bag.prefab"
+    },
+    "UserUpgradeWindow": {
+      "node_reward_content": "item_goods.prefab",
+      "node_unlock_content": "ui_item_user_upgrade_unlock.prefab"
+    },
+    "DressUpShoppingCarWindow": {
+      "ScrollContent": "dress_up/item_dress_up_shopping_car.prefab"
+    },
+    "BuildingInteractiveWindow": {
+      ".": "ui_item_building_jobinfo.prefab"
+    },
+    "BuildingMainUIWindow": {
+      ".": "ui_building_info.prefab"
+    },
+    "IslanderSelectionWindow": {
+      "islandernode": "item_islander_selection.prefab"
+    },
+    "PlayerBehaviorWindow": {
+      "subpanelnode": "ui_player_behavior_animation_panel.prefab"
+    },
+    "PlayerEmotionWindow": {
+      "subpanelnode": "ui_player_emotion_animated_sticker_panel.prefab"
+    },
+    "PlayerHometownInteractionWindow": {
+      "content": "Assets/Res/ui_prefab/player/ui_item_player_interaction.prefab"
+    },
+    "SongRequestWindow": {
+      "content": "ui_item_song_request.prefab",
+      "node_tabs": "ui_item_song_request_tab.prefab"
+    },
+    "LoveSeaWindow": {
+      "node_friend": "panel_love_sea.prefab"
+    },
+    "ChainChorusMainWindow": {
+      "node_lyric_box": "panel_chain_chorus_lyric.prefab"
+    }
+  },
+  "nested": {
+    "panel_facility_shop": {
+      "node_single_content": "ui_item_facility_shop.prefab"
+    },
+    "panel_dress_up_bag": {
+      "ScrollContent": "item_dress_up.prefab"
+    }
+  },
+  "childTargets": {
+    "GoodsItem": [
+      "node_reward_content",
+      "node_goods_content",
+      "Goods",
+      "content"
+    ],
+    "LevelCampPanel": [
+      "hudNode"
+    ],
+    "LevelJoystickPanel": [
+      "node_bottom",
+      "."
+    ],
+    "FacilitySkinChildItem": [
+      "$scroll"
+    ],
+    "ItemPlayerSkinChild": [
+      "$scroll"
+    ],
+    "ChatPanel": [
+      "NodePanelChat"
+    ],
+    "BuildingInteractiveItem": [
+      "."
+    ],
+    "FacilityEditorInteractiveItem": [
+      "."
+    ],
+    "IslanderGiftBtnItem": [
+      "NodeBtns"
+    ],
+    "PlayerInfoBtnItem": [
+      "NodeBtns"
+    ],
+    "PetInfoBtnItem": [
+      "NodeBtns"
+    ],
+    "TreasureDrawItem": [
+      "node_content"
+    ],
+    "PetVisitSpotItem": [
+      "node_spots"
+    ],
+    "PetInteractionPropertyIncreaseItem": [
+      "parent"
+    ],
+    "LoveSeaFriendPanel": [
+      "node_friend"
+    ],
+    "RibbonWishRecordItem": [
+      "node_item"
+    ],
+    "SongRequestTabItem": [
+      "node_tabs"
+    ],
+    "IslandOwnerDetailsOptionsPanel": [
+      "node_details_content"
+    ]
+  },
+  "rawTargets": {
+    "ShareWindow": "RawImageShare",
+    "ImagePreviewWindow": "ImgTexture",
+    "UIFullScreenImgWindow": "Image"
+  },
+  "layouts": {
+    "ProfileWindow": "full",
+    "TreasureWindow": "full",
+    "DressUpWindow": "full",
+    "UIFullScreenImgWindow": "full",
+    "FullScreenVideoWindow": "full",
+    "FacilityDetailWindow": "node_facility_detail_content",
+    "PlayerSkinSuitChildInfoWindow": "node_info",
+    "FacilitySuitChildInfoWindow": "node_info",
+    "UITipsImgWindow": "node_content"
+  },
+  "hidden": {
+    "PlayerSkinSuitChildInfoWindow": [
+      "node_info/node_skr_border",
+      "node_info/RImgBg",
+      "node_info/video_img"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+        GameObject model;
+        if (externalMesh)
+        {
+            model = new GameObject("Facility sample",typeof(MeshFilter),typeof(MeshRenderer));
+            SceneManager.MoveGameObjectToScene(model,modelScene);
+            using (var stream = new System.IO.BinaryReader(System.IO.File.OpenRead(__MODEL__)))
+            {
+                int count = (int)(stream.BaseStream.Length / 20);
+                var positions = new Vector3[count];
+                var coords = new Vector2[count];
+                var indices = new int[count*2];
+                for (int vertex=0; vertex<count; vertex++)
+                {
+                    var x = stream.ReadSingle();
+                    var y = stream.ReadSingle();
+                    var z = stream.ReadSingle();
+                    positions[vertex] = new Vector3(x,z,-y) * 0.01f;
+                    coords[vertex] = new Vector2(stream.ReadSingle(),stream.ReadSingle());
+                    indices[vertex] = indices[count*2-1-vertex] = vertex;
+                }
+                sampleMesh = new Mesh();
+                sampleMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                sampleMesh.vertices = positions;
+                sampleMesh.uv = coords;
+                sampleMesh.triangles = indices;
+                sampleMesh.RecalculateBounds();
+                model.GetComponent<MeshFilter>().sharedMesh = sampleMesh;
+            }
+            sampleTexture = new Texture2D(2,2);
+            if (!sampleTexture.LoadImage(System.IO.File.ReadAllBytes(__DIFFUSE__)))
+                throw new System.InvalidOperationException("Invalid facility texture");
+            sampleMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture"));
+            sampleMaterial.mainTexture = sampleTexture;
+            model.GetComponent<MeshRenderer>().sharedMaterial = sampleMaterial;
+        }
+        else
+            model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset, modelScene);
