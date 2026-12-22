@@ -85,6 +85,8 @@ class Preview:
         self.groups, self.elements = {}, {}
         self.aspects = {}
         self.stencils = {}
+        self.scrolls = {}
+        self.scroll_positions = {}
         self.controls = {}
         self.components = {}
         self.opacity = {}
@@ -122,6 +124,8 @@ class Preview:
                 self.aspects[obj] = data
             elif script in (HORIZONTAL, VERTICAL) or "m_CellSize" in data:
                 self.groups[obj] = data
+            elif "m_Viewport" in data and "m_Content" in data:
+                self.scrolls[obj] = data
             elif "m_FillRect" in data or "m_TargetGraphic" in data or "m_IsOn" in data:
                 self.controls[obj] = data
             elif "m_VerticalFit" in data:
@@ -190,6 +194,26 @@ class Preview:
             raise ValueError("Control does not support color tint")
 
     def locate(self, name):
+        if "/" in name:
+            rect = self.root
+            parts = name.split("/")
+            if parts[0] == self.objects[rect["m_GameObject"]["fileID"]]["m_Name"]:
+                parts = parts[1:]
+            for part in parts:
+                children = [
+                    self.rects[k["fileID"]]
+                    for k in rect.get("m_Children") or []
+                    if k["fileID"] in self.rects
+                ]
+                hits = [
+                    child
+                    for child in children
+                    if self.objects[child["m_GameObject"]["fileID"]]["m_Name"] == part
+                ]
+                if len(hits) != 1:
+                    raise ValueError("Expected one node at " + name)
+                rect = hits[0]
+            return rect["m_GameObject"]["fileID"]
         matches = [k for k, go in self.objects.items() if go["m_Name"] == name]
         if len(matches) != 1:
             raise ValueError(f"Expected one matching node: {name}")
@@ -209,6 +233,13 @@ class Preview:
     def configure(self, data):
         for name, fields in data.get("nodes", {}).items():
             obj = self.locate(name)
+            if "scroll" in fields:
+                scroll = self.scrolls[obj]
+                content = self.rects[scroll["m_Content"]["fileID"]]
+                xy = fields["scroll"]
+                if len(xy) != 2 or not all(0 <= n <= 1 for n in xy):
+                    raise ValueError("scroll requires [x,y] in 0..1")
+                self.scroll_positions[content["m_GameObject"]["fileID"]] = (scroll, xy)
             if any(k in fields for k in ("state", "isOn", "value")):
                 self.set_control(obj, fields)
             if "groupAlpha" in fields:
@@ -393,6 +424,14 @@ class Preview:
                     self.fitters.get(obj, {}),
                     scale,
                 )
+            if obj in self.scroll_positions:
+                scroll, xy = self.scroll_positions[obj]
+                box = list(box)
+                for axis, field in enumerate(("m_Horizontal", "m_Vertical")):
+                    if scroll.get(field) and box[axis + 2] > parent[axis + 2]:
+                        box[axis] = (
+                            parent[axis] - (box[axis + 2] - parent[axis + 2]) * xy[axis]
+                        )
             x, y, width, height = box
             left, top = round(x), round(h - y - height)
             rw, rh = round(x + width) - left, round(h - y) - top

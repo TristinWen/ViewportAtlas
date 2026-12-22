@@ -85,6 +85,13 @@ def compare(root, host, data, out, fill=False, font=None, profile=None):
     import settings
     from comparison_capture import capture
 
+    for name, fields in data.get("nodes", {}).items():
+        if "/" in name or any(
+            key in fields for key in ("scroll", "state", "value", "isOn")
+        ):
+            raise ValueError(
+                "Offline-only control or node path cannot be compared to a default Unity state"
+            )
     settings.configure(profile)
     sizes = list(settings.SIZES.values())
     preview = Preview(root, root / host, font)

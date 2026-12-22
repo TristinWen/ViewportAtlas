@@ -64,3 +64,32 @@ class MockTests(unittest.TestCase):
     def test_scale(self):
         _, _, nodes = self.preview.draw(200, 120, reference=(100, 60))
         self.assertEqual(nodes[0]["rect"], [94, 34, 20, 40])
+
+    def test_relative_path(self):
+        from test_compositing import PARENT, CHILD
+
+        self.host.write_text(PARENT + CHILD)
+        preview = Preview(self.root, self.host)
+        self.assertEqual(preview.locate("Card/Icon"), 11)
+        with self.assertRaises(ValueError):
+            preview.locate("Card/Unknown")
+
+    def test_scroll_to_top(self):
+        from test_compositing import PARENT, CHILD
+
+        self.host.write_text(
+            PARENT
+            + CHILD.replace("x: 10, y: 20", "x: 10, y: 60")
+            + """
+--- !u!114 &60
+MonoBehaviour:
+  m_GameObject: {fileID: 1}
+  m_Script: {guid: example}
+  m_Content: {fileID: 12}
+  m_Viewport: {fileID: 2}
+  m_Vertical: 1
+"""
+        )
+        preview = Preview(self.root, self.host)
+        preview.configure({"nodes": {"Card": {"scroll": [0, 1]}}})
+        self.assertEqual(preview.draw(100, 60)[2][1]["rect"][1], 17)
