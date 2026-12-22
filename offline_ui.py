@@ -73,6 +73,7 @@ def preferred_text(label, rect, element, group, scale, font, warnings, path):
 
 class Preview:
     def __init__(self, root: Path, prefab: Path, font=None, index=None):
+        self.overrides = []
         self.font = font
         self.texts = {}
         self.index = index or AssetIndex(root)
@@ -234,6 +235,10 @@ class Preview:
         return path
 
     def configure(self, data):
+        if "overrides" in data:
+            from offline_overrides import compile_rules
+
+            self.overrides = compile_rules(self, data["overrides"])
         for name, fields in data.get("nodes", {}).items():
             obj = self.locate(name)
             if "scroll" in fields:
@@ -294,6 +299,10 @@ class Preview:
             self.repeaters[obj] = row, overrides
 
     def draw(self, w, h, fill=False, reference=None, match=0, background=None):
+        if self.overrides:
+            from offline_overrides import for_frame
+
+            return for_frame(self, w, h).draw(w, h, fill, reference, match, background)
         has_lower = any(
             c.get("m_OverrideSorting")
             and c.get("m_SortingOrder", 0)
