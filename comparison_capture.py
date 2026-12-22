@@ -72,24 +72,15 @@ def mock_code(data):
 
 
 def capture(root, host, data, folder, fill=False):
-    from duo import PROJECTS
-    from unity_capture import execute, wait_editor
+    from native_batch import capture_batch
+    from settings import ACTIVE, SIZES
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    import shutil
 
-    key = str(root)
-    PROJECTS[key] = root
-    try:
-        error = wait_editor(key)
-        if error:
-            raise RuntimeError(error)
-        folder.mkdir(parents=True, exist_ok=True)
-        execute(
-            dict(
-                project=key,
-                adapter="ugui",
-                prefab=host,
-                options={"fillRoot": fill, "comparison": data},
-            ),
-            folder.resolve(),
-        )
-    finally:
-        PROJECTS.pop(key, None)
+    frames = [(host, data, w, h, ACTIVE["ref"], fill) for w, h in SIZES.values()]
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory() as tmp:
+        for pair in capture_batch(root, frames, Path(tmp)):
+            for file in pair:
+                shutil.copyfile(file, folder / file.name)

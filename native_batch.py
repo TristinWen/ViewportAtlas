@@ -1,0 +1,83 @@
+"""Run shared composition frames inside one isolated ULoop command."""
+
+import base64, json
+from pathlib import Path
+from adapters import assemble
+from composition_plan import operations, unity_path
+from duo import PROJECTS, call
+from unity_capture import wait_editor
+
+
+def encode(values):
+    return "\t".join(base64.b64encode(str(v).encode()).decode() for v in values)
+
+
+def source(folder):
+    scale = "var scale = Mathf.Min(size.x / float.Parse(job[3]), size.y / float.Parse(job[4]));"
+    code = assemble("ugui", scale)
+    start = code.index("var windowAsset =")
+    end = code.index("    var scene =")
+    code = (
+        code[:start]
+        + """
+var jobs = System.IO.File.ReadAllLines("""
+        + json.dumps((folder / "jobs").as_posix())
+        + """);
+for (int i = 0; i < jobs.Length; ++i)
+{
+    var job = jobs[i].Split('\\t');
+    for (int j=0; j<job.Length; ++j)
+        job[j] = System.Text.Encoding.UTF8.GetString(System.Convert.FromBase64String(job[j]));
+    var size = new Vector2Int(int.Parse(job[1]), int.Parse(job[2]));
+    var windowAsset = AssetDatabase.LoadAssetAtPath<GameObject>(job[0]);
+    if (!windowAsset) throw new System.Exception("Missing host " + job[0]);
+    var planFile = job[5];
+    var destination = job[6];
+"""
+        + code[end:]
+    )
+    code = code.replace("__FILL__", 'job[7] == "1"').replace("__OUT__", "destination")
+    code = code.replace(
+        "__CONTENT__",
+        Path(__file__).with_name("composition.cs.txt").read_text(encoding="utf8"),
+    )
+    return code
+
+
+def capture_batch(root, frames, folder):
+    """Return pairs of PNG and bounds paths in input order. Caller owns folder."""
+    if not frames:
+        return []
+    root = root.resolve()
+    folder = folder.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    jobs = []
+    for i, (host, data, w, h, ref, fill) in enumerate(frames):
+        path = unity_path(root, host)
+        plan = folder / f"{i}.ops"
+        lines = [op[0] + "\t" + encode(op[1:]) for op in operations(root, data, w, h)]
+        plan.write_text("\n".join(lines), encoding="ascii")
+        rw, rh = ref[::-1] if w >= h else ref
+        jobs.append(
+            encode([path, w, h, rw, rh, plan.as_posix(), folder.as_posix(), int(fill)])
+        )
+    (folder / "jobs").write_text("\n".join(jobs), encoding="ascii")
+    script = folder / "preview.cs"
+    script.write_text(source(folder), encoding="utf8")
+    key = str(root)
+    previous = PROJECTS.get(key)
+    PROJECTS[key] = root
+    try:
+        error = wait_editor(key)
+        if error:
+            raise RuntimeError(error)
+        call(key, "execute-dynamic-code", "--code-file", script)
+    finally:
+        if previous is None:
+            PROJECTS.pop(key, None)
+        else:
+            PROJECTS[key] = previous
+    pairs = [(folder / f"{i}.png", folder / f"{i}.json") for i in range(len(jobs))]
+    if not all(p.is_file() for pair in pairs for p in pair):
+        raise RuntimeError("Incomplete editor capture")
+    return pairs

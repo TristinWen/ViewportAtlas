@@ -85,20 +85,6 @@ def compare(root, host, data, out, fill=False, font=None, profile=None):
     import settings
     from comparison_capture import capture
 
-    if (
-        data.get("composition")
-        or data.get("layouts")
-        or data.get("overrides")
-        or any("layout" in spec for spec in data.get("repeaters", []))
-    ):
-        raise ValueError("External layout overrides are offline only")
-    for name, fields in data.get("nodes", {}).items():
-        if "/" in name or any(
-            key in fields for key in ("scroll", "state", "value", "isOn", "inputText")
-        ):
-            raise ValueError(
-                "Offline-only control or node path cannot be compared to a default Unity state"
-            )
     settings.configure(profile)
     sizes = list(settings.SIZES.values())
     preview = Preview(root, root / host, font)
@@ -144,8 +130,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     root = args.root.resolve()
     target = (root / args.host).resolve()
-    if not target.is_relative_to(root / "Assets") or target.suffix != ".prefab":
-        parser.error("Expected a prefab under Assets")
+    if (
+        not any(target.is_relative_to(root / d) for d in ("Assets", "Packages"))
+        or target.suffix != ".prefab"
+    ):
+        parser.error("Expected a prefab under Assets or Packages")
     data = json.loads(args.data.read_text(encoding="utf-8-sig")) if args.data else {}
     compare(
         root,
