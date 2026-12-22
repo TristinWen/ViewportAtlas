@@ -4,10 +4,10 @@ from datetime import datetime
 import json
 from pathlib import Path
 import re
-import tempfile
-from duo import HERE, SIZES, load, save, call, image_gate
+from duo import HERE, SIZES, load, save, image_gate
 
 from adapters import adapter_for, workspace
+from unity_capture import source, wait_editor, execute
 from settings import ACTIVE,NAMES,selection,options
 LAYOUT={'full':'全屏','partial':'非全屏','unknown':'待确认'}
 
@@ -52,13 +52,6 @@ def measure(samples,options,rules):
                 flags.append(f'{NAMES[i]} 主体宽高比变化 {ratio/ratios[0]-1:+.1%}')
     return flags
 
-def source(row,folder):
-    code=adapter_for(row).source(row,folder)
-    code=code.replace('__RESOLUTIONS__',','.join(f'new Vector2Int({w},{h})' for w,h in SIZES.values()))
-    code=code.replace('__MODES__',','.join(map(str,ACTIVE['variants'])))
-    code=code.replace('__RW__',str(ACTIVE['ref'][0])).replace('__RH__',str(ACTIVE['ref'][1]))
-    return code
-
 def render(row,folder,rules):
     if not row['prefab']: raise ValueError('待定位 Window 的 Prefab')
     opts=row['options']
@@ -66,10 +59,7 @@ def render(row,folder,rules):
     if row['children'] and not opts.get('mounts') and not opts.get('embedded'):
         raise ValueError('待确认子项挂点或内置内容')
     folder.mkdir()
-    with tempfile.TemporaryDirectory() as tmp:
-        file=Path(tmp)/'preview.cs'
-        file.write_text(source(row,folder),encoding='utf8')
-        call(row['project'],'execute-dynamic-code','--code-file',file)
+    execute(row,folder)
     samples=[]
     for i,key in enumerate(SIZES):
         sample=load(folder/f'{i}.json')
@@ -177,22 +167,6 @@ def selected_keys(path,manifest):
     known={r['project']+'/'+(r['host'] if r['role']=='window' else r['prefab']) for r in manifest if r['role'] in ('window','prefab')}
     if keys-known:raise ValueError('清单已变化，请重新导出 '+str(keys-known))
     return keys
-
-def wait_editor(project, timeout=60):
-    import time
-    deadline=time.monotonic()+timeout
-    while True:
-        try:
-            status=call(project,'status')
-        except RuntimeError as exc:
-            try:status=json.loads(str(exc))
-            except ValueError:raise exc
-        if status.get('IsPlaying') or status.get('UnityProcessRunning') is False:
-            return '需打开对应 Unity 项目并保持编辑模式'
-        if status.get('Ready') and status.get('IsPlaying') is False:return ''
-        if time.monotonic()>=deadline:
-            return str(status.get('Message') or status.get('State') or '编辑器尚未就绪')[:200]
-        time.sleep(3)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

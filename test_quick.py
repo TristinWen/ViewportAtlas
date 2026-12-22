@@ -25,12 +25,12 @@ class QuickTests(unittest.TestCase):
             self.assertTrue((unknown/'1/0.png').exists())
 
     def test_wait_for_reload(self):
-        with patch('time.sleep'), patch('edit_preview.call', side_effect=[
+        with patch('time.sleep'), patch('unity_capture.call', side_effect=[
             RuntimeError('{"State":"ServerUnavailable","UnityProcessRunning":true}'),
             dict(Ready=True,IsPlaying=False)
         ]):
             self.assertEqual(wait_editor('Hometown'),'')
 
     def test_reject_play_mode(self):
-        with patch('edit_preview.call',return_value=dict(Ready=True,IsPlaying=True)):
+        with patch('unity_capture.call',return_value=dict(Ready=True,IsPlaying=True)):
             self.assertTrue(wait_editor('ChatRoom'))
