@@ -70,15 +70,31 @@ def measure_lines(data, w, scale, custom, warnings, path):
         metrics = font_for(units, bold, source)
     if len(value) > 32000:
         raise ValueError("Text too long")
-    for part in re.split(r"(<[^>\n]{1,80}>)", value):
-        if part.startswith("<") and part.endswith(">"):
-            if re.fullmatch(r"<color=#[\da-fA-F]{6}>", part):
+    rich = data.get("m_isRichText", legacy.get("m_RichText", True))
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
+    if data.get("m_parseCtrlCharacters"):
+        value = value.replace(r"\n", "\n").replace(r"\t", "\t")
+    parts = re.split(r"(<[^>\n]{1,80}>)", value) if rich else [value]
+    literal = False
+    for part in parts:
+        tag = part.lower()
+        if rich and tag in ("<noparse>", "</noparse>"):
+            literal = tag == "<noparse>"
+            continue
+        if rich and not literal and part.startswith("<") and part.endswith(">"):
+            color_tag = re.fullmatch(
+                r"<(?:color=)?(#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8}))>", tag
+            )
+            if color_tag:
                 palette.append(rgba)
-                rgba = ImageColor.getrgb(part[7:-1]) + (base[3],)
-            elif part == "</color>":
+                r, g, b, a = ImageColor.getcolor(color_tag[1], "RGBA")
+                rgba = (r, g, b, min(a, base[3]))
+            elif tag == "</color>":
                 rgba = palette.pop() if palette else base
-            elif part.lower() == "<br>":
+            elif tag in ("<br>", "<br/>", "<br />"):
                 part = "\n"
+            elif re.fullmatch(r"<alpha=#[a-f0-9]{2}>", tag):
+                rgba = (*rgba[:3], min(base[3], int(tag[-3:-1], 16)))
             else:
                 warnings.append(path + ": ignored rich text tag")
             if part != "\n":
@@ -128,6 +144,12 @@ def measure_lines(data, w, scale, custom, warnings, path):
     return font, px, lines, lengths
 
 
+def line_step(data, px):
+    face = data.get("_preview_style", {}).get("line_height", 1.2)
+    spacing = data.get("m_FontData", {}).get("m_LineSpacing", 1)
+    return max(1, round(px * (face * spacing + data.get("m_lineSpacing", 0) / 100)))
+
+
 def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
     x, y, w, h = box
     horizontal = fitter.get("m_HorizontalFit") == 2
@@ -141,7 +163,7 @@ def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
             x += (w - width) * pivot["x"]
             w = width
         if vertical:
-            height = px + (len(lines) - 1) * round(px * 1.2)
+            height = px + (len(lines) - 1) * line_step(data, px)
             y += (h - height) * pivot["y"]
             h = height
     return x, y, w, h
@@ -161,18 +183,6 @@ def alignment(data):
 def layout_text(data, w, h, scale, custom, warnings, path):
     legacy = data.get("m_FontData", {})
 
-    def step(px):
-        return max(
-            1,
-            round(
-                px
-                * (
-                    1.2 * legacy.get("m_LineSpacing", 1)
-                    + data.get("m_lineSpacing", 0) / 100
-                )
-            ),
-        )
-
     auto = data.get("m_enableAutoSizing", legacy.get("m_BestFit", 0))
     if auto:
         low = max(
@@ -187,14 +197,14 @@ def layout_text(data, w, h, scale, custom, warnings, path):
             _, _, lines, lengths = measure_lines(
                 dict(data, m_fontSize=mid / scale), w, scale, custom, [], path
             )
-            if max(lengths) <= w and mid + step(mid) * (len(lines) - 1) <= h:
+            if max(lengths) <= w and mid + line_step(data, mid) * (len(lines) - 1) <= h:
                 best = mid
                 low = mid + 1
             else:
                 high = mid - 1
         data = dict(data, m_fontSize=best / scale)
     font, px, lines, lengths = measure_lines(data, w, scale, custom, warnings, path)
-    stride = step(px)
+    stride = line_step(data, px)
     if max(lengths) > w or px + (len(lines) - 1) * stride > h:
         warnings.append(path + ": approximate text exceeds rect")
         mode = data.get("m_overflowMode", 0)
@@ -313,6 +323,7 @@ def resolve_style(index, guid, material):
     style = {"font": str(font)}
     if point > 0:
         style["units"] = int(number("m_UnitsPerEM", 0))
+        style["line_height"] = number("m_LineHeight", point * 1.2) / point
         style["baseline"] = (
             number("m_AscentLine", point * 0.8) + number("m_DescentLine", -point * 0.2)
         ) / (2 * point)

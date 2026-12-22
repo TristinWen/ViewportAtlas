@@ -12,7 +12,7 @@ from offline_controls import slider, tint
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import texture, fill_image
-from offline_text import alignment, fit_text, paint_text, measure_lines
+from offline_text import alignment, fit_text, paint_text, measure_lines, line_step
 
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
 SCALER = "0cd44c1031e13a943bb63640046fad76"
@@ -62,7 +62,7 @@ def preferred_text(label, rect, element, group, scale, font, warnings, path):
     _, px, lines, lengths = measure_lines(
         label, float("inf"), scale, font, warnings, path
     )
-    preferred = max(lengths), px + round(1.2 * px) * (len(lines) - 1)
+    preferred = max(lengths), px + line_step(label, px) * (len(lines) - 1)
     element = element.copy()
     for axis in missing:
         element[("m_PreferredWidth", "m_PreferredHeight")[axis]] = (
