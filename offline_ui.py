@@ -10,7 +10,7 @@ from offline_blend import linear_project, over
 from offline_controls import slider, tint
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
-from offline_sprite import texture
+from offline_sprite import texture, fill_image
 from offline_text import fit_text, paint_text
 
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
@@ -133,7 +133,7 @@ class Preview:
                     self.warnings.extend(
                         f"{name}: {note}" for note in material.warnings
                     )
-                if data.get("m_Type", 0) not in (0, 1):
+                if data.get("m_Type", 0) not in (0, 1, 2, 3):
                     self.warnings.append(f"{name}: approximate simple Image")
             elif script == SCALER and obj == self.root["m_GameObject"]["fileID"]:
                 self.scaler = data
@@ -393,7 +393,7 @@ class Preview:
                     )
                 elif ref.get("fileID"):
                     png = self.paths.get(ref.get("guid"))
-                    if not png or ref["fileID"] not in (21300000, 2800000):
+                    if not png:
                         warnings.append(path + ": missing or multi-sprite texture")
                         continue
                     layer = ImageChops.multiply(
@@ -413,6 +413,8 @@ class Preview:
                             layer,
                         )
                     layer = material.apply(layer)
+                if graphic.get("m_Type") == 3:
+                    layer = fill_image(layer, graphic)
                 dx, dy = left, top
                 if angle:
                     pivot = rect["m_Pivot"]

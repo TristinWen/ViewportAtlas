@@ -35,3 +35,31 @@ class SpriteTests(unittest.TestCase):
             im, warnings, _ = Preview(root, path).draw(100, 60)
             self.assertEqual(im.getpixel((50, 30)), (82, 0, 0, 255))
             self.assertFalse(warnings)
+
+
+class SamplingTests(unittest.TestCase):
+    def test_fill(self):
+        from offline_sprite import fill_image
+
+        im = Image.new("RGBA", (20, 20), "white")
+        self.assertEqual(
+            fill_image(im.copy(), dict(m_FillAmount=0.5)).getbbox(), (0, 0, 10, 20)
+        )
+        radial = fill_image(im, dict(m_FillAmount=0.25, m_FillMethod=4, m_FillOrigin=0))
+        self.assertEqual(radial.getpixel((4, 16))[3], 255)
+        self.assertEqual(radial.getpixel((16, 16))[3], 0)
+
+    def test_uv(self):
+        from offline_sprite import sample_uv
+
+        im = Image.new("RGBA", (2, 1), "white")
+        im.putpixel((1, 0), (0, 0, 0, 0))
+        tiled = sample_uv(im, (4, 1), dict(x=0, y=0, width=2, height=1))
+        self.assertEqual(list(tiled.getchannel("A").tobytes()), [255, 0, 255, 0])
+
+    def test_region(self):
+        from offline_sprite import sprite_region
+
+        im = Image.new("RGBA", (6, 6), "white")
+        meta = "TextureImporter: {spriteSheet: {sprites: [{name: icon, internalID: 45, rect: {x: 0, y: 0, width: 3, height: 2}}]}}"
+        self.assertEqual(sprite_region(im, meta, 45)[0].size, (3, 2))

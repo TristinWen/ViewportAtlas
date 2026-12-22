@@ -32,6 +32,21 @@ def texture(png, size, data, scale, warnings, path):
         if original.width * original.height > 32000000:
             raise ValueError("Texture exceeds pixel budget")
         src = original.convert("RGBA")
+    mode = data.get("m_Type", 0)
+    file_id = data.get("m_Sprite", {}).get("fileID", 0)
+    region_border = None
+    if mode in (1, 2) or file_id not in (0, 21300000):
+        metadata = png.with_name(png.name + ".meta")
+        meta = (
+            metadata.read_text("utf-8-sig")
+            if metadata.is_file() and not metadata.is_symlink()
+            else ""
+        )
+        if file_id not in (0, 21300000) and "spriteSheet:" in meta:
+            src, region_border = sprite_region(src, meta, file_id)
+            if not src:
+                warnings.append(path + ": unresolved sprite region")
+                return Image.new("RGBA", size)
     if "m_Texture" in data:
         uv = data["m_UVRect"]
         x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
@@ -45,12 +60,15 @@ def texture(png, size, data, scale, warnings, path):
                     (1 - y) * src.height,
                 ),
             )
-        warnings.append(path + ": tiled or flipped UV ignored")
-    if data.get("m_Type") == 1:
-        meta = png.with_name(png.name + ".meta").read_text("utf-8-sig")
+        return sample_uv(src, size, uv)
+    if mode in (1, 2):
         spec = re.search(r"spriteBorder: *\{([^}]+)", meta)
-        if spec:
-            border = [float(n.split(":")[1]) for n in spec[1].split(",")]
+        if spec or region_border or mode == 2:
+            border = region_border or (
+                [float(n.split(":")[1]) for n in spec[1].split(",")]
+                if spec
+                else [0] * 4
+            )
             ppu = re.search(r"spritePixelsToUnits: *([0-9.]+)", meta)
             factor = (
                 scale
@@ -58,6 +76,19 @@ def texture(png, size, data, scale, warnings, path):
                 / (float(ppu[1]) if ppu else 100)
                 / max(0.01, data.get("m_PixelsPerUnitMultiplier", 1))
             )
+            if mode == 2:
+                if any(border):
+                    warnings.append(path + ": tiled sprite border approximated")
+                return sample_uv(
+                    src,
+                    size,
+                    dict(
+                        x=0,
+                        y=0,
+                        width=size[0] / max(1, src.width * factor),
+                        height=size[1] / max(1, src.height * factor),
+                    ),
+                )
             if any(border):
                 return sliced(src, size, border, factor, data.get("m_FillCenter", 1))
         else:
@@ -69,3 +100,80 @@ def texture(png, size, data, scale, warnings, path):
         dest.paste(src.resize(dims), tuple((a - b) // 2 for a, b in zip(size, dims)))
         return dest
     return src.resize(size, Image.Resampling.BILINEAR)
+
+
+def sprite_region(src, meta, file_id):
+    import yaml
+
+    importer = yaml.safe_load(meta)["TextureImporter"]
+    sheet = importer["spriteSheet"]
+    names = sheet.get("nameFileIdTable") or {}
+    for item in importer.get("internalIDToNameTable") or []:
+        names[item["second"]] = item["first"].get(213)
+    for sprite in sheet.get("sprites") or []:
+        if (sprite.get("internalID") or names.get(sprite["name"])) != file_id:
+            continue
+        rect = sprite["rect"]
+        x, y, w, h = [round(rect[k]) for k in ("x", "y", "width", "height")]
+        if min(x, y) < 0 or min(w, h) <= 0 or x + w > src.width or y + h > src.height:
+            raise ValueError("Invalid sprite rectangle")
+        return src.crop((x, src.height - y - h, x + w, src.height - y)), [
+            sprite.get("border", {}).get(k, 0) for k in "xyzw"
+        ]
+    return None, None
+
+
+def sample_uv(src, size, uv):
+    import numpy as np
+
+    x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
+    u = (((np.arange(size[0]) + 0.5) / size[0] * w + x) % 1 * src.width).astype(
+        int
+    ) % src.width
+    v = (
+        ((np.arange(size[1]) + 0.5) / size[1] * h + 1 - y - h) % 1 * src.height
+    ).astype(int) % src.height
+    return Image.fromarray(np.asarray(src)[v[:, None], u])
+
+
+def fill_image(layer, data):
+    from PIL import ImageDraw
+
+    amount = max(0, min(1, data.get("m_FillAmount", 1)))
+    if amount >= 1:
+        return layer
+    method = data.get("m_FillMethod", 0)
+    origin = data.get("m_FillOrigin", 0)
+    w, h = layer.size
+    mask = Image.new("L", (w, h))
+    if method < 2:
+        extent = round((h if method else w) * amount)
+        if method == 0:
+            box = (w - extent, 0, w, h) if origin else (0, 0, extent, h)
+        else:
+            box = (0, 0, w, extent) if origin else (0, h - extent, w, h)
+        mask.paste(255, box)
+    elif amount > 0:
+        # Unity sweeps in normalized quad coordinates.
+        center = (
+            [(0, 1), (0, 0), (1, 0), (1, 1)],
+            [(0.5, 1), (0, 0.5), (0.5, 0), (1, 0.5)],
+            [(0.5, 0.5)] * 4,
+        )[method - 2][origin]
+        arc = (90, 180, 360)[method - 2]
+        start = (180, 180, 90)[method - 2] + 90 * origin
+        if data.get("m_FillClockwise", 1):
+            end = start + arc * amount
+        else:
+            end = start + arc
+            start = end - arc * amount
+        unit = Image.new("L", (1024, 1024))
+        x, y = [round(v * 1024) for v in center]
+        ImageDraw.Draw(unit).pieslice(
+            (x - 2048, y - 2048, x + 2048, y + 2048), start, end, fill=255
+        )
+        mask = unit.resize((w, h), Image.Resampling.BILINEAR)
+    from PIL import ImageChops
+
+    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
+    return layer
