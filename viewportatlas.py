@@ -16,6 +16,10 @@ def size(value):
 
 
 def run(args):
+    if args.command == "capture" and (
+        args.data or args.font or args.reference or args.match
+    ):
+        raise ValueError("Offline preview options require render")
     root = args.root.resolve()
     prefab = (root / args.host).resolve()
     if (
@@ -60,10 +64,14 @@ def run(args):
             from offline_ui import Preview
 
             preview = Preview(root, prefab, args.font)
+            if args.data:
+                preview.configure(json.loads(args.data.read_text("utf-8-sig")))
         for i, ((w, h), path) in enumerate(zip(sizes, outputs)):
             warnings, nodes = [], []
             if args.command == "render":
-                image, warnings, nodes = preview.draw(w, h, args.fill_root)
+                image, warnings, nodes = preview.draw(
+                    w, h, args.fill_root, args.reference, args.match
+                )
             else:
                 image = Image.open(folder / f"{i}.png")
             with image:
@@ -99,6 +107,11 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--fill-root", action="store_true")
     parser.add_argument("--font", help="Offline substitute TTF, TTC or OTF file")
+    parser.add_argument("--data", type=Path, help="Offline node and list overrides")
+    parser.add_argument("--reference", type=size, help="External canvas reference size")
+    parser.add_argument(
+        "--match", type=float, default=0, help="Width (0) to height (1)"
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
