@@ -14,6 +14,7 @@ from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import texture, fill_image
 from offline_text import alignment, fit_text, paint_text, measure_lines, line_step
 
+BUILTIN_UI = "0000000000000000f000000000000000"
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
 SCALER = "0cd44c1031e13a943bb63640046fad76"
 
@@ -158,7 +159,7 @@ class Preview:
             ):
                 self.images[obj].append(data)
                 sprite = data.get("m_Sprite", data.get("m_Texture", {}))
-                if sprite.get("guid"):
+                if sprite.get("guid") and sprite["guid"] != BUILTIN_UI:
                     wanted.add(sprite["guid"])
                 material_ref = data.get("m_Material", {})
                 if material_ref.get("fileID"):
@@ -582,10 +583,18 @@ class Preview:
                         sample(replacement),
                         layer,
                     )
+                elif (
+                    ref.get("guid") == BUILTIN_UI
+                    and ref.get("fileID") == 10917
+                    and obj in self.stencils
+                ):
+                    warnings.append(
+                        path + ": approximated built-in viewport sprite as a rectangle"
+                    )
                 elif ref.get("fileID"):
                     png = (
                         self.paths.get(ref.get("guid")) or self.index.get(ref["guid"])
-                        if ref.get("guid")
+                        if ref.get("guid") and ref["guid"] != BUILTIN_UI
                         else None
                     )
                     if not png:
