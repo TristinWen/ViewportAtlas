@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
+from offline_blend import linear_project, over
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group
 from offline_sprite import texture
@@ -59,8 +60,10 @@ class Preview:
         self.scaler = {}
         self.groups, self.elements = {}, {}
         self.stencils = {}
+        self.opacity = {}
         self.fitters, self.masks, self.repeaters = {}, set(), {}
         self.project = root.resolve()
+        self.linear = linear_project(self.project)
         wanted = set()
         scripts = []
         for key, (kind, data) in documents(prefab, self.index, self.warnings).items():
@@ -70,6 +73,12 @@ class Preview:
                 self.rects[key] = data
             elif kind == "MonoBehaviour" and data.get("m_Enabled", 1):
                 scripts.append(data)
+            elif kind == "CanvasGroup":
+                if data.get("m_Enabled", 1):
+                    self.opacity[data["m_GameObject"]["fileID"]] = (
+                        data.get("m_Alpha", 1),
+                        bool(data.get("m_IgnoreParentGroups", 0)),
+                    )
             elif kind != "CanvasRenderer":
                 self.warnings.append("Not simulated: " + kind)
         roots = [r for r in self.rects.values() if not r["m_Father"]["fileID"]]
@@ -138,6 +147,18 @@ class Preview:
     def configure(self, data):
         for name, fields in data.get("nodes", {}).items():
             obj = self.locate(name)
+            if "groupAlpha" in fields:
+                alpha = float(fields["groupAlpha"])
+                if not 0 <= alpha <= 1:
+                    raise ValueError("groupAlpha must be between zero and one")
+                self.opacity[obj] = (
+                    alpha,
+                    bool(
+                        fields.get(
+                            "ignoreParentGroups", self.opacity.get(obj, (1, False))[1]
+                        )
+                    ),
+                )
             if "image" in fields:
                 self.images[obj][0]["preview_image"] = self.image_override(obj, fields)
             if "active" in fields:
@@ -174,8 +195,8 @@ class Preview:
             self.warnings.extend(row.warnings)
             self.repeaters[obj] = row, overrides
 
-    def draw(self, w, h, fill=False, reference=None, match=0):
-        canvas = Image.new("RGBA", (w, h))
+    def draw(self, w, h, fill=False, reference=None, match=0, background=None):
+        canvas = Image.new("RGBA", (w, h), background)
         scale = canvas_scale(self.scaler, w, h)
         if match and not reference:
             raise ValueError("--match requires --reference")
@@ -211,11 +232,17 @@ class Preview:
                 min(b, y + layer.height),
             )
             if right > left and bottom > top:
-                canvas.alpha_composite(
-                    layer, (left, top), (left - x, top - y, right - x, bottom - y)
+                over(
+                    canvas,
+                    layer,
+                    (left, top),
+                    (left - x, top - y, right - x, bottom - y),
+                    self.linear,
                 )
 
-        def visit(self, rect, parent, prefix, assigned, clip, seen, values, masks):
+        def visit(
+            self, rect, parent, prefix, assigned, clip, seen, values, masks, inherited
+        ):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
                 raise ValueError("Duplicate or cyclic RectTransform")
@@ -284,10 +311,14 @@ class Preview:
             left, top = round(x), round(h - y - height)
             rw, rh = round(x + width) - left, round(h - y) - top
             nodes.append(dict(path=path, fileID=str(obj), rect=[left, top, rw, rh]))
+            group_alpha, ignore = self.opacity.get(obj, (1, False))
+            alpha = group_alpha if ignore else inherited * group_alpha
             stencil = None
 
             def emit(layer, x, y, graphic):
                 nonlocal stencil
+                if alpha != 1:
+                    layer.putalpha(layer.getchannel("A").point(lambda a: a * alpha))
                 if obj in self.stencils:
                     # UGUI tests non-zero alpha before writing its stencil.
                     stencil = layer.getchannel("A").point([0] + [255] * 255), x, y
@@ -363,6 +394,7 @@ class Preview:
                         seen,
                         values,
                         masks,
+                        alpha,
                     )
                 else:
                     warnings.append(path + ": unresolved child")
@@ -379,10 +411,17 @@ class Preview:
                         set(),
                         override,
                         masks,
+                        alpha,
                     )
 
-        visit(self, self.root, (0, 0, w, h), "", None, (0, 0, w, h), set(), {}, ())
-        if not canvas.getbbox():
+        visit(self, self.root, (0, 0, w, h), "", None, (0, 0, w, h), set(), {}, (), 1)
+        if not canvas.getbbox() or (
+            background
+            and all(
+                pair == (color, color)
+                for pair, color in zip(canvas.getextrema(), background)
+            )
+        ):
             raise ValueError(
                 "No visible supported graphics. " + "; ".join(warnings[:4])
             )

@@ -61,3 +61,44 @@ class CompositingTests(unittest.TestCase):
         self.assertEqual(
             self.masked(CHILD + "  m_Maskable: 0\n").getbbox(), (47, 17, 57, 37)
         )
+
+    def test_nested_canvas_groups(self):
+        def group(key, obj, alpha, ignore):
+            return f"""--- !u!225 &{key}
+CanvasGroup:
+  m_GameObject: {{fileID: {obj}}}
+  m_Enabled: 1
+  m_Alpha: {alpha}
+  m_IgnoreParentGroups: {ignore}
+"""
+
+        for ignore, alpha in [(0, 64), (1, 128)]:
+            v = self.preview(
+                PARENT.split("--- !u!114")[0]
+                + group(6, 1, 0.5, 0)
+                + CHILD
+                + group(7, 11, 0.5, ignore)
+            )
+            self.assertEqual(v.draw(100, 60)[0].getpixel((52, 24))[3], alpha)
+
+    def test_linear_half_white_over_black(self):
+        from offline_blend import over
+
+        for linear, expected in [(False, 128), (True, 188)]:
+            image = Image.new("RGBA", (4, 4), "black")
+            over(
+                image,
+                Image.new("RGBA", (2, 2), (255, 255, 255, 128)),
+                (1, 1),
+                (0, 0, 2, 2),
+                linear,
+            )
+            self.assertEqual(image.getpixel((1, 1))[0], expected)
+            self.assertEqual(image.getpixel((0, 0))[0], 0)
+
+    def test_group_override(self):
+        v = self.preview(CARD)
+        v.configure({"nodes": {"Card": {"groupAlpha": 0.5}}})
+        self.assertEqual(v.draw(100, 60)[0].getpixel((52, 24))[3], 128)
+        with self.assertRaises(ValueError):
+            v.configure({"nodes": {"Card": {"groupAlpha": -1}}})

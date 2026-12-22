@@ -9,6 +9,21 @@ def mock_code(data):
 
     def bind(owner, name, fields):
         statements.append("{ var target = locate(" + owner + "," + quote(name) + ");")
+        if "groupAlpha" in fields:
+            alpha = float(fields["groupAlpha"])
+            if not 0 <= alpha <= 1:
+                raise ValueError("groupAlpha must be between zero and one")
+            statements.append(
+                "var group = target.GetComponent<CanvasGroup>(); "
+                "if (!group) group = target.gameObject.AddComponent<CanvasGroup>(); "
+                f"group.enabled = true; group.alpha = {alpha}f;"
+            )
+            if "ignoreParentGroups" in fields:
+                statements.append(
+                    "group.ignoreParentGroups = "
+                    + quote(bool(fields["ignoreParentGroups"]))
+                    + ";"
+                )
         if "active" in fields:
             statements.append(
                 "target.gameObject.SetActive(" + quote(bool(fields["active"])) + ");"

@@ -99,9 +99,8 @@ def sheets(preview, out, sizes, reference, fill=False):
     for i, (w, h) in enumerate(sizes):
         ref = reference[::-1] if w >= h else reference
         match = int(h / ref[1] < w / ref[0])
-        layer, warnings, nodes = preview.draw(w, h, fill, ref, match)
-        offline = Image.new("RGB", (w, h), CLEAR)
-        offline.paste(layer, mask=layer.getchannel("A"))
+        layer, warnings, nodes = preview.draw(w, h, fill, ref, match, background=CLEAR)
+        offline = layer.convert("RGB")
         offline.save(out / f"offline-{i}.png")
         with Image.open(out / f"unity/{i}.png") as src:
             native = src.convert("RGB")
