@@ -6,6 +6,30 @@ from test_offline import CARD
 
 
 class PackageTests(unittest.TestCase):
+    def test_external_vertical_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            pkg = root / "Packages"
+            pkg.mkdir()
+            asset = pkg / "Card.prefab"
+            asset.write_text(CARD)
+            v = Preview(root, asset)
+            v.configure(
+                {
+                    "repeaters": [
+                        dict(
+                            container="Card",
+                            template="Packages/Card.prefab",
+                            items=[{}, {}],
+                            layout=dict(axis="vertical", spacing=3),
+                        )
+                    ]
+                }
+            )
+            _, _, nodes = v.draw(100, 101)
+            self.assertEqual(nodes[0]["rect"][3], 43)
+            self.assertEqual(nodes[2]["rect"][1] - nodes[1]["rect"][1], 23)
+
     def test_package_image_and_template(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

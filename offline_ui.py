@@ -295,8 +295,36 @@ class Preview:
                 self.texts[obj]["m_text"] = str(fields["text"])
         for spec in data.get("repeaters", []):
             obj = self.locate(spec["container"])
+            if "layout" in spec:
+                layout = spec["layout"]
+                if (
+                    not isinstance(layout, dict)
+                    or layout.get("axis") not in ("vertical", "horizontal")
+                    or layout.keys() - {"axis", "spacing"}
+                ):
+                    raise ValueError(
+                        "Expected repeater layout axis and optional spacing"
+                    )
+                vertical = layout["axis"] == "vertical"
+                spacing = layout.get("spacing", 0)
+                if type(spacing) not in (int, float) or not -16384 <= spacing <= 16384:
+                    raise ValueError("Invalid layout spacing")
+                self.groups[obj] = dict(
+                    m_Script=dict(guid=VERTICAL if vertical else HORIZONTAL),
+                    m_Spacing=spacing,
+                    m_ChildControlWidth=0,
+                    m_ChildControlHeight=0,
+                    m_ChildForceExpandWidth=0,
+                    m_ChildForceExpandHeight=0,
+                    m_ChildAlignment=1 if vertical else 3,
+                )
+                self.fitters[obj] = {
+                    "m_VerticalFit" if vertical else "m_HorizontalFit": 2
+                }
             if obj not in self.groups:
-                raise ValueError("Repeaters require a layout group")
+                raise ValueError(
+                    "Repeaters require a layout group or explicit layout axis"
+                )
             template = (self.project / spec["template"]).resolve()
             if not self.project_asset(template) or template.suffix != ".prefab":
                 raise ValueError("Template must be a Prefab under Assets or Packages")
