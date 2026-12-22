@@ -17,13 +17,27 @@ class CliTests(unittest.TestCase):
             host.parent.mkdir()
             host.write_text(CARD)
             script = Path(__file__).with_name("viewportatlas.py").resolve()
-            cmd = [sys.executable, "-B", script, "render", "--root", root,
-                   "--host", "Assets/Card.prefab", "--size", "100x60", "--size", "60x100",
-                   "--json", "--output", "previews"]
+            cmd = [
+                sys.executable,
+                "-B",
+                script,
+                "render",
+                "--root",
+                root,
+                "--host",
+                "Assets/Card.prefab",
+                "--size",
+                "100x60",
+                "--size",
+                "60x100",
+                "--json",
+                "--output",
+                "previews",
+            ]
             result = subprocess.run(cmd, cwd=root, capture_output=True, check=True)
             rows = json.loads(result.stdout)
             self.assertEqual(len(rows), 2)
-            for row, expected in zip(rows, [(100,60),(60,100)]):
+            for row, expected in zip(rows, [(100, 60), (60, 100)]):
                 self.assertEqual(row["source"], "offline-estimate")
                 with Image.open(root / row["path"]) as image:
                     self.assertEqual(image.size, expected)
@@ -32,3 +46,50 @@ class CliTests(unittest.TestCase):
             failure = subprocess.run(cmd, cwd=root, capture_output=True)
             self.assertNotEqual(failure.returncode, 0)
             self.assertIn("Assets", json.loads(failure.stderr)["error"])
+
+    def test_configurable_batch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "Assets").mkdir()
+            (root / "Assets/Card.prefab").write_text(CARD)
+            (root / "Assets/Bad.prefab").write_text("invalid")
+            (root / "config.json").write_text(
+                json.dumps(
+                    dict(
+                        reference=[100, 200],
+                        profiles={
+                            "Test": [
+                                ["p", 100, 200, "portrait"],
+                                ["l", 200, 100, "landscape"],
+                            ]
+                        },
+                    )
+                )
+            )
+            script = Path(__file__).with_name("viewportatlas.py").resolve()
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-B",
+                    script,
+                    "batch",
+                    "--root",
+                    ".",
+                    "--host",
+                    "Assets",
+                    "--profile",
+                    "Test",
+                    "--config",
+                    "config.json",
+                    "--output",
+                    "out",
+                    "--json",
+                ],
+                cwd=root,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            rows = json.loads(result.stdout)
+            self.assertEqual(len(rows), 3)
+            self.assertIn("error", rows[0])
+            self.assertTrue((root / "out/Card/Card-200x100.png").is_file())

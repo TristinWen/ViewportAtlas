@@ -15,12 +15,54 @@ def size(value):
     return w, h
 
 
-def run(args):
+def run(args, index=None):
     if args.command == "capture" and (
         args.data or args.font or args.reference or args.match
     ):
         raise ValueError("Offline preview options require render")
     root = args.root.resolve()
+    if args.profile:
+        config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+        screens = config["profiles"].get(args.profile)
+        if not screens:
+            raise ValueError("Unknown or empty screen profile")
+        args.size = [size(f"{w}x{h}") for _, w, h, _ in screens]
+        if args.command == "render" and not args.reference:
+            args.reference = size("x".join(map(str, config["reference"])))
+            args.expand = True
+    if args.expand and not args.reference:
+        raise ValueError("Expand requires a reference size")
+    if args.command == "batch":
+        from offline_assets import AssetIndex
+
+        hosts = (root / args.host).resolve()
+        if not hosts.is_dir() or not hosts.is_relative_to(root / "Assets"):
+            raise ValueError("Expected a folder under Assets")
+        targets = sorted(hosts.rglob("*.prefab"))
+        if not targets:
+            raise ValueError("No prefab files")
+        index = AssetIndex(root)
+        for target in targets:
+            output = args.output / target.relative_to(hosts).with_suffix("")
+            if len(set(args.size)) == 1:
+                output = (
+                    output.with_suffix(".png")
+                    if not output.suffix
+                    else output.parent / (output.name + ".png")
+                )
+            sub = argparse.Namespace(**vars(args))
+            sub.command = "render"
+            sub.host = str(target)
+            sub.output = output
+            sub.profile = None
+            try:
+                for row in run(sub, index):
+                    row["host"] = str(target.relative_to(root))
+                    row["nodeCount"] = len(row.pop("nodes"))
+                    yield row
+            except Exception as exc:
+                yield {"host": str(target.relative_to(root)), "error": str(exc)}
+        return
     prefab = (root / args.host).resolve()
     if (
         not prefab.is_relative_to(root / "Assets")
@@ -35,7 +77,6 @@ def run(args):
     ]
     if any(p.suffix.lower() != ".png" for p in outputs):
         raise ValueError("Use a PNG path for one size, a directory for multiple sizes")
-    results = []
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
         if args.command == "capture":
@@ -63,14 +104,19 @@ def run(args):
         else:
             from offline_ui import Preview
 
-            preview = Preview(root, prefab, args.font)
+            preview = Preview(root, prefab, args.font, index=index)
             if args.data:
                 preview.configure(json.loads(args.data.read_text("utf-8-sig")))
         for i, ((w, h), path) in enumerate(zip(sizes, outputs)):
             warnings, nodes = [], []
             if args.command == "render":
+                reference, match = args.reference, args.match
+                if args.expand:
+                    if w >= h:
+                        reference = reference[::-1]
+                    match = int(h / reference[1] < w / reference[0])
                 image, warnings, nodes = preview.draw(
-                    w, h, args.fill_root, args.reference, args.match
+                    w, h, args.fill_root, reference, match
                 )
             else:
                 image = Image.open(folder / f"{i}.png")
@@ -85,7 +131,7 @@ def run(args):
                     raise ValueError("Unexpected screenshot size")
                 path.parent.mkdir(parents=True, exist_ok=True)
                 image.save(path, "PNG")
-            results.append(
+            yield (
                 dict(
                     source="offline-estimate" if args.command == "render" else "unity",
                     width=w,
@@ -95,15 +141,24 @@ def run(args):
                     nodes=nodes,
                 )
             )
-    return results
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["capture", "render"])
+    parser.add_argument("command", choices=["capture", "render", "batch"])
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--host", required=True)
-    parser.add_argument("--size", action="append", type=size, required=True)
+    screens = parser.add_mutually_exclusive_group(required=True)
+    screens.add_argument("--size", action="append", type=size)
+    screens.add_argument("--profile")
+    parser.add_argument(
+        "--config", type=Path, default=Path(__file__).with_name("settings.json")
+    )
+    parser.add_argument(
+        "--expand",
+        action="store_true",
+        help="Expand the reference area and swap for landscape",
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--fill-root", action="store_true")
     parser.add_argument("--font", help="Offline substitute TTF, TTC or OTF file")
@@ -115,7 +170,7 @@ if __name__ == "__main__":
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
-        results = run(args)
+        results = list(run(args))
     except Exception as exc:
         print(
             json.dumps({"error": str(exc)}) if args.json else str(exc), file=sys.stderr
@@ -125,6 +180,12 @@ if __name__ == "__main__":
         print(json.dumps(results))
     else:
         for result in results:
+            if "error" in result:
+                print(result["host"], result["error"], file=sys.stderr)
+                continue
             print(result["source"], result["path"])
             for warning in result["warnings"]:
                 print(warning, file=sys.stderr)
+
+    if any("error" in r for r in results):
+        sys.exit(1)
