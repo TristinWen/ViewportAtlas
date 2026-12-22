@@ -12,7 +12,7 @@ from offline_controls import slider, tint
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import texture, fill_image
-from offline_text import alignment, fit_text, paint_text
+from offline_text import alignment, fit_text, paint_text, measure_lines
 
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
 SCALER = "0cd44c1031e13a943bb63640046fad76"
@@ -47,6 +47,28 @@ def canvas_scale(c, w, h):
     return (x ** (1 - match) * y**match, min(x, y), max(x, y))[
         c.get("m_ScreenMatchMode", 0)
     ]
+
+
+def preferred_text(label, rect, element, group, scale, font, warnings, path):
+    missing = [
+        axis
+        for axis, field in enumerate(("Width", "Height"))
+        if group.get("m_ChildControl" + field, 1)
+        and element.get("m_Preferred" + field, -1) < 0
+        and rect["m_SizeDelta"]["xy"[axis]] <= 0
+    ]
+    if not missing:
+        return element
+    _, px, lines, lengths = measure_lines(
+        label, float("inf"), scale, font, warnings, path
+    )
+    preferred = max(lengths), px + round(1.2 * px) * (len(lines) - 1)
+    element = element.copy()
+    for axis in missing:
+        element[("m_PreferredWidth", "m_PreferredHeight")[axis]] = (
+            preferred[axis] / scale
+        )
+    return element
 
 
 class Preview:
@@ -339,6 +361,23 @@ class Preview:
                         if self.objects[key].get("m_IsActive", 1) and not element.get(
                             "m_IgnoreLayout"
                         ):
+                            if (
+                                key in self.texts
+                                and "m_CellSize" not in self.groups[obj]
+                            ):
+                                label = self.texts[key]
+                                if key in values:
+                                    label = dict(label, m_text=str(values[key]))
+                                element = preferred_text(
+                                    label,
+                                    target,
+                                    element,
+                                    self.groups[obj],
+                                    scale,
+                                    self.font,
+                                    warnings,
+                                    path,
+                                )
                             entries.append((key, target, element))
                 if rows:
                     row, items = rows

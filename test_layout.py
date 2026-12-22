@@ -71,3 +71,19 @@ class GroupTests(unittest.TestCase):
             ),
             (-50, 0, 200, 100),
         )
+
+    def test_natural_label_width(self):
+        from offline_ui import preferred_text
+
+        dims = preferred_text(
+            {"m_text": "Hello", "m_fontSize": 20},
+            {"m_SizeDelta": {"x": 0, "y": 24}},
+            {},
+            {"m_ChildControlWidth": 1},
+            1,
+            None,
+            [],
+            "Title",
+        )
+        self.assertGreater(dims["m_PreferredWidth"], 20)
+        self.assertNotIn("m_PreferredHeight", dims)
