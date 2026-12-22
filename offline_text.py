@@ -57,6 +57,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
     lines = [[]]
     lengths = [0.0]
     widths = {}
+    atlas = data.get("_preview_style", {}).get("atlas")
     if len(value) > 32000:
         raise ValueError("Text too long")
     for part in re.split(r"(<[^>\n]{1,80}>)", value):
@@ -74,7 +75,12 @@ def measure_lines(data, w, scale, custom, warnings, path):
                 continue
         for c in part:
             if c not in widths:
-                widths[c] = font.getlength(c) if c != "\n" else 0
+                advance = atlas.advance(c, px) if atlas else None
+                widths[c] = (
+                    advance
+                    if advance is not None
+                    else (font.getlength(c) if c != "\n" else 0)
+                )
             advance = (
                 widths[c]
                 + (
@@ -204,6 +210,14 @@ def paint_text(data, size, scale, custom, warnings, path):
     for line, length in zip(lines, lengths):
         x = l + (w - length) * ax
         for c, fill, advance in line:
+            if (
+                style.get("atlas")
+                and not shadow
+                and not weight
+                and style["atlas"].paint(image, c, x, y, px, fill)
+            ):
+                x += advance
+                continue
             if shadow:
                 color, width, dx, dy = shadow
                 draw.text(

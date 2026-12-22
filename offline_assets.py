@@ -14,6 +14,7 @@ class AssetIndex:
         self.root = Path(root).resolve()
         self.paths = {}
         self.styles = {}
+        self.atlases = {}
         self.materials = {}
         self.remaining = self._scan()
 
@@ -68,7 +69,28 @@ class AssetIndex:
         if key not in self.styles:
             from offline_text import resolve_style
 
-            self.styles[key] = resolve_style(self, guid, material)
+            from offline_atlas import load_atlas
+
+            style = resolve_style(self, guid, material)
+            if guid not in self.atlases:
+                path = self.get(guid)
+                self.atlases[guid] = None
+                if path and path.suffix == ".asset":
+                    try:
+                        self.atlases[guid] = load_atlas(path)
+                    except (
+                        KeyError,
+                        ValueError,
+                        TypeError,
+                        ZeroDivisionError,
+                        yaml.YAMLError,
+                    ):
+                        pass
+            if self.atlases[guid]:
+                style.update(
+                    atlas=self.atlases[guid], baseline=self.atlases[guid].baseline
+                )
+            self.styles[key] = style
         return self.styles[key]
 
     def get(self, guid):
