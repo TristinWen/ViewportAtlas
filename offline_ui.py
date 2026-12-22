@@ -129,6 +129,8 @@ class Preview:
             script = data["m_Script"].get("guid")
             rule = self.index.rules.lookup(script)
             if rule:
+                for rel in (rule["source"], *rule["dependencies"]):
+                    self.index.dependencies.add(self.project / rel)
                 if rule.get("note"):
                     self.warnings.append(rule["source"] + ": " + rule["note"])
                 self.bindings[obj].append((data, rule))
@@ -268,6 +270,7 @@ class Preview:
             raise ValueError(
                 "Expected an image node and local texture under Assets or Packages"
             )
+        self.index.dependencies.add(path)
         return path
 
     def configure(self, data):

@@ -28,6 +28,7 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
     native = []
     rows = []
     index = AssetIndex(root)
+    index.start_index()
     used = set()
     for case in config["cases"]:
         name = case["id"]
@@ -68,6 +69,7 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
                 )
             if backend != "offline":
                 native.append(((host, data, w, h, reference, fill), folder))
+    index.flush_index()
     batches = 0
     for offset in range(0, len(native), chunk):
         from native_batch import capture_batch

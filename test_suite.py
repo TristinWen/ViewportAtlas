@@ -10,7 +10,7 @@ class SuiteTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         (self.root / "Assets").mkdir()
         self.manifest = self.root / "suite.json"
         self.out = self.root / "out"
@@ -23,7 +23,9 @@ class SuiteTests(unittest.TestCase):
 
     def write(self):
         self.manifest.write_text(
-            json.dumps(dict(reference="60x100",sizes=["60x100", "100x60"], cases=self.cases))
+            json.dumps(
+                dict(reference="60x100", sizes=["60x100", "100x60"], cases=self.cases)
+            )
         )
 
     def fake(self, root, frames, folder):
@@ -47,3 +49,23 @@ class SuiteTests(unittest.TestCase):
         self.write()
         with self.assertRaises(ValueError):
             execute(self.root, self.manifest, self.out)
+
+    def test_guid_cache(self):
+        from offline_assets import AssetIndex
+        import os
+
+        with patch.dict(os.environ, VIEWPORTATLAS_HOME=str(self.root / "cache")):
+            meta = self.root / "Assets/A.prefab.meta"
+            meta.write_text("guid: " + "a" * 32)
+            first = AssetIndex(self.root)
+            first.start_index()
+            self.assertTrue(first.get("a" * 32))
+            first.flush_index()
+            second = AssetIndex(self.root)
+            second.start_index()
+            second.remaining = iter([])
+            self.assertEqual(second.get("a" * 32), self.root / "Assets/A.prefab")
+            meta.write_text("guid: " + "b" * 32)
+            third = AssetIndex(self.root)
+            third.start_index()
+            self.assertFalse(third.get("a" * 32))

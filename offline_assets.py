@@ -20,6 +20,8 @@ class AssetIndex:
         ).exists():
             self.rules.scan()
         self.paths = {}
+        self.ledger = None
+        self.dependencies = set()
         self.styles = {}
         self.atlases = {}
         self.materials = {}
@@ -100,11 +102,41 @@ class AssetIndex:
             self.styles[key] = style
         return self.styles[key]
 
+    def start_index(self):
+        """Read only validated positive mappings. Missing assets still use discovery."""
+        from project_rules import load
+
+        self.ledger = load(self.rules.home / "assets.json", {})
+
+    def flush_index(self):
+        from project_rules import save
+
+        if self.ledger is not None:
+            for guid, p in self.paths.items():
+                if p is not None:
+                    self.ledger[guid] = p.relative_to(self.root).as_posix()
+            save(self.rules.home / "assets.json", self.ledger)
+
     def get(self, guid):
+        if guid not in self.paths and self.ledger and guid in self.ledger:
+            p = (self.root / self.ledger[guid]).resolve()
+            meta = Path(str(p) + ".meta")
+            if (
+                any(p.is_relative_to(self.root / f) for f in ("Assets", "Packages"))
+                and p.is_file()
+                and meta.is_file()
+                and meta.resolve().is_relative_to(self.root)
+            ):
+                with meta.open("rb") as stream:
+                    match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", stream.read(512))
+                if match and match[1].decode() == guid:
+                    self.paths[guid] = p
         if guid not in self.paths:
             for current in self.remaining:
                 if current == guid:
                     break
+        if self.paths.get(guid):
+            self.dependencies.add(self.paths[guid])
         return self.paths.get(guid)
 
 
@@ -177,6 +209,7 @@ def remove_inherited(children, changes, warnings):
 
 def documents(path, index, warnings, chain=(), budget=None):
     path = path.resolve()
+    index.dependencies.add(path)
     if path in chain or len(chain) >= 16:
         raise ValueError("Cyclic or excessively deep prefab hierarchy")
     if budget is None:
