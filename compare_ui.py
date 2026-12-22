@@ -89,7 +89,7 @@ def compare(root, host, data, out, fill=False, font=None, profile=None):
         raise ValueError("RectTransform overrides are offline only")
     for name, fields in data.get("nodes", {}).items():
         if "/" in name or any(
-            key in fields for key in ("scroll", "state", "value", "isOn")
+            key in fields for key in ("scroll", "state", "value", "isOn", "inputText")
         ):
             raise ValueError(
                 "Offline-only control or node path cannot be compared to a default Unity state"

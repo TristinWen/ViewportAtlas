@@ -8,7 +8,7 @@ from PIL import Image, ImageChops
 
 from offline_blend import linear_project, over
 from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
-from offline_controls import slider, tint
+from offline_controls import slider, tint, scrollbar, caption
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import texture, fill_image
@@ -182,6 +182,11 @@ class Preview:
         data = self.controls[obj]
         if "m_FillRect" in data:
             slider(data, self.rects, self.images, fields.get("value"))
+        elif "m_HandleRect" in data and "m_Size" in data:
+            scrollbar(data, self.rects, fields.get("value"))
+        if "inputText" in fields and "m_TextComponent" not in data:
+            raise ValueError("inputText requires an input field")
+        caption(data, self.components, fields)
         if "m_IsOn" in data:
             check = self.components.get(
                 data.get("graphic", data.get("m_Graphic", {})).get("fileID")
@@ -194,6 +199,16 @@ class Preview:
         )
         if target is not None and data.get("m_Transition") == 1 and "m_Colors" in data:
             tint(data, target, state)
+        elif (
+            target is not None
+            and data.get("m_Transition") == 2
+            and "m_Sprite" in target
+        ):
+            original = target.setdefault("_base_sprite", target["m_Sprite"])
+            replacement = data.get("m_SpriteState", {}).get(
+                "m_" + state.capitalize() + "Sprite", {}
+            )
+            target["m_Sprite"] = replacement if replacement.get("fileID") else original
         elif "state" in fields:
             raise ValueError("Control does not support color tint")
 
@@ -248,7 +263,7 @@ class Preview:
                 if len(xy) != 2 or not all(0 <= n <= 1 for n in xy):
                     raise ValueError("scroll requires [x,y] in 0..1")
                 self.scroll_positions[content["m_GameObject"]["fileID"]] = (scroll, xy)
-            if any(k in fields for k in ("state", "isOn", "value")):
+            if any(k in fields for k in ("state", "isOn", "value", "inputText")):
                 self.set_control(obj, fields)
             if "groupAlpha" in fields:
                 alpha = float(fields["groupAlpha"])
@@ -564,7 +579,11 @@ class Preview:
                         layer,
                     )
                 elif ref.get("fileID"):
-                    png = self.paths.get(ref.get("guid"))
+                    png = (
+                        self.paths.get(ref.get("guid")) or self.index.get(ref["guid"])
+                        if ref.get("guid")
+                        else None
+                    )
                     if not png:
                         warnings.append(path + ": missing or multi-sprite texture")
                         continue
