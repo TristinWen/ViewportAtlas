@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from offline_sprite import texture
 from offline_text import paint_text
 from offline_layout import HORIZONTAL, VERTICAL, arrange
 import yaml
@@ -44,8 +45,8 @@ def find_sprites(root, wanted):
     for base in (root/"Assets", root/"Packages"):
         if not wanted:
             break
-        for meta in base.rglob("*.png.meta"):
-            if not meta.resolve().is_relative_to(root):
+        for meta in base.rglob("*.meta"):
+            if not meta.name.lower().endswith((".png.meta",".jpg.meta",".jpeg.meta")) or not meta.resolve().is_relative_to(root):
                 continue
             with meta.open("rb") as f:
                 match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", f.read(512))
@@ -95,12 +96,12 @@ class Preview:
                 self.elements[obj] = data
             elif "m_text" in data and "m_fontSize" in data or "m_FontData" in data and "m_Text" in data:
                 self.texts[obj] = data
-            elif script == IMAGE:
+            elif script == IMAGE or ("m_Color" in data and ("m_Sprite" in data or "m_Texture" in data and "m_UVRect" in data)):
                 self.images[obj].append(data)
-                sprite = data.get("m_Sprite", {})
+                sprite = data.get("m_Sprite",data.get("m_Texture",{}))
                 if sprite.get("guid"):
                     wanted.add(sprite["guid"])
-                if data.get("m_Type") or data.get("m_PreserveAspect") or data.get("m_Material",{}).get("fileID"):
+                if data.get("m_Type",0) not in (0,1) or data.get("m_Material",{}).get("fileID"):
                     self.warnings.append(f"{name}: approximate simple Image")
             elif script == SCALER and obj == self.root["m_GameObject"]["fileID"]:
                 self.scaler = data
@@ -139,18 +140,15 @@ class Preview:
                     continue
                 if rw*rh>32000000:
                     raise ValueError("Image exceeds pixel budget")
-                ref = graphic.get("m_Sprite",{})
+                ref = graphic.get("m_Sprite",graphic.get("m_Texture",{}))
                 color = tuple(max(0,min(255,round(graphic["m_Color"][c]*255))) for c in "rgba")
                 layer = Image.new("RGBA",(rw,rh),color)
                 if ref.get("fileID"):
                     png = self.paths.get(ref.get("guid"))
-                    if not png or ref["fileID"] != 21300000:
+                    if not png or ref["fileID"] not in (21300000,2800000):
                         warnings.append(path + ": missing or multi-sprite texture")
                         continue
-                    with Image.open(png) as src:
-                        if src.width*src.height>32000000:
-                            raise ValueError("Texture exceeds pixel budget")
-                        layer = ImageChops.multiply(src.convert("RGBA").resize((rw,rh)),layer)
+                    layer = ImageChops.multiply(texture(png,(rw,rh),graphic,scale,warnings,path),layer)
                 dx, dy = left, top
                 if angle:
                     pivot = rect["m_Pivot"]
