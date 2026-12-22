@@ -33,6 +33,8 @@ for (int i = 0; i < jobs.Length; ++i)
     if (!windowAsset) throw new System.Exception("Missing host " + job[0]);
     var planFile = job[5];
     var destination = job[6];
+    var inputFiles = System.IO.File.ReadAllLines(planFile + ".assets");
+    System.IO.File.WriteAllLines(System.IO.Path.Combine(destination, i + ".deps"), AssetDatabase.GetDependencies(inputFiles,true));
 """
         + code[end:]
     )
@@ -55,7 +57,12 @@ def capture_batch(root, frames, folder):
     for i, (host, data, w, h, ref, fill) in enumerate(frames):
         path = unity_path(root, host)
         plan = folder / f"{i}.ops"
-        lines = [op[0] + "\t" + encode(op[1:]) for op in operations(root, data, w, h)]
+        ops = operations(root, data, w, h)
+        assets = {path} | {op[2] for op in ops if op[0] in ("mount", "image")}
+        Path(str(plan) + ".assets").write_text(
+            "\n".join(sorted(assets)), encoding="utf8"
+        )
+        lines = [op[0] + "\t" + encode(op[1:]) for op in ops]
         plan.write_text("\n".join(lines), encoding="ascii")
         rw, rh = ref[::-1] if w >= h else ref
         jobs.append(

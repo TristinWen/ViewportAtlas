@@ -4,6 +4,7 @@ import argparse, json, shutil, tempfile, time
 from pathlib import Path
 from PIL import Image
 from viewportatlas import size
+from frame_cache import FrameCache, key, screen_data
 from offline_ui import Preview, AssetIndex
 from compare_ui import CLEAR, delta_stats, layout_stats
 
@@ -29,6 +30,10 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
     rows = []
     index = AssetIndex(root)
     index.start_index()
+    cache = FrameCache(index, force)
+    signatures = {}
+    deps = {}
+    drawn = 0
     used = set()
     for case in config["cases"]:
         name = case["id"]
@@ -49,8 +54,23 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
         if isinstance(data, str):
             data = read(manifest.parent / data)
         fill = case.get("fillRoot", True)
-        preview = Preview(root, prefab, index=index)
-        preview.configure(data)
+        preview = None
+        index.dependencies = set()
+        for attr in ("styles", "materials", "atlases"):
+            getattr(index, attr).clear()
+        for common in (
+            "ProjectSettings/ProjectSettings.asset",
+            "ProjectSettings/ProjectVersion.txt",
+            "Packages/manifest.json",
+            "Packages/packages-lock.json",
+        ):
+            index.dependencies.add(root / common)
+        index.dependencies.update(p / "package.json" for p in cache.packages.values())
+        for dep in case.get("dependencies", []):
+            path = (root / dep).resolve()
+            if not path.is_relative_to(root) or not path.is_file():
+                raise ValueError("Invalid explicit dependency")
+            index.dependencies.add(path)
         for w, h in sizes:
             folder = output / name / f"{w}x{h}"
             if not folder.resolve().is_relative_to(output):
@@ -58,7 +78,31 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
             folder.mkdir(parents=True, exist_ok=True)
             row = dict(case=name, width=w, height=h, folder=str(folder))
             rows.append(row)
-            if backend != "unity":
+            signature = key(
+                [
+                    cache.version,
+                    host,
+                    w,
+                    h,
+                    reference,
+                    fill,
+                    screen_data(data, w, h),
+                    case.get("dependencies", []),
+                ]
+            )
+            signatures[folder] = signature
+            need_off = backend != "unity" and not cache.hit(
+                folder, "offline", signature
+            )
+            need_live = backend != "offline" and not cache.hit(
+                folder, "unity", signature
+            )
+            row.update(offlineRendered=need_off, unityCaptured=need_live)
+            if (need_off or need_live) and preview is None:
+                preview = Preview(root, prefab, index=index)
+                preview.configure(data)
+            if need_off:
+                drawn += 1
                 ref = reference[::-1] if w >= h else reference
                 im, warnings, nodes = preview.draw(
                     w, h, fill, ref, int(h / ref[1] < w / ref[0]), background=CLEAR
@@ -67,7 +111,9 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
                 (folder / "offline.json").write_text(
                     json.dumps(dict(warnings=warnings, nodes=nodes)), encoding="utf8"
                 )
-            if backend != "offline":
+                cache.store(folder, "offline", signature, index.dependencies)
+            if need_live:
+                deps[folder] = index.dependencies
                 native.append(((host, data, w, h, reference, fill), folder))
     index.flush_index()
     batches = 0
@@ -87,9 +133,32 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
                 read(boxes)
                 shutil.copyfile(png, folder / "unity.png")
                 shutil.copyfile(boxes, folder / "unity.json")
+                cache.store(
+                    folder,
+                    "unity",
+                    signatures[folder],
+                    deps[folder],
+                    boxes.with_suffix(".deps"),
+                )
     if backend == "both":
         for row in rows:
             folder = Path(row["folder"])
+            diff_key = key(
+                [
+                    signatures[folder],
+                    *[
+                        cache.digest(p)
+                        for kind in ("offline", "unity")
+                        for p in cache.files(folder, kind)
+                    ],
+                ]
+            )
+            if cache.hit(folder, "compare", diff_key):
+                metrics = read(folder / "metrics.json")
+                row.update(
+                    {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
+                )
+                continue
             with (
                 Image.open(folder / "offline.png") as off,
                 Image.open(folder / "unity.png") as live,
@@ -104,11 +173,15 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
                 )
             )
             (folder / "metrics.json").write_text(json.dumps(metrics), encoding="utf8")
+            cache.store(folder, "compare", diff_key)
             row.update({k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")})
     report = output / "suite.json"
     report.write_text(json.dumps(rows, indent=2), encoding="utf8")
     return dict(
         frames=len(rows),
+        offlineRendered=drawn,
+        unityCaptured=len(native),
+        cacheHits=cache.hits,
         editorBatches=batches,
         seconds=round(time.monotonic() - start, 2),
         report=str(report),
@@ -122,6 +195,7 @@ def main():
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--backend", choices=["offline", "unity", "both"], default="both")
     p.add_argument("--chunk", type=int, default=12)
+    p.add_argument("--force", action="store_true")
     args = p.parse_args()
     try:
         print(json.dumps(execute(**vars(args))))

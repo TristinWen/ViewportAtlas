@@ -69,3 +69,32 @@ class SuiteTests(unittest.TestCase):
             third = AssetIndex(self.root)
             third.start_index()
             self.assertFalse(third.get("a" * 32))
+
+    def test_incremental(self):
+        with patch("native_batch.capture_batch", side_effect=self.fake):
+
+            def run(**kw):
+                return execute(self.root, self.manifest, self.out, **kw)
+
+            run()
+            self.assertEqual(
+                run()["cacheHits"], {"offline": 4, "unity": 4, "compare": 4}
+            )
+            self.cases[0]["data"] = {
+                "overrides": [
+                    dict(path="Card", when=dict(width=100), scale=[0.8, 0.8, 1])
+                ]
+            }
+            self.write()
+            change = run()
+            self.assertEqual(
+                (change["offlineRendered"], change["unityCaptured"]), (1, 1)
+            )
+            (self.root / "Assets/B.prefab").write_text(CARD + "\n")
+            self.assertEqual(run()["offlineRendered"], 2)
+            (self.out / "A/60x100/unity.png").write_bytes(b"bad")
+            repair = run()
+            self.assertEqual(
+                (repair["offlineRendered"], repair["unityCaptured"]), (0, 1)
+            )
+            self.assertEqual(run(force=True)["unityCaptured"], 4)
