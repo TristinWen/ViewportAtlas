@@ -64,3 +64,29 @@ class TextTests(unittest.TestCase):
             self.assertNotIn("shadow", style)
             asset.write_text("m_ValidKeywords:\n  - UNDERLAY_ON\n" + text)
             self.assertIn("shadow", resolve_style(index, "asset", "asset"))
+
+    def test_autosize_and_ellipsis(self):
+        from offline_text import layout_text
+
+        data = dict(
+            m_fontSize=40,
+            m_enableAutoSizing=1,
+            m_fontSizeMin=14,
+            m_fontSizeMax=40,
+            m_text="WWWWWWWW",
+            m_overflowMode=1,
+            m_enableWordWrapping=False,
+        )
+        _, px, lines, lengths, _ = layout_text(data, 58, 24, 1, None, [], "title")
+        self.assertEqual(px, 14)
+        self.assertEqual(lines[0][-1][0], "…")
+        self.assertLessEqual(lengths[0], 58)
+
+    def test_text_alignment(self):
+        from offline_text import alignment
+
+        self.assertEqual(alignment({"m_FontData": {"m_Alignment": 6}}), (0, 1))
+        self.assertEqual(
+            alignment({"m_HorizontalAlignment": 4, "m_VerticalAlignment": 512}),
+            (1, 0.5),
+        )

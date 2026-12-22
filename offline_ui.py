@@ -11,7 +11,7 @@ from offline_controls import slider, tint
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import texture, fill_image
-from offline_text import fit_text, paint_text
+from offline_text import alignment, fit_text, paint_text
 
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
 SCALER = "0cd44c1031e13a943bb63640046fad76"
@@ -358,6 +358,12 @@ class Preview:
             nodes.append(dict(path=path, fileID=str(obj), rect=region))
             if matrix[0] * matrix[4] == matrix[1] * matrix[3]:
                 return
+            if obj in self.texts:
+                ax, ay = alignment(label)
+                nodes[-1]["alignment"] = [
+                    ("left", "center", "right")[round(ax * 2)],
+                    ("top", "middle", "bottom")[min(2, round(ay * 2))],
+                ]
             group_alpha, ignore = self.opacity.get(obj, (1, False))
             alpha = group_alpha if ignore else inherited * group_alpha
             stencil = None

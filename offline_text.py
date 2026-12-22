@@ -52,6 +52,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
     color = data.get("m_fontColor", data.get("m_Color", {}))
     base = tuple(round(color.get(c, 1) * 255) for c in "rgba")
     rgba = base
+    palette = []
     wrap = data.get("m_enableWordWrapping", legacy.get("m_HorizontalOverflow", 0) == 0)
     lines = [[]]
     lengths = [0.0]
@@ -61,9 +62,10 @@ def measure_lines(data, w, scale, custom, warnings, path):
     for part in re.split(r"(<[^>\n]{1,80}>)", value):
         if part.startswith("<") and part.endswith(">"):
             if re.fullmatch(r"<color=#[\da-fA-F]{6}>", part):
+                palette.append(rgba)
                 rgba = ImageColor.getrgb(part[7:-1]) + (base[3],)
             elif part == "</color>":
-                rgba = base
+                rgba = palette.pop() if palette else base
             elif part.lower() == "<br>":
                 part = "\n"
             else:
@@ -73,7 +75,15 @@ def measure_lines(data, w, scale, custom, warnings, path):
         for c in part:
             if c not in widths:
                 widths[c] = font.getlength(c) if c != "\n" else 0
-            advance = widths[c]
+            advance = (
+                widths[c]
+                + (
+                    data.get("m_characterSpacing", 0)
+                    + (data.get("m_wordSpacing", 0) if c.isspace() else 0)
+                )
+                * px
+                / 100
+            )
             if c == "\n" or (wrap and lines[-1] and lengths[-1] + advance > w):
                 lines.append([])
                 lengths.append(0.0)
@@ -102,22 +112,88 @@ def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
     return x, y, w, h
 
 
-def paint_text(data, size, scale, custom, warnings, path):
-    w, h = size
-    legacy = data.get("m_FontData", {})
-    font, px, lines, lengths = measure_lines(data, w, scale, custom, warnings, path)
-    image = Image.new("RGBA", size)
-    draw = ImageDraw.Draw(image)
-    anchor = legacy.get("m_Alignment", 0)
-    ax = {1: 0, 2: 0.5, 4: 1}.get(data.get("m_HorizontalAlignment"), (anchor % 3) / 2)
-    ay = {256: 0, 512: 0.5, 1024: 1}.get(
-        data.get("m_VerticalAlignment"), (anchor // 3) / 2
+def alignment(data):
+    anchor = data.get("m_FontData", {}).get("m_Alignment", 0)
+    packed = data.get("m_textAlignment", 0)
+    horizontal = data.get("m_HorizontalAlignment") or (packed & 255)
+    vertical = data.get("m_VerticalAlignment") or (packed & 65280)
+    return (
+        {1: 0, 2: 0.5, 4: 1}.get(horizontal, (anchor % 3) / 2),
+        {256: 0, 512: 0.5, 1024: 1}.get(vertical, (anchor // 3) / 2),
     )
-    step = round(px * 1.2)
-    total = px + (len(lines) - 1) * step
-    if max(lengths) > w or total > h:
+
+
+def layout_text(data, w, h, scale, custom, warnings, path):
+    legacy = data.get("m_FontData", {})
+
+    def step(px):
+        return max(
+            1,
+            round(
+                px
+                * (
+                    1.2 * legacy.get("m_LineSpacing", 1)
+                    + data.get("m_lineSpacing", 0) / 100
+                )
+            ),
+        )
+
+    auto = data.get("m_enableAutoSizing", legacy.get("m_BestFit", 0))
+    if auto:
+        low = max(
+            1, round(scale * data.get("m_fontSizeMin", legacy.get("m_MinSize", 1)))
+        )
+        high = min(
+            2048, round(scale * data.get("m_fontSizeMax", legacy.get("m_MaxSize", 72)))
+        )
+        best = low
+        while low <= high:
+            mid = (low + high) // 2
+            _, _, lines, lengths = measure_lines(
+                dict(data, m_fontSize=mid / scale), w, scale, custom, [], path
+            )
+            if max(lengths) <= w and mid + step(mid) * (len(lines) - 1) <= h:
+                best = mid
+                low = mid + 1
+            else:
+                high = mid - 1
+        data = dict(data, m_fontSize=best / scale)
+    font, px, lines, lengths = measure_lines(data, w, scale, custom, warnings, path)
+    stride = step(px)
+    if max(lengths) > w or px + (len(lines) - 1) * stride > h:
         warnings.append(path + ": approximate text exceeds rect")
-    y = (h - total) * ay + px / 2
+        mode = data.get("m_overflowMode", 0)
+        if mode in (1, 3):
+            count = max(1, 1 + int((h - px) // stride))
+            count = min(
+                count, next((i + 1 for i, n in enumerate(lengths) if n > w), len(lines))
+            )
+            lines, lengths = lines[:count], lengths[:count]
+            last = lines[-1]
+            extra = font.getlength("…") if mode == 1 else 0
+            fill = last[-1][1] if last else (255, 255, 255, 255)
+            while last and lengths[-1] + extra > w:
+                lengths[-1] -= last.pop()[2]
+            if mode == 1 and extra <= w:
+                last.append(("…", fill, extra))
+                lengths[-1] += extra
+    return font, px, lines, lengths, stride
+
+
+def paint_text(data, size, scale, custom, warnings, path):
+    margin = data.get("m_margin", {})
+    l, t, r, b = (round(scale * margin.get(k, 0)) for k in "xyzw")
+    w, h = size[0] - l - r, size[1] - t - b
+    image = Image.new("RGBA", size)
+    if min(w, h) <= 0:
+        return image
+    font, px, lines, lengths, step = layout_text(
+        data, w, h, scale, custom, warnings, path
+    )
+    draw = ImageDraw.Draw(image)
+    ax, ay = alignment(data)
+    total = px + (len(lines) - 1) * step
+    y = t + (h - total) * ay + px / 2
     style = data.get("_preview_style", {})
     baseline = style.get("baseline")
     anchor_mode = "lm" if baseline is None else "ls"
@@ -126,7 +202,7 @@ def paint_text(data, size, scale, custom, warnings, path):
     weight = round(px * style.get("bold", 0)) if data.get("m_fontStyle", 0) & 1 else 0
     shadow = style.get("shadow")
     for line, length in zip(lines, lengths):
-        x = (w - length) * ax
+        x = l + (w - length) * ax
         for c, fill, advance in line:
             if shadow:
                 color, width, dx, dy = shadow

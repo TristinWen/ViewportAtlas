@@ -56,7 +56,13 @@ class AssetIndex:
     def text_style(self, data):
         guid = data.get("m_fontAsset", {}).get("guid")
         if not guid:
-            return {}
+            legacy = data.get("m_FontData", {}).get("m_Font", {}).get("guid")
+            font = self.get(legacy) if legacy else None
+            return (
+                {"font": str(font)}
+                if font and font.suffix.lower() in (".ttf", ".otf")
+                else {}
+            )
         material = data.get("m_sharedMaterial", {}).get("guid", guid)
         key = guid, material
         if key not in self.styles:
