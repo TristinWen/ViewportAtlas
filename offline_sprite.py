@@ -9,7 +9,7 @@ def cuts(length, a, b, scale):
     return [0, round(a * factor), length - round(b * factor), length]
 
 
-def sliced(src, size, border, scale, center):
+def sliced(src, size, border, scale, center, tiled=False):
     l, b, r, t = border
     dest = Image.new("RGBA", size)
     sx, sy = cuts(src.width, l, r, 1), cuts(src.height, t, b, 1)
@@ -23,11 +23,21 @@ def sliced(src, size, border, scale, center):
                 # A zero-width UV strip samples the shared seam in Unity.
                 u, v = min(sx[x], src.width - 1), min(sy[y], src.height - 1)
                 piece = src.crop((u, v, max(u + 1, sx[x + 1]), max(v + 1, sy[y + 1])))
-                dest.paste(piece.resize(patch), (dx[x], dy[y]))
+                if tiled and (x == 1 or y == 1):
+                    uv = dict(
+                        x=0,
+                        y=0,
+                        width=patch[0] / max(1, piece.width * scale) if x == 1 else 1,
+                        height=patch[1] / max(1, piece.height * scale) if y == 1 else 1,
+                    )
+                    tile = sample_uv(piece, patch, uv)
+                else:
+                    tile = piece.resize(patch)
+                dest.paste(tile, (dx[x], dy[y]))
     return dest
 
 
-def texture(png, size, data, scale, warnings, path):
+def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=100):
     with Image.open(png) as original:
         if original.width * original.height > 32000000:
             raise ValueError("Texture exceeds pixel budget")
@@ -72,32 +82,33 @@ def texture(png, size, data, scale, warnings, path):
             ppu = re.search(r"spritePixelsToUnits: *([0-9.]+)", meta)
             factor = (
                 scale
-                * 100
+                * reference_ppu
                 / (float(ppu[1]) if ppu else 100)
                 / max(0.01, data.get("m_PixelsPerUnitMultiplier", 1))
             )
-            if mode == 2:
-                if any(border):
-                    warnings.append(path + ": tiled sprite border approximated")
-                return sample_uv(
+            if mode == 2 or any(border):
+                return sliced(
                     src,
                     size,
-                    dict(
-                        x=0,
-                        y=0,
-                        width=size[0] / max(1, src.width * factor),
-                        height=size[1] / max(1, src.height * factor),
-                    ),
+                    border,
+                    factor,
+                    data.get("m_FillCenter", 1),
+                    tiled=mode == 2,
                 )
-            if any(border):
-                return sliced(src, size, border, factor, data.get("m_FillCenter", 1))
         else:
             warnings.append(path + ": missing slice metadata")
     if data.get("m_PreserveAspect"):
         ratio = min(size[0] / src.width, size[1] / src.height)
         dims = tuple(max(1, round(n * ratio)) for n in src.size)
         dest = Image.new("RGBA", size)
-        dest.paste(src.resize(dims), tuple((a - b) // 2 for a, b in zip(size, dims)))
+        pivot = pivot or dict(x=0.5, y=0.5)
+        dest.paste(
+            src.resize(dims),
+            (
+                round((size[0] - dims[0]) * pivot["x"]),
+                round((size[1] - dims[1]) * (1 - pivot["y"])),
+            ),
+        )
         return dest
     return src.resize(size, Image.Resampling.BILINEAR)
 

@@ -539,6 +539,19 @@ class Preview:
                     continue
                 if rw * rh > 32000000:
                     raise ValueError("Image exceeds pixel budget")
+
+                def sample(source):
+                    return texture(
+                        source,
+                        (rw, rh),
+                        graphic,
+                        scale,
+                        warnings,
+                        path,
+                        rect["m_Pivot"],
+                        (self.scaler or {}).get("m_ReferencePixelsPerUnit", 100),
+                    )
+
                 ref = graphic.get("m_Sprite", graphic.get("m_Texture", {}))
                 color = tuple(
                     max(0, min(255, round(graphic["m_Color"][c] * 255))) for c in "rgba"
@@ -547,7 +560,7 @@ class Preview:
                 replacement = values.get(obj, graphic.get("preview_image"))
                 if isinstance(replacement, Path):
                     layer = ImageChops.multiply(
-                        texture(replacement, (rw, rh), graphic, scale, warnings, path),
+                        sample(replacement),
                         layer,
                     )
                 elif ref.get("fileID"):
@@ -555,9 +568,7 @@ class Preview:
                     if not png:
                         warnings.append(path + ": missing or multi-sprite texture")
                         continue
-                    layer = ImageChops.multiply(
-                        texture(png, (rw, rh), graphic, scale, warnings, path), layer
-                    )
+                    layer = ImageChops.multiply(sample(png), layer)
                 material = graphic.get("_material")
                 if material:
                     if (
@@ -566,9 +577,7 @@ class Preview:
                         and material.main
                     ):
                         layer = ImageChops.multiply(
-                            texture(
-                                material.main, (rw, rh), graphic, scale, warnings, path
-                            ),
+                            sample(material.main),
                             layer,
                         )
                     layer = material.apply(layer)

@@ -1,0 +1,29 @@
+from PIL import Image
+from offline_sprite import sliced, texture
+import unittest, tempfile
+from pathlib import Path
+
+
+class TileTests(unittest.TestCase):
+    def test_repeat_interior(self):
+        src = Image.new("RGBA", (4, 3))
+        for x in range(4):
+            for y in range(3):
+                src.putpixel((x, y), (x, y, 0, 255))
+        im = sliced(src, (7, 5), [1] * 4, 1, False, tiled=True)
+        self.assertEqual(
+            [im.getpixel((x, 0))[0] for x in range(7)], [0, 1, 2, 1, 2, 1, 3]
+        )
+        self.assertEqual(im.getpixel((2, 2))[3], 0)
+        self.assertEqual(im.getpixel((6, 4)), (3, 2, 0, 255))
+
+    def test_preserve_aspect_bottom(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "tex.png"
+            Image.new("RGB", (4, 2), "red").save(f)
+            self.assertEqual(
+                texture(
+                    f, (8, 8), dict(m_PreserveAspect=1), 1, [], "", dict(x=0, y=0)
+                ).getbbox(),
+                (0, 4, 8, 8),
+            )
