@@ -56,7 +56,7 @@ class CliTests(unittest.TestCase):
             (root / "config.json").write_text(
                 json.dumps(
                     dict(
-                        reference=[100, 200],
+                        reference=[50, 100],
                         profiles={
                             "Test": [
                                 ["p", 100, 200, "portrait"],
@@ -92,4 +92,6 @@ class CliTests(unittest.TestCase):
             rows = json.loads(result.stdout)
             self.assertEqual(len(rows), 3)
             self.assertIn("error", rows[0])
-            self.assertTrue((root / "out/Card/Card-200x100.png").is_file())
+            with Image.open(root / "out/Card/Card-200x100.png") as im:
+                x, y, r, b = im.getbbox()
+                self.assertEqual((r - x, b - y), (20, 40))

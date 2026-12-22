@@ -1,4 +1,4 @@
-"""Single-prefab CLI. Offline mode never imports the Unity bridge."""
+"""Single and batch preview CLI. Offline mode never imports the Unity bridge."""
 
 import argparse
 import json
@@ -27,7 +27,7 @@ def run(args, index=None):
         if not screens:
             raise ValueError("Unknown or empty screen profile")
         args.size = [size(f"{w}x{h}") for _, w, h, _ in screens]
-        if args.command == "render" and not args.reference:
+        if args.command in ("render", "batch") and not args.reference:
             args.reference = size("x".join(map(str, config["reference"])))
             args.expand = True
     if args.expand and not args.reference:
@@ -53,6 +53,8 @@ def run(args, index=None):
             sub = argparse.Namespace(**vars(args))
             sub.command = "render"
             sub.host = str(target)
+            if not output.resolve().is_relative_to(args.output.resolve()):
+                raise ValueError("Batch output escapes destination")
             sub.output = output
             sub.profile = None
             try:
@@ -77,6 +79,12 @@ def run(args, index=None):
     ]
     if any(p.suffix.lower() != ".png" for p in outputs):
         raise ValueError("Use a PNG path for one size, a directory for multiple sizes")
+    for output in outputs:
+        if output.exists() and any(
+            output.resolve().is_relative_to(root / folder)
+            for folder in ("Assets", "Packages")
+        ):
+            raise ValueError("Refusing to overwrite project assets")
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
         if args.command == "capture":
