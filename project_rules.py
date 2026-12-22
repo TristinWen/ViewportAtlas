@@ -105,6 +105,14 @@ class ProjectRules:
         self.checked.clear()
         return {"registered": len(updates), "file": str(self.path)}
 
+    def forget(self, guid):
+        if guid not in self.rules:
+            raise ValueError("Unknown registered GUID")
+        del self.rules[guid]
+        self.checked.pop(guid, None)
+        save(self.path, self.rules)
+        return {"removed": guid}
+
     def scan(self):
         path = self.home / "scan.json"
         self.checked.clear()
@@ -172,11 +180,15 @@ class ProjectRules:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["scan", "register"])
+    parser.add_argument("command", choices=["scan", "register", "forget"])
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--file", type=Path)
+    parser.add_argument("--guid")
     args = parser.parse_args()
     rules = ProjectRules(args.root)
+    if args.command == "forget":
+        print(json.dumps(rules.forget(args.guid)))
+        raise SystemExit(0)
     if args.command == "register" and (not args.file or not args.file.is_file()):
         parser.error("register requires --file")
     print(

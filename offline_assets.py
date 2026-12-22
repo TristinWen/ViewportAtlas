@@ -15,6 +15,10 @@ class AssetIndex:
         from project_rules import ProjectRules
 
         self.rules = ProjectRules(self.root)
+        if (self.root / "ProjectSettings/ProjectVersion.txt").is_file() and not (
+            self.rules.home / "candidates.json"
+        ).exists():
+            self.rules.scan()
         self.paths = {}
         self.styles = {}
         self.atlases = {}

@@ -96,3 +96,28 @@ class Rules(unittest.TestCase):
         warnings = Preview(self.root, path).draw(60, 60)[1]
         summary = compact_results([dict(warnings=warnings)], "report")
         self.assertEqual(summary["firstCandidates"], ["Assets/Test.cs"])
+
+    def test_first_open_and_dependency(self):
+        from offline_assets import AssetIndex
+
+        (self.root / "ProjectSettings").mkdir()
+        (self.root / "ProjectSettings/ProjectVersion.txt").touch()
+        self.assertIn(self.guid, AssetIndex(self.root).rules.candidates)
+        with patch.object(ProjectRules, "scan", side_effect=AssertionError):
+            AssetIndex(self.root)
+        dep = self.src.with_name("Config.cs")
+        dep.write_text("v1")
+        self.store.register(
+            [
+                dict(
+                    source="Assets/Test.cs",
+                    dependencies=["Assets/Config.cs"],
+                    steps=[dict(set=dict(pivot=[0, 1]))],
+                )
+            ]
+        )
+        dep.write_text("v2")
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            ProjectRules(self.root).lookup(self.guid)
+        self.store.forget(self.guid)
+        self.assertIsNone(ProjectRules(self.root).lookup(self.guid))
