@@ -117,9 +117,14 @@ class Preview:
                 sprite = data.get("m_Sprite", data.get("m_Texture", {}))
                 if sprite.get("guid"):
                     wanted.add(sprite["guid"])
-                if data.get("m_Type", 0) not in (0, 1) or data.get(
-                    "m_Material", {}
-                ).get("fileID"):
+                material_ref = data.get("m_Material", {})
+                if material_ref.get("fileID"):
+                    material = self.index.material(material_ref)
+                    data["_material"] = material
+                    self.warnings.extend(
+                        f"{name}: {note}" for note in material.warnings
+                    )
+                if data.get("m_Type", 0) not in (0, 1):
                     self.warnings.append(f"{name}: approximate simple Image")
             elif script == SCALER and obj == self.root["m_GameObject"]["fileID"]:
                 self.scaler = data
@@ -350,6 +355,20 @@ class Preview:
                     layer = ImageChops.multiply(
                         texture(png, (rw, rh), graphic, scale, warnings, path), layer
                     )
+                material = graphic.get("_material")
+                if material:
+                    if (
+                        not ref.get("fileID")
+                        and not isinstance(replacement, Path)
+                        and material.main
+                    ):
+                        layer = ImageChops.multiply(
+                            texture(
+                                material.main, (rw, rh), graphic, scale, warnings, path
+                            ),
+                            layer,
+                        )
+                    layer = material.apply(layer)
                 dx, dy = left, top
                 if angle:
                     pivot = rect["m_Pivot"]

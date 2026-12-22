@@ -14,6 +14,7 @@ class AssetIndex:
         self.root = Path(root).resolve()
         self.paths = {}
         self.styles = {}
+        self.materials = {}
         self.remaining = self._scan()
 
     def _scan(self):
@@ -43,6 +44,14 @@ class AssetIndex:
                     guid = match[1].decode()
                     self.paths[guid] = asset
                     yield guid
+
+    def material(self, ref):
+        key = ref.get("guid"), ref["fileID"]
+        if key not in self.materials:
+            from offline_material import read_material
+
+            self.materials[key] = read_material(self, ref)
+        return self.materials[key]
 
     def text_style(self, data):
         guid = data.get("m_fontAsset", {}).get("guid")
