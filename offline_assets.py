@@ -102,14 +102,16 @@ class AssetIndex:
 
 
 def apply_override(data, patch):
-    fields = patch["propertyPath"].split(".")
-    for field in fields[:-1]:
-        data = data.get(field)
-        if not isinstance(data, dict):
+    fields = re.sub(r"\.Array\.data\[(\d+)\]", r".\1", patch["propertyPath"]).split(".")
+    for i, field in enumerate(fields):
+        if isinstance(data, list) and field.isdecimal() and int(field) < len(data):
+            key = int(field)
+        elif isinstance(data, dict) and field in data:
+            key = field
+        else:
             return False
-    key = fields[-1]
-    if key not in data:
-        return False
+        if i < len(fields) - 1:
+            data = data[key]
     value = patch.get("value")
     previous = data[key]
     if isinstance(previous, dict):
@@ -127,6 +129,43 @@ def apply_override(data, patch):
             value = int(value)
     data[key] = value
     return True
+
+
+def remove_inherited(children, changes, warnings):
+    """Prune removed subtrees in source IDs before assigning instance IDs."""
+    removed = {r["fileID"] for r in changes.get("m_RemovedGameObjects") or []}
+    components = {r["fileID"] for r in changes.get("m_RemovedComponents") or []}
+    if not (removed or components):
+        return
+    for k in removed | components:
+        if k not in children:
+            warnings.append(f"Unknown removal target {k}")
+    transforms = {
+        key: data for key, (kind, data) in children.items() if kind == "RectTransform"
+    }
+    pending = [
+        k for k, r in transforms.items() if r["m_GameObject"]["fileID"] in removed
+    ]
+    gone = set()
+    while pending:
+        key = pending.pop()
+        if key in gone or key not in transforms:
+            continue
+        gone.add(key)
+        r = transforms[key]
+        removed.add(r["m_GameObject"]["fileID"])
+        pending.extend(c["fileID"] for c in r.get("m_Children") or [])
+    for k, (kind, data) in list(children.items()):
+        if (
+            k in components
+            or k in removed
+            or data.get("m_GameObject", {}).get("fileID") in removed
+        ):
+            del children[k]
+        elif kind == "RectTransform" and data.get("m_Children"):
+            data["m_Children"] = [
+                c for c in data["m_Children"] if c["fileID"] not in gone
+            ]
 
 
 def documents(path, index, warnings, chain=(), budget=None):
@@ -162,16 +201,17 @@ def documents(path, index, warnings, chain=(), budget=None):
             changes.get(k)
             for k in (
                 "m_AddedComponents",
-                "m_RemovedComponents",
                 "m_AddedGameObjects",
-                "m_RemovedGameObjects",
             )
         ):
-            warnings.append(f"{src.name}: structural overrides not simulated")
+            warnings.append(
+                f"{src.name}: added objects or components require verification"
+            )
         for patch in changes.get("m_Modifications") or []:
             target = children.get(patch["target"]["fileID"])
             if not target or not apply_override(target[1], patch):
                 warnings.append(f"{src.name}: ignored override {patch['propertyPath']}")
+        remove_inherited(children, changes, warnings)
         mapping = {
             key: aliases.get(instance, {}).get(key, f"{instance}/{key}")
             for key in children
