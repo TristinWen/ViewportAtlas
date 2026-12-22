@@ -1,8 +1,10 @@
 """Approximate static TMP and legacy Text using installed or user-supplied fonts."""
 
-from functools import lru_cache
+import math
 import re
-from PIL import Image, ImageDraw, ImageFont, ImageColor
+from functools import lru_cache
+
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 
 @lru_cache(maxsize=32)
@@ -27,8 +29,7 @@ def font_for(size, bold, custom):
     return ImageFont.load_default(size=size)
 
 
-def paint_text(data, size, scale, custom, warnings, path):
-    w, h = size
+def measure_lines(data, w, scale, custom, warnings, path):
     legacy = data.get("m_FontData", {})
     px = round(data.get("m_fontSize", legacy.get("m_FontSize", 14)) * scale)
     if not 0 < px <= 2048:
@@ -38,7 +39,8 @@ def paint_text(data, size, scale, custom, warnings, path):
     fallback = "Approximate text using " + str(getattr(font, "path", "Pillow default"))
     if fallback not in warnings:
         warnings.append(fallback)
-    value = str(data.get("m_text", data.get("m_Text", "")) or "")
+    value = data.get("m_text", data.get("m_Text", ""))
+    value = "" if value is None else str(value)
     value = value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
     color = data.get("m_fontColor", data.get("m_Color", {}))
     base = tuple(round(color.get(c, 1) * 255) for c in "rgba")
@@ -71,6 +73,32 @@ def paint_text(data, size, scale, custom, warnings, path):
             if c != "\n":
                 lines[-1].append((c, rgba, advance))
                 lengths[-1] += advance
+    return font, px, lines, lengths
+
+
+def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
+    x, y, w, h = box
+    horizontal = fitter.get("m_HorizontalFit") == 2
+    vertical = fitter.get("m_VerticalFit") == 2
+    if horizontal or vertical:
+        _, px, lines, lengths = measure_lines(
+            data, math.inf if horizontal else w, scale, custom, warnings, path
+        )
+        if horizontal:
+            width = math.ceil(max(lengths))
+            x += (w - width) * pivot["x"]
+            w = width
+        if vertical:
+            height = px + (len(lines) - 1) * round(px * 1.2)
+            y += (h - height) * pivot["y"]
+            h = height
+    return x, y, w, h
+
+
+def paint_text(data, size, scale, custom, warnings, path):
+    w, h = size
+    legacy = data.get("m_FontData", {})
+    font, px, lines, lengths = measure_lines(data, w, scale, custom, warnings, path)
     image = Image.new("RGBA", size)
     draw = ImageDraw.Draw(image)
     anchor = legacy.get("m_Alignment", 0)

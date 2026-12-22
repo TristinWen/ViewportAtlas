@@ -9,7 +9,7 @@ from PIL import Image, ImageChops
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange
 from offline_sprite import texture
-from offline_text import paint_text
+from offline_text import fit_text, paint_text
 
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
 SCALER = "0cd44c1031e13a943bb63640046fad76"
@@ -214,6 +214,22 @@ class Preview:
             box = assigned or (
                 parent if fill and not prefix else bounds(parent, rect, scale)
             )
+            if obj in self.texts:
+                label = (
+                    self.texts[obj]
+                    if obj not in values
+                    else dict(self.texts[obj], m_text=str(values[obj]))
+                )
+                box = fit_text(
+                    label,
+                    box,
+                    rect["m_Pivot"],
+                    self.fitters.get(obj, {}),
+                    scale,
+                    self.font,
+                    warnings,
+                    path,
+                )
             rows = self.repeaters.get(obj)
             if (
                 rows
@@ -283,11 +299,6 @@ class Preview:
             if obj in self.texts and min(rw, rh) > 0:
                 if rw * rh > 32000000:
                     raise ValueError("Text exceeds pixel budget")
-                label = (
-                    self.texts[obj]
-                    if obj not in values
-                    else dict(self.texts[obj], m_text=str(values[obj]))
-                )
                 layer = paint_text(label, (rw, rh), scale, self.font, warnings, path)
                 composite(layer, left, top, clip)
             children = rect.get("m_Children") or []

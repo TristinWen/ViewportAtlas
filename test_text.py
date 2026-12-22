@@ -1,4 +1,5 @@
 import unittest
+
 from offline_text import paint_text
 
 
@@ -23,3 +24,19 @@ class TextTests(unittest.TestCase):
             "Label",
         )
         self.assertTrue(im.getbbox())
+
+    def test_preferred_width_keeps_center(self):
+        from offline_text import fit_text
+
+        box = fit_text(
+            dict(m_text="0", m_fontSize=20),
+            (30, 5, 0, 25),
+            dict(x=0.5, y=0.5),
+            dict(m_HorizontalFit=2),
+            1,
+            None,
+            [],
+            "Score",
+        )
+        self.assertGreater(box[2], 0)
+        self.assertEqual(box[0] + box[2] / 2, 30)
