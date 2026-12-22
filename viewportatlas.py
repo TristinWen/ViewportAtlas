@@ -21,6 +21,13 @@ def run(args, index=None):
     ):
         raise ValueError("Offline preview options require render")
     root = args.root.resolve()
+
+    def allowed(path):
+        return path.is_relative_to(root / "Assets") or (
+            args.command in ("render", "batch")
+            and path.is_relative_to(root / "Packages")
+        )
+
     if args.profile:
         config = json.loads(args.config.read_text(encoding="utf-8-sig"))
         screens = config["profiles"].get(args.profile)
@@ -36,8 +43,8 @@ def run(args, index=None):
         from offline_assets import AssetIndex
 
         hosts = (root / args.host).resolve()
-        if not hosts.is_dir() or not hosts.is_relative_to(root / "Assets"):
-            raise ValueError("Expected a folder under Assets")
+        if not hosts.is_dir() or not allowed(hosts):
+            raise ValueError("Expected a folder under Assets or Packages")
         targets = sorted(hosts.rglob("*.prefab"))
         if not targets:
             raise ValueError("No prefab files")
@@ -66,12 +73,10 @@ def run(args, index=None):
                 yield {"host": str(target.relative_to(root)), "error": str(exc)}
         return
     prefab = (root / args.host).resolve()
-    if (
-        not prefab.is_relative_to(root / "Assets")
-        or prefab.suffix != ".prefab"
-        or not prefab.is_file()
-    ):
-        raise ValueError("Expected a .prefab under Assets")
+    if not allowed(prefab) or prefab.suffix != ".prefab" or not prefab.is_file():
+        raise ValueError(
+            "Expected a .prefab under Assets (offline also supports Packages)"
+        )
     sizes = list(dict.fromkeys(args.size))
     outputs = [
         args.output if len(sizes) == 1 else args.output / f"{prefab.stem}-{w}x{h}.png"

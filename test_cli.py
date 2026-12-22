@@ -10,6 +10,44 @@ from test_offline import CARD
 
 
 class CliTests(unittest.TestCase):
+    def test_package_override(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            host = root / "Packages/demo/Card.prefab"
+            host.parent.mkdir(parents=True)
+            host.write_text(CARD)
+            data = root / "rules.json"
+            data.write_text(
+                json.dumps({"overrides": [{"path": "Card", "sizeDelta": [8, 8]}]})
+            )
+            script = Path(__file__).with_name("viewportatlas.py").resolve()
+            for command in ("render", "batch", "capture"):
+                cmd = [
+                    sys.executable,
+                    "-B",
+                    script,
+                    command,
+                    "--root",
+                    root,
+                    "--host",
+                    host.parent if command == "batch" else host,
+                    "--size",
+                    "100x60",
+                    "--json",
+                    "--output",
+                    "out" if command == "batch" else "test.png",
+                ]
+                if command != "capture":
+                    cmd.extend(["--data", data])
+                result = subprocess.run(cmd, cwd=root, capture_output=True)
+                if command == "capture":
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Assets", json.loads(result.stderr)["error"])
+                    continue
+                self.assertEqual(result.returncode, 0, result.stderr)
+                with Image.open(root / json.loads(result.stdout)[0]["path"]) as image:
+                    self.assertEqual(image.getbbox(), (48, 23, 56, 31))
+
     def test_standalone(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
