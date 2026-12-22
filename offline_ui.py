@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from offline_blend import linear_project, over
+from offline_controls import slider, tint
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import texture
@@ -61,6 +62,8 @@ class Preview:
         self.groups, self.elements = {}, {}
         self.aspects = {}
         self.stencils = {}
+        self.controls = {}
+        self.components = {}
         self.opacity = {}
         self.fitters, self.masks, self.repeaters = {}, set(), {}
         self.project = root.resolve()
@@ -73,6 +76,7 @@ class Preview:
             elif kind == "RectTransform":
                 self.rects[key] = data
             elif kind == "MonoBehaviour" and data.get("m_Enabled", 1):
+                self.components[key] = data
                 scripts.append(data)
             elif kind == "CanvasGroup":
                 if data.get("m_Enabled", 1):
@@ -94,6 +98,8 @@ class Preview:
                 self.aspects[obj] = data
             elif script in (HORIZONTAL, VERTICAL) or "m_CellSize" in data:
                 self.groups[obj] = data
+            elif "m_FillRect" in data or "m_TargetGraphic" in data or "m_IsOn" in data:
+                self.controls[obj] = data
             elif "m_VerticalFit" in data:
                 self.fitters[obj] = data
             elif script == "3312d7739989d2b4e91e6319e9a96d76":
@@ -135,6 +141,28 @@ class Preview:
                 self.warnings.append(f"{name}: unhandled script {script}")
         self.paths = {guid: self.index.get(guid) for guid in wanted}
 
+        for obj in self.controls:
+            self.set_control(obj, {})
+
+    def set_control(self, obj, fields):
+        data = self.controls[obj]
+        if "m_FillRect" in data:
+            slider(data, self.rects, self.images, fields.get("value"))
+        if "m_IsOn" in data:
+            check = self.components.get(
+                data.get("graphic", data.get("m_Graphic", {})).get("fileID")
+            )
+            if check is not None:
+                check["_visible"] = fields.get("isOn", data["m_IsOn"])
+        target = self.components.get(data.get("m_TargetGraphic", {}).get("fileID"))
+        state = fields.get(
+            "state", "normal" if data.get("m_Interactable", 1) else "disabled"
+        )
+        if target is not None and data.get("m_Transition") == 1 and "m_Colors" in data:
+            tint(data, target, state)
+        elif "state" in fields:
+            raise ValueError("Control does not support color tint")
+
     def locate(self, name):
         matches = [k for k, go in self.objects.items() if go["m_Name"] == name]
         if len(matches) != 1:
@@ -155,6 +183,8 @@ class Preview:
     def configure(self, data):
         for name, fields in data.get("nodes", {}).items():
             obj = self.locate(name)
+            if any(k in fields for k in ("state", "isOn", "value")):
+                self.set_control(obj, fields)
             if "groupAlpha" in fields:
                 alpha = float(fields["groupAlpha"])
                 if not 0 <= alpha <= 1:
@@ -327,6 +357,15 @@ class Preview:
 
             def emit(layer, x, y, graphic):
                 nonlocal stencil
+                if not graphic.get("_visible", True):
+                    return
+                if "_tint" in graphic:
+                    rgba = tuple(
+                        min(255, round(graphic["_tint"][k] * 255)) for k in "rgba"
+                    )
+                    layer = ImageChops.multiply(
+                        layer, Image.new("RGBA", layer.size, rgba)
+                    )
                 if alpha != 1:
                     layer.putalpha(layer.getchannel("A").point(lambda a: a * alpha))
                 if obj in self.stencils:

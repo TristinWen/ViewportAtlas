@@ -150,6 +150,22 @@ def documents(path, index, warnings, chain=(), budget=None):
         }
         for key, (kind, data) in children.items():
             # Only rewrite internal hierarchy links. Sprite and script IDs are external.
+            for field in (
+                "m_FillRect",
+                "m_HandleRect",
+                "m_TargetGraphic",
+                "graphic",
+                "m_Graphic",
+                "m_Content",
+                "m_Viewport",
+            ):
+                link = data.get(field)
+                if (
+                    isinstance(link, dict)
+                    and "guid" not in link
+                    and link.get("fileID") in mapping
+                ):
+                    link["fileID"] = mapping[link["fileID"]]
             for field in ("m_GameObject", "m_Father"):
                 if field in data:
                     old = data[field]["fileID"]
