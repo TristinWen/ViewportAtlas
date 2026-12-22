@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from offline_blend import linear_project, over
+from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
@@ -65,7 +66,8 @@ class Preview:
         self.controls = {}
         self.components = {}
         self.opacity = {}
-        self.fitters, self.masks, self.repeaters = {}, set(), {}
+        self.fitters, self.masks, self.repeaters = {}, {}, {}
+        self.effects = defaultdict(list)
         self.project = root.resolve()
         self.linear = linear_project(self.project)
         wanted = set()
@@ -103,7 +105,9 @@ class Preview:
             elif "m_VerticalFit" in data:
                 self.fitters[obj] = data
             elif script == "3312d7739989d2b4e91e6319e9a96d76":
-                self.masks.add(obj)
+                self.masks[obj] = data
+            elif script in (OUTLINE, SHADOW):
+                self.effects[obj].append(data)
             elif "m_ShowMaskGraphic" in data:
                 self.stencils[obj] = bool(data["m_ShowMaskGraphic"])
             elif "m_PreferredWidth" in data and "m_IgnoreLayout" in data:
@@ -391,6 +395,16 @@ class Preview:
                     stencil = layer.getchannel("A").point([0] + [255] * 255), x, y
                     if not self.stencils[obj]:
                         return
+                for effect in self.effects.get(obj, ()):
+                    for shadow, dx, dy in effect_layers(layer, effect, scale):
+                        composite(
+                            shadow,
+                            x + dx,
+                            y + dy,
+                            clip,
+                            masks,
+                            graphic.get("m_Maskable", 1),
+                        )
                 composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1))
 
             for graphic in self.images[obj]:
@@ -444,13 +458,9 @@ class Preview:
             elif obj in self.stencils:
                 warnings.append(path + ": no drawable Mask graphic")
             if obj in self.masks:
-                left, top, rw, rh = region
-                clip = (
-                    max(left, clip[0]),
-                    max(top, clip[1]),
-                    min(left + rw, clip[2]),
-                    min(top + rh, clip[3]),
-                )
+                clip, fade = rect_clip(region, clip, self.masks[obj], scale)
+                if fade is not None:
+                    masks = (*masks, fade)
             positions = {}
             if obj in self.groups:
                 positions = arrange(self.groups[obj], entries, box, scale)
