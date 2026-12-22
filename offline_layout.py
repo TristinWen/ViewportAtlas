@@ -63,3 +63,35 @@ def arrange(group, children, parent, scale):
             result[key][axis] = parent[axis] + (parent[3] - pos - size if axis else pos)
             result[key][axis + 2] = size
     return result
+
+
+def fit_group(group, children, box, pivot, fitter, scale):
+    """Compute group minimum or preferred extent before positioning children."""
+    result = list(box)
+    padding = group.get("m_Padding", {})
+    for axis, label in enumerate(("Width", "Height")):
+        mode = fitter.get(("m_HorizontalFit", "m_VerticalFit")[axis], 0)
+        if not mode:
+            continue
+        sizes = []
+        for _, rect, element in children:
+            natural = rect["m_SizeDelta"]["xy"[axis]]
+            if group.get("m_ChildControl" + label, True):
+                minimum = max(0, element.get("m_Min" + label, 0))
+                preferred = element.get("m_Preferred" + label, -1)
+                natural = (
+                    minimum
+                    if mode == 1
+                    else max(minimum, natural if preferred < 0 else preferred)
+                )
+            sizes.append(max(0, natural))
+        sides = (("Left", "Right"), ("Top", "Bottom"))[axis]
+        total = sum(padding.get("m_" + side, 0) for side in sides)
+        if axis == int(group["m_Script"]["guid"] == VERTICAL):
+            total += sum(sizes) + max(0, len(sizes) - 1) * group.get("m_Spacing", 0)
+        else:
+            total += max(sizes, default=0)
+        extent = total * scale
+        result[axis] += (box[axis + 2] - extent) * pivot["xy"[axis]]
+        result[axis + 2] = extent
+    return result

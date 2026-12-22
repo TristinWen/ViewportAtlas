@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from offline_assets import AssetIndex, documents
-from offline_layout import HORIZONTAL, VERTICAL, arrange
+from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group
 from offline_sprite import texture
 from offline_text import fit_text, paint_text
 
@@ -231,28 +231,31 @@ class Preview:
                     path,
                 )
             rows = self.repeaters.get(obj)
-            if (
-                rows
-                and self.fitters.get(obj, {}).get("m_VerticalFit") == 2
-                and self.groups[obj]["m_Script"]["guid"] == VERTICAL
-            ):
-                row, items = rows
-                element = row.elements.get(row.root["m_GameObject"]["fileID"], {})
-                preferred = element.get("m_PreferredHeight", -1)
-                height = preferred if preferred >= 0 else row.root["m_SizeDelta"]["y"]
-                group = self.groups[obj]
-                padding = group.get("m_Padding", {})
-                extent = scale * (
-                    len(items) * height
-                    + (len(items) - 1) * group.get("m_Spacing", 0)
-                    + padding.get("m_Top", 0)
-                    + padding.get("m_Bottom", 0)
-                )
-                box = (
-                    box[0],
-                    box[1] + (box[3] - extent) * rect["m_Pivot"]["y"],
-                    box[2],
-                    extent,
+            children = rect.get("m_Children") or []
+            if obj in self.groups:
+                entries = []
+                for child in children:
+                    target = self.rects.get(child["fileID"])
+                    if target:
+                        key = target["m_GameObject"]["fileID"]
+                        element = self.elements.get(key, {})
+                        if self.objects[key].get("m_IsActive", 1) and not element.get(
+                            "m_IgnoreLayout"
+                        ):
+                            entries.append((key, target, element))
+                if rows:
+                    row, items = rows
+                    element = row.elements.get(row.root["m_GameObject"]["fileID"], {})
+                    entries.extend(
+                        (str(i), row.root, element) for i in range(len(items))
+                    )
+                box = fit_group(
+                    self.groups[obj],
+                    entries,
+                    box,
+                    rect["m_Pivot"],
+                    self.fitters.get(obj, {}),
+                    scale,
                 )
             x, y, width, height = box
             left, top = round(x), round(h - y - height)
@@ -270,12 +273,10 @@ class Preview:
                 layer = Image.new("RGBA", (rw, rh), color)
                 replacement = values.get(obj, graphic.get("preview_image"))
                 if isinstance(replacement, Path):
-                    with Image.open(replacement) as src:
-                        if src.width * src.height > 32000000:
-                            raise ValueError("Texture exceeds pixel budget")
-                        layer = ImageChops.multiply(
-                            src.convert("RGBA").resize((rw, rh)), layer
-                        )
+                    layer = ImageChops.multiply(
+                        texture(replacement, (rw, rh), graphic, scale, warnings, path),
+                        layer,
+                    )
                 elif ref.get("fileID"):
                     png = self.paths.get(ref.get("guid"))
                     if not png or ref["fileID"] not in (21300000, 2800000):
@@ -301,7 +302,6 @@ class Preview:
                     raise ValueError("Text exceeds pixel budget")
                 layer = paint_text(label, (rw, rh), scale, self.font, warnings, path)
                 composite(layer, left, top, clip)
-            children = rect.get("m_Children") or []
             if obj in self.masks:
                 clip = (
                     max(left, clip[0]),
@@ -311,22 +311,6 @@ class Preview:
                 )
             positions = {}
             if obj in self.groups:
-                entries = []
-                for child in children:
-                    target = self.rects.get(child["fileID"])
-                    if target:
-                        key = target["m_GameObject"]["fileID"]
-                        element = self.elements.get(key, {})
-                        if self.objects[key].get("m_IsActive", 1) and not element.get(
-                            "m_IgnoreLayout"
-                        ):
-                            entries.append((key, target, element))
-                if rows:
-                    row, items = rows
-                    element = row.elements.get(row.root["m_GameObject"]["fileID"], {})
-                    entries.extend(
-                        (str(i), row.root, element) for i in range(len(items))
-                    )
                 positions = arrange(self.groups[obj], entries, box, scale)
             for child in children:
                 target = self.rects.get(child["fileID"])

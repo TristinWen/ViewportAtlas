@@ -28,3 +28,21 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(
             arrange(group, children, (0, 0, 60, 100), 2)[1], [0, 46, 60, 20]
         )
+
+    def test_preferred_height_with_static_children(self):
+        from offline_layout import fit_group
+
+        group = {
+            "m_Script": {"guid": VERTICAL},
+            "m_Padding": {"m_Top": 4, "m_Bottom": 3},
+            "m_Spacing": 2.5,
+            "m_ChildControlHeight": 0,
+        }
+        rows = [
+            (index, {"m_SizeDelta": {"y": height}}, {})
+            for index, height in enumerate([11, 13])
+        ]
+        self.assertEqual(
+            fit_group(group, rows, (0, 5, 40, 0), {"y": 0}, {"m_VerticalFit": 2}, 1),
+            [0, 5, 40, 33.5],
+        )
