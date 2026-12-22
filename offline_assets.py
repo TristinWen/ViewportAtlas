@@ -1,6 +1,8 @@
 """Read-only, request-scoped Unity asset lookup and prefab expansion."""
 
 import re
+from copy import deepcopy
+from collections import OrderedDict
 from pathlib import Path
 
 import yaml
@@ -20,12 +22,25 @@ class AssetIndex:
         ).exists():
             self.rules.scan()
         self.paths = {}
+        self.blocks = OrderedDict()
+        self.samples = OrderedDict()
+        self.sample_bytes = 0
         self.ledger = None
         self.dependencies = set()
         self.styles = {}
         self.atlases = {}
         self.materials = {}
         self.remaining = self._scan()
+
+    def parse_block(self, block):
+        if len(block) > 16384:
+            return yaml.load(block, Loader=LOADER)
+        if block not in self.blocks:
+            if len(self.blocks) >= 512:
+                self.blocks.popitem(last=False)
+            self.blocks[block] = yaml.load(block, Loader=LOADER)
+        self.blocks.move_to_end(block)
+        return deepcopy(self.blocks[block])
 
     def _scan(self):
         for base in (self.root / "Assets", self.root / "Packages"):
@@ -221,7 +236,7 @@ def documents(path, index, warnings, chain=(), budget=None):
         if budget[0] < 0:
             raise ValueError("Prefab expansion exceeds object budget")
         key = int(parts[i])
-        ((kind, data),) = yaml.load(parts[i + 2], Loader=LOADER).items()
+        ((kind, data),) = index.parse_block(parts[i + 2]).items()
         if parts[i + 1]:
             aliases.setdefault(data["m_PrefabInstance"]["fileID"], {})[
                 data["m_CorrespondingSourceObject"]["fileID"]

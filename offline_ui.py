@@ -12,7 +12,7 @@ from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
-from offline_sprite import texture, fill_image, preferred_image
+from offline_sprite import sampled_texture, fill_image, preferred_image
 from offline_text import alignment, fit_text, paint_text, measure_lines, line_step
 
 BUILTIN_UI = "0000000000000000f000000000000000"
@@ -622,7 +622,8 @@ class Preview:
                     raise ValueError("Image exceeds pixel budget")
 
                 def sample(source):
-                    return texture(
+                    return sampled_texture(
+                        self.index,
                         source,
                         (rw, rh),
                         graphic,
@@ -637,13 +638,19 @@ class Preview:
                 color = tuple(
                     max(0, min(255, round(graphic["m_Color"][c] * 255))) for c in "rgba"
                 )
-                layer = Image.new("RGBA", (rw, rh), color)
+
+                def tinted(asset):
+                    pixels = sample(asset)
+                    if color == (255, 255, 255, 255):
+                        return pixels
+                    return ImageChops.multiply(
+                        pixels, Image.new("RGBA", (rw, rh), color)
+                    )
+
+                layer = None
                 replacement = values.get(obj, graphic.get("preview_image"))
                 if isinstance(replacement, Path):
-                    layer = ImageChops.multiply(
-                        sample(replacement),
-                        layer,
-                    )
+                    layer = tinted(replacement)
                 elif (
                     ref.get("guid") == BUILTIN_UI
                     and ref.get("fileID") == 10917
@@ -661,7 +668,7 @@ class Preview:
                     if not png:
                         warnings.append(path + ": missing or multi-sprite texture")
                         continue
-                    layer = ImageChops.multiply(sample(png), layer)
+                    layer = tinted(png)
                 material = graphic.get("_material")
                 if material:
                     if (
@@ -669,10 +676,10 @@ class Preview:
                         and not isinstance(replacement, Path)
                         and material.main
                     ):
-                        layer = ImageChops.multiply(
-                            sample(material.main),
-                            layer,
-                        )
+                        layer = tinted(material.main)
+                if layer is None:
+                    layer = Image.new("RGBA", (rw, rh), color)
+                if material:
                     layer = material.apply(layer)
                 if graphic.get("m_Type") == 3:
                     layer = fill_image(layer, graphic)

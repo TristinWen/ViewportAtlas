@@ -43,3 +43,19 @@ class TileTests(unittest.TestCase):
                 preferred_image(p, {}, rect, {"m_PreferredWidth": 15}, {}, 100),
                 {"m_PreferredWidth": 15},
             )
+
+    def test_mutations_do_not_escape_cache(self):
+        from offline_assets import AssetIndex
+        from offline_sprite import sampled_texture
+
+        with tempfile.TemporaryDirectory() as d:
+            index = AssetIndex(Path(d))
+            block = "Item: {x: 3}"
+            index.parse_block(block)["Item"]["x"] = 4
+            self.assertEqual(index.parse_block(block)["Item"]["x"], 3)
+            p = Path(d) / "test.png"
+            Image.new("RGBA", (2, 2), "red").save(p)
+            args = (index, p, (4, 4), {}, 1, [], "", dict(x=0.5, y=0.5), 100)
+            sampled_texture(*args).putalpha(0)
+            self.assertEqual(sampled_texture(*args).getpixel((0, 0)), (255, 0, 0, 255))
+            self.assertEqual(index.sample_bytes, 64)

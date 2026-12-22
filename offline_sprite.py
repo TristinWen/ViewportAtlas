@@ -37,6 +37,47 @@ def sliced(src, size, border, scale, center, tiled=False):
     return dest
 
 
+def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
+    """Cache pre-tint raster samples per request. Callers may mutate returned layers."""
+    limit = 48 * 1024 * 1024
+    cost = size[0] * size[1] * 4
+
+    def render():
+        return texture(png, size, data, scale, warnings, path, pivot, ppu)
+
+    if cost > limit // 2:
+        return render()
+    key = (
+        png,
+        size,
+        data.get("m_Type", 0),
+        data.get("m_Sprite", {}).get("fileID", 0),
+        "m_Texture" in data,
+        tuple(sorted(data.get("m_UVRect", {}).items())),
+        data.get("m_PixelsPerUnitMultiplier", 1),
+        data.get("m_FillCenter", 1),
+        data.get("m_PreserveAspect", 0),
+        pivot["x"],
+        pivot["y"],
+        scale,
+        ppu,
+    )
+    if key in index.samples:
+        index.samples.move_to_end(key)
+        return index.samples[key].copy()
+    count = len(warnings)
+    image = render()
+    if len(warnings) == count:
+        while index.samples and (
+            index.sample_bytes + cost > limit or len(index.samples) >= 512
+        ):
+            _, old = index.samples.popitem(last=False)
+            index.sample_bytes -= old.width * old.height * 4
+        index.samples[key] = image.copy()
+        index.sample_bytes += cost
+    return image
+
+
 def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=100):
     with Image.open(png) as original:
         if original.width * original.height > 32000000:
