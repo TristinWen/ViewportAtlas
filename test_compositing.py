@@ -102,3 +102,11 @@ CanvasGroup:
         self.assertEqual(v.draw(100, 60)[0].getpixel((52, 24))[3], 128)
         with self.assertRaises(ValueError):
             v.configure({"nodes": {"Card": {"groupAlpha": -1}}})
+
+    def test_parent_scale_reaches_child(self):
+        parent = PARENT.split("--- !u!114")[0].replace(
+            "  m_Father:", "  m_LocalScale: {x: 2, y: 2, z: 1}\n  m_Father:"
+        )
+        im, _, nodes = self.preview(parent + CHILD).draw(100, 60)
+        self.assertEqual(im.getbbox(), (42, 7, 62, 47))
+        self.assertEqual(nodes[1]["rect"], [42, 7, 20, 40])

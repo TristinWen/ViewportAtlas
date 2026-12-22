@@ -1,6 +1,6 @@
 """Static UGUI subset. No Unity imports or project code execution."""
 
-import math
+from offline_transform import IDENTITY, compose, envelope, warp
 from collections import defaultdict
 from pathlib import Path
 
@@ -279,7 +279,17 @@ class Preview:
                 )
 
         def visit(
-            self, rect, parent, prefix, assigned, clip, seen, values, masks, inherited
+            self,
+            rect,
+            parent,
+            prefix,
+            assigned,
+            clip,
+            seen,
+            values,
+            masks,
+            inherited,
+            matrix,
         ):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
@@ -290,15 +300,8 @@ class Preview:
                 return
             path = prefix + str(go["m_Name"])
             rot = rect.get("m_LocalRotation", {})
-            angle = math.degrees(2 * math.atan2(rot.get("z", 0), rot.get("w", 1)))
-            if (
-                rot.get("x")
-                or rot.get("y")
-                or (angle and rect.get("m_Children"))
-                or any(rect.get("m_LocalScale", {}).get(k, 1) != 1 for k in "xy")
-            ):
-                warnings.append(path + ": unsupported transform")
-                angle = 0
+            if rot.get("x") or rot.get("y"):
+                warnings.append(path + ": perspective rotation not simulated")
             box = assigned or (
                 parent if fill and not prefix else bounds(parent, rect, scale)
             )
@@ -350,13 +353,22 @@ class Preview:
             x, y, width, height = box
             left, top = round(x), round(h - y - height)
             rw, rh = round(x + width) - left, round(h - y) - top
-            nodes.append(dict(path=path, fileID=str(obj), rect=[left, top, rw, rh]))
+            matrix = compose(matrix, rect, left, top, rw, rh)
+            region = envelope(matrix, left, top, rw, rh)
+            nodes.append(dict(path=path, fileID=str(obj), rect=region))
+            if matrix[0] * matrix[4] == matrix[1] * matrix[3]:
+                return
             group_alpha, ignore = self.opacity.get(obj, (1, False))
             alpha = group_alpha if ignore else inherited * group_alpha
             stencil = None
 
             def emit(layer, x, y, graphic):
                 nonlocal stencil
+                if matrix != IDENTITY:
+                    layer = warp(layer, matrix, x, y, region)
+                    if layer is None:
+                        return
+                    x, y = region[:2]
                 if not graphic.get("_visible", True):
                     return
                 if "_tint" in graphic:
@@ -415,18 +427,7 @@ class Preview:
                     layer = material.apply(layer)
                 if graphic.get("m_Type") == 3:
                     layer = fill_image(layer, graphic)
-                dx, dy = left, top
-                if angle:
-                    pivot = rect["m_Pivot"]
-                    if pivot != {"x": 0.5, "y": 0.5}:
-                        warnings.append(path + ": noncentral rotation ignored")
-                    else:
-                        layer = layer.rotate(
-                            round(angle, 5), Image.Resampling.BICUBIC, expand=True
-                        )
-                        dx += (rw - layer.width) // 2
-                        dy += (rh - layer.height) // 2
-                emit(layer, dx, dy, graphic)
+                emit(layer, left, top, graphic)
             if obj in self.texts and min(rw, rh) > 0:
                 if rw * rh > 32000000:
                     raise ValueError("Text exceeds pixel budget")
@@ -437,6 +438,7 @@ class Preview:
             elif obj in self.stencils:
                 warnings.append(path + ": no drawable Mask graphic")
             if obj in self.masks:
+                left, top, rw, rh = region
                 clip = (
                     max(left, clip[0]),
                     max(top, clip[1]),
@@ -460,6 +462,7 @@ class Preview:
                         values,
                         masks,
                         alpha,
+                        matrix,
                     )
                 else:
                     warnings.append(path + ": unresolved child")
@@ -477,9 +480,22 @@ class Preview:
                         override,
                         masks,
                         alpha,
+                        matrix,
                     )
 
-        visit(self, self.root, (0, 0, w, h), "", None, (0, 0, w, h), set(), {}, (), 1)
+        visit(
+            self,
+            self.root,
+            (0, 0, w, h),
+            "",
+            None,
+            (0, 0, w, h),
+            set(),
+            {},
+            (),
+            1,
+            IDENTITY,
+        )
         if not canvas.getbbox() or (
             background
             and all(
