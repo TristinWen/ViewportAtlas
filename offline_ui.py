@@ -129,6 +129,8 @@ class Preview:
             script = data["m_Script"].get("guid")
             rule = self.index.rules.lookup(script)
             if rule:
+                if rule.get("note"):
+                    self.warnings.append(rule["source"] + ": " + rule["note"])
                 self.bindings[obj].append((data, rule))
                 continue
             name = self.objects[obj]["m_Name"]
@@ -180,7 +182,11 @@ class Preview:
             elif script == SCALER and obj == self.root["m_GameObject"]["fileID"]:
                 self.scaler = data
             else:
-                self.warnings.append(f"{name}: unhandled script {script}")
+                candidate = self.index.rules.candidates.get(script)
+                if candidate:
+                    self.warnings.append(f"{name}: review layout candidate {candidate}")
+                else:
+                    self.warnings.append(f"{name}: unhandled script {script}")
         self.paths = {guid: self.index.get(guid) for guid in wanted}
 
         for obj in self.controls:
@@ -763,4 +769,4 @@ class Preview:
             raise ValueError(
                 "No visible supported graphics. " + "; ".join(warnings[:4])
             )
-        return canvas, warnings, nodes
+        return canvas, list(dict.fromkeys(warnings)), nodes

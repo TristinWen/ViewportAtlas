@@ -38,6 +38,7 @@ class ProjectRules:
         self.path = self.home / "rules.json"
         self.rules = load(self.path, {})
         self.checked = {}
+        self.candidates = load(self.home / "candidates.json", {})
 
     def local(self, relative):
         p = (self.root / relative).resolve()
@@ -97,6 +98,7 @@ class ProjectRules:
                     p: digest(self.local(p)) for p in spec.get("dependencies", [])
                 },
                 steps=steps,
+                note=spec.get("note", ""),
             )
         self.rules.update(updates)
         save(self.path, self.rules)
@@ -105,24 +107,26 @@ class ProjectRules:
 
     def scan(self):
         path = self.home / "scan.json"
+        self.checked.clear()
         old = load(path, {})
         entries = {}
         changed = []
         for folder in ("Assets", "Packages"):
             for p in (self.root / folder).rglob("*.cs"):
-                if not p.resolve().is_relative_to(self.root):
-                    continue
                 meta = Path(str(p) + ".meta")
-                if not meta.is_file() or not meta.resolve().is_relative_to(self.root):
+                try:
+                    stat = p.stat()
+                    ms = meta.stat()
+                except FileNotFoundError:
                     continue
                 rel = p.relative_to(self.root).as_posix()
-                stamp = [
-                    p.stat().st_mtime_ns,
-                    p.stat().st_size,
-                    meta.stat().st_mtime_ns,
-                ]
+                stamp = [stat.st_mtime_ns, stat.st_size, ms.st_mtime_ns, ms.st_size]
                 item = old.get(rel, {})
                 if item.get("stamp") != stamp:
+                    if not p.resolve().is_relative_to(
+                        self.root
+                    ) or not meta.resolve().is_relative_to(self.root):
+                        continue
                     blob = p.read_bytes()
                     signals = sorted(
                         set(SIGNALS.findall(blob.decode("utf8", "ignore")))
@@ -143,7 +147,12 @@ class ProjectRules:
                 self.lookup(guid)
             except ValueError:
                 stale.append(entry["source"])
-        save(path, entries)
+        if old != entries:
+            save(path, entries)
+        self.candidates = {
+            v["guid"]: p for p, v in entries.items() if v["signals"] and v["guid"]
+        }
+        save(self.home / "candidates.json", self.candidates)
         pending = [
             p
             for p, x in entries.items()

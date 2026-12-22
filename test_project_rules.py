@@ -79,3 +79,20 @@ class Rules(unittest.TestCase):
         ]
         rect = apply([(data, dict(steps=steps))], {}, (20, 10), (0, 0, 20, 10), 1)
         self.assertEqual(rect["m_AnchoredPosition"]["x"], 50)
+
+    def test_review_is_scoped(self):
+        from offline_ui import Preview
+        from test_offline import CARD
+        from viewportatlas import compact_results
+
+        self.store.scan()
+        path = self.root / "Assets/Card.prefab"
+        path.write_text(
+            CARD
+            + "--- !u!114 &6\nMonoBehaviour:\n  m_GameObject: {fileID: 1}\n  m_Script: {guid: "
+            + self.guid
+            + "}\n"
+        )
+        warnings = Preview(self.root, path).draw(60, 60)[1]
+        summary = compact_results([dict(warnings=warnings)], "report")
+        self.assertEqual(summary["firstCandidates"], ["Assets/Test.cs"])

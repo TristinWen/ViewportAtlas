@@ -162,9 +162,12 @@ def compact_results(rows, report):
     import re
 
     counts = Counter()
+    pending = set()
     examples = {}
     for row in rows:
         for warning in row.get("warnings", []):
+            if ": review layout candidate " in warning:
+                pending.add(warning.split(": review layout candidate ", 1)[1])
             category = warning.rsplit(": ", 1)[-1]
             category = re.sub(
                 r"unhandled script [0-9a-f]{32}", "unhandled script", category
@@ -179,6 +182,8 @@ def compact_results(rows, report):
         nodes=sum(r.get("nodeCount", len(r.get("nodes", []))) for r in rows),
         warningCount=sum(counts.values()),
         warningKinds=len(counts),
+        layoutCandidates=len(pending),
+        firstCandidates=sorted(pending)[:3],
         warnings=[dict(count=n, example=examples[k]) for k, n in counts.most_common(5)],
         report=str(report),
     )
