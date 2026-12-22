@@ -1,19 +1,18 @@
 """Static UGUI subset. No Unity imports or project code execution."""
 
 import math
-import re
 from collections import defaultdict
 from pathlib import Path
 
+from PIL import Image, ImageChops
+
+from offline_assets import AssetIndex, documents
+from offline_layout import HORIZONTAL, VERTICAL, arrange
 from offline_sprite import texture
 from offline_text import paint_text
-from offline_layout import HORIZONTAL, VERTICAL, arrange
-import yaml
-from PIL import Image, ImageChops
 
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
 SCALER = "0cd44c1031e13a943bb63640046fad76"
-HEADER = re.compile(r"^--- !u!\d+ &(-?\d+).*$", re.M)
 
 
 def bounds(parent, rect, scale):
@@ -47,33 +46,13 @@ def canvas_scale(c, w, h):
     ]
 
 
-def find_sprites(root, wanted):
-    found = {}
-    for base in (root / "Assets", root / "Packages"):
-        if not wanted:
-            break
-        for meta in base.rglob("*.meta"):
-            if not meta.name.lower().endswith(
-                (".png.meta", ".jpg.meta", ".jpeg.meta")
-            ) or not meta.resolve().is_relative_to(root):
-                continue
-            with meta.open("rb") as f:
-                match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", f.read(512))
-            guid = match[1].decode() if match else None
-            png = meta.with_suffix("").resolve()
-            if guid in wanted and png.is_relative_to(root) and png.is_file():
-                found[guid] = png
-                wanted.remove(guid)
-                if not wanted:
-                    return found
-    return found
-
-
 class Preview:
-    def __init__(self, root: Path, prefab: Path, font=None):
+    def __init__(self, root: Path, prefab: Path, font=None, index=None):
         self.font = font
         self.texts = {}
-        parts = HEADER.split(prefab.read_text(encoding="utf-8-sig"))
+        self.index = index or AssetIndex(root)
+        if self.index.root != root.resolve():
+            raise ValueError("Asset index belongs to another project")
         self.rects, self.objects = {}, {}
         self.images = defaultdict(list)
         self.warnings = []
@@ -83,12 +62,11 @@ class Preview:
         self.project = root.resolve()
         wanted = set()
         scripts = []
-        for key, text in zip(parts[1::2], parts[2::2]):
-            ((kind, data),) = yaml.safe_load(text).items()
+        for key, (kind, data) in documents(prefab, self.index, self.warnings).items():
             if kind == "GameObject":
-                self.objects[int(key)] = data
+                self.objects[key] = data
             elif kind == "RectTransform":
-                self.rects[int(key)] = data
+                self.rects[key] = data
             elif kind == "MonoBehaviour" and data.get("m_Enabled", 1):
                 scripts.append(data)
             elif kind != "CanvasRenderer":
@@ -132,7 +110,7 @@ class Preview:
                 self.scaler = data
             else:
                 self.warnings.append(f"{name}: unhandled script {script}")
-        self.paths = find_sprites(root.resolve(), wanted)
+        self.paths = {guid: self.index.get(guid) for guid in wanted}
 
     def locate(self, name):
         matches = [k for k, go in self.objects.items() if go["m_Name"] == name]
@@ -172,7 +150,7 @@ class Preview:
                 or template.suffix != ".prefab"
             ):
                 raise ValueError("Template must be a Prefab under Assets")
-            row = Preview(self.project, template, self.font)
+            row = Preview(self.project, template, self.font, self.index)
             items = spec["items"]
             if not 0 < len(items) <= 200:
                 raise ValueError("Expected 1 to 200 items")
