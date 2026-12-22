@@ -40,3 +40,16 @@ class CompositionTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 self.v.configure(dict(composition=[spec]))
+
+    def test_bottom_up(self):
+        layout = {"Card": {"axis": "vertical", "spacing": 2}}
+        row = dict(
+            self.spec,
+            layouts=layout,
+            fitHeight={"from": "Card"},
+            children=[self.spec, self.spec],
+        )
+        self.v.configure(dict(layouts=layout, composition=[row, self.spec]))
+        _, _, nodes = self.v.draw(80, 100)
+        self.assertEqual([n["rect"][3] for n in nodes], [64, 42, 20, 20, 20])
+        self.assertEqual(nodes[-1]["rect"][1] - nodes[1]["rect"][1], 44)

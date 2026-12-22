@@ -259,6 +259,11 @@ class Preview:
         return path
 
     def configure(self, data):
+        if "layouts" in data:
+            from offline_composition import set_layout
+
+            for name, layout in data["layouts"].items():
+                set_layout(self, self.locate(name), layout)
         if "composition" in data:
             from offline_composition import compose_tree
 
@@ -301,31 +306,9 @@ class Preview:
         for spec in data.get("repeaters", []):
             obj = self.locate(spec["container"])
             if "layout" in spec:
-                layout = spec["layout"]
-                if (
-                    not isinstance(layout, dict)
-                    or layout.get("axis") not in ("vertical", "horizontal")
-                    or layout.keys() - {"axis", "spacing"}
-                ):
-                    raise ValueError(
-                        "Expected repeater layout axis and optional spacing"
-                    )
-                vertical = layout["axis"] == "vertical"
-                spacing = layout.get("spacing", 0)
-                if type(spacing) not in (int, float) or not -16384 <= spacing <= 16384:
-                    raise ValueError("Invalid layout spacing")
-                self.groups[obj] = dict(
-                    m_Script=dict(guid=VERTICAL if vertical else HORIZONTAL),
-                    m_Spacing=spacing,
-                    m_ChildControlWidth=0,
-                    m_ChildControlHeight=0,
-                    m_ChildForceExpandWidth=0,
-                    m_ChildForceExpandHeight=0,
-                    m_ChildAlignment=1 if vertical else 3,
-                )
-                self.fitters[obj] = {
-                    "m_VerticalFit" if vertical else "m_HorizontalFit": 2
-                }
+                from offline_composition import set_layout
+
+                set_layout(self, obj, spec["layout"])
             if obj not in self.groups:
                 raise ValueError(
                     "Repeaters require a layout group or explicit layout axis"
@@ -356,6 +339,10 @@ class Preview:
             from offline_overrides import for_frame
 
             return for_frame(self, w, h).draw(w, h, fill, reference, match, background)
+        from offline_composition import prepare
+
+        instances_by_host = {}
+        prepare(self, w, h, instances_by_host)
         has_lower = any(
             c.get("m_OverrideSorting")
             and c.get("m_SortingOrder", 0)
@@ -480,9 +467,8 @@ class Preview:
                     warnings,
                     path,
                 )
-            from offline_composition import mounted
 
-            instances = mounted(self, obj, w, h)
+            instances = instances_by_host.get((id(self), obj), ())
             rows = self.repeaters.get(obj)
             children = rect.get("m_Children") or []
             if obj in self.groups:

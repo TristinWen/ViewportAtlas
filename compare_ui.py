@@ -87,6 +87,7 @@ def compare(root, host, data, out, fill=False, font=None, profile=None):
 
     if (
         data.get("composition")
+        or data.get("layouts")
         or data.get("overrides")
         or any("layout" in spec for spec in data.get("repeaters", []))
     ):
