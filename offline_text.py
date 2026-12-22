@@ -35,7 +35,14 @@ def measure_lines(data, w, scale, custom, warnings, path):
     if not 0 < px <= 2048:
         raise ValueError("Font size outside supported range")
     bold = bool(data.get("m_fontStyle", legacy.get("m_FontStyle", 0)) & 1)
-    font = font_for(px, bold, custom)
+    source = data.get("_preview_style", {}).get("font")
+    try:
+        font = font_for(px, bold, custom or source)
+    except ValueError:
+        if custom:
+            raise
+        warnings.append(path + ": project font unavailable")
+        font = font_for(px, bold, None)
     fallback = "Approximate text using " + str(getattr(font, "path", "Pillow default"))
     if fallback not in warnings:
         warnings.append(fallback)
@@ -111,10 +118,82 @@ def paint_text(data, size, scale, custom, warnings, path):
     if max(lengths) > w or total > h:
         warnings.append(path + ": approximate text exceeds rect")
     y = (h - total) * ay + px / 2
+    style = data.get("_preview_style", {})
+    baseline = style.get("baseline")
+    anchor_mode = "lm" if baseline is None else "ls"
+    if baseline is not None:
+        y += px * baseline
+    weight = round(px * style.get("bold", 0)) if data.get("m_fontStyle", 0) & 1 else 0
+    shadow = style.get("shadow")
     for line, length in zip(lines, lengths):
         x = (w - length) * ax
         for c, fill, advance in line:
-            draw.text((x, y), c, font=font, fill=fill, anchor="lm")
+            if shadow:
+                color, width, dx, dy = shadow
+                draw.text(
+                    (x + dx * px, y + dy * px),
+                    c,
+                    font=font,
+                    fill=color,
+                    stroke_width=round(width * px),
+                    anchor=anchor_mode,
+                )
+            draw.text(
+                (x, y), c, font=font, fill=fill, anchor=anchor_mode, stroke_width=weight
+            )
             x += advance
         y += step
     return image
+
+
+def resolve_style(index, guid, material):
+    """Use TMP source font and face metrics without loading the serialized atlas."""
+    asset = index.get(guid)
+    if not asset or asset.suffix.lower() != ".asset":
+        return {}
+    with asset.open("rb") as stream:
+        text = stream.read(512 * 1024).decode("utf8", "ignore")
+    match = re.search(r"(?m)^\s*m_SourceFontFileGUID:\s*([a-f0-9]{32})", text)
+    if not match:
+        return {}
+    font = index.get(match[1])
+    if not font or font.suffix.lower() not in (".ttf", ".otf"):
+        return {}
+
+    def number(field, default):
+        m = re.search(r"(?m)^\s*(?:- )?" + field + r":\s*(-?\d+(?:\.\d+)?)", text)
+        return float(m[1]) if m else default
+
+    point = number("m_PointSize", 0)
+    style = {"font": str(font)}
+    if point > 0:
+        style["baseline"] = (
+            number("m_AscentLine", point * 0.8) + number("m_DescentLine", -point * 0.2)
+        ) / (2 * point)
+        style["bold"] = (
+            number("_WeightBold", 0)
+            * number("_GradientScale", 1)
+            * number("_ScaleRatioA", 1)
+            / (4 * point)
+        )
+        mat = index.get(material) if material else None
+        if mat and (mat.suffix == ".mat" or mat == asset):
+            with mat.open("rb") as stream:
+                text = stream.read(128 * 1024).decode("utf8", "ignore")
+            m = re.search(r"_UnderlayColor: \{([^}]+)\}", text)
+            if (
+                m
+                and "UNDERLAY_ON" in text.partition("m_InvalidKeywords")[0]
+                and number("_UnderlayDilate", 0) > 0
+            ):
+                color = tuple(
+                    round(float(v.split(":")[1]) * 255) for v in m[1].split(",")
+                )
+                factor = number("_GradientScale", 1) * number("_ScaleRatioC", 1) / point
+                style["shadow"] = (
+                    color,
+                    number("_UnderlayDilate", 0) * factor,
+                    number("_UnderlayOffsetX", 0) * factor,
+                    -number("_UnderlayOffsetY", 0) * factor,
+                )
+    return style

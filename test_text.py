@@ -40,3 +40,27 @@ class TextTests(unittest.TestCase):
         )
         self.assertGreater(box[2], 0)
         self.assertEqual(box[0] + box[2] / 2, 30)
+
+    def test_tmp_material_requires_active_underlay_keyword(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from offline_text import resolve_style
+
+        with TemporaryDirectory() as tmp:
+            asset = Path(tmp) / "example.asset"
+            font = Path(tmp) / "example.ttf"
+            guid = "b" * 32
+            index = {"asset": asset, guid: font}
+            text = (
+                "m_SourceFontFileGUID: "
+                + guid
+                + "\nm_PointSize: 100\nm_AscentLine: 85\nm_DescentLine: -15\n"
+                "_UnderlayColor: {r: 0, g: 0, b: 0, a: 1}\n_UnderlayDilate: 1\n"
+            )
+            asset.write_text(text)
+            style = resolve_style(index, "asset", "asset")
+            self.assertEqual(style["font"], str(font))
+            self.assertAlmostEqual(style["baseline"], 0.35)
+            self.assertNotIn("shadow", style)
+            asset.write_text("m_ValidKeywords:\n  - UNDERLAY_ON\n" + text)
+            self.assertIn("shadow", resolve_style(index, "asset", "asset"))

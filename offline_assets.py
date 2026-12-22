@@ -13,13 +13,23 @@ class AssetIndex:
     def __init__(self, root):
         self.root = Path(root).resolve()
         self.paths = {}
+        self.styles = {}
         self.remaining = self._scan()
 
     def _scan(self):
         for base in (self.root / "Assets", self.root / "Packages"):
             for meta in base.rglob("*.meta"):
                 if not meta.name.lower().endswith(
-                    (".prefab.meta", ".png.meta", ".jpg.meta", ".jpeg.meta")
+                    (
+                        ".prefab.meta",
+                        ".png.meta",
+                        ".jpg.meta",
+                        ".jpeg.meta",
+                        ".asset.meta",
+                        ".ttf.meta",
+                        ".otf.meta",
+                        ".mat.meta",
+                    )
                 ):
                     continue
                 if not meta.resolve().is_relative_to(self.root):
@@ -33,6 +43,18 @@ class AssetIndex:
                     guid = match[1].decode()
                     self.paths[guid] = asset
                     yield guid
+
+    def text_style(self, data):
+        guid = data.get("m_fontAsset", {}).get("guid")
+        if not guid:
+            return {}
+        material = data.get("m_sharedMaterial", {}).get("guid", guid)
+        key = guid, material
+        if key not in self.styles:
+            from offline_text import resolve_style
+
+            self.styles[key] = resolve_style(self, guid, material)
+        return self.styles[key]
 
     def get(self, guid):
         if guid not in self.paths:

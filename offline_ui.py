@@ -93,6 +93,9 @@ class Preview:
                 or "m_FontData" in data
                 and "m_Text" in data
             ):
+                data["_preview_style"] = (
+                    self.index.text_style(data) if not self.font else {}
+                )
                 self.texts[obj] = data
             elif script == IMAGE or (
                 "m_Color" in data
