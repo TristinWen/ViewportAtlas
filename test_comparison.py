@@ -1,0 +1,31 @@
+import unittest
+from PIL import Image
+from compare_ui import CLEAR, delta_stats, layout_stats
+from comparison_capture import mock_code
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_background_not_counted(self):
+        native = Image.new("RGB", (100, 60), CLEAR)
+        im = native.copy()
+        native.putpixel((12, 15), (60, 70, 80))
+        im.putpixel((12, 15), (90, 70, 80))
+        _, result = delta_stats(native, im)
+        self.assertEqual(result["mae"], 10)
+        self.assertEqual(result["within10"], 0)
+        with self.assertRaises(ValueError):
+            delta_stats(native, im.resize((2, 2)))
+
+    def test_origin_and_matching(self):
+        stats = layout_stats(
+            {"boxes": [["a", 1, 2, 4, 6], ["b", 1, 2, 4, 6]]},
+            [{"path": "Parent/a", "rect": [1, 4, 3, 4]}],
+            10,
+        )
+        self.assertEqual(
+            (stats["matched"], stats["total"], stats["maxEdge"]), (1, 2, 0)
+        )
+
+    def test_mock_escapes_quotes(self):
+        code = mock_code({"nodes": {"Title": {"text": 'Say "hi"'}}})
+        self.assertIn('Say \\"hi\\"', code)

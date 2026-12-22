@@ -4,11 +4,12 @@ from importlib import import_module
 import hashlib
 from duo import HERE, PROJECTS, load
 
-def assemble(name):
+def assemble(name, scale=None):
     folder=Path(__file__).parent/name
     code=(HERE/'edit.cs.txt').read_text(encoding='utf8')
     for part in ('header','scale','setup'):
-        code=code.replace('//'+part.upper(),(folder/(part+'.cs.txt')).read_text(encoding='utf8'))
+        block=scale if part=='scale' and scale else (folder/(part+'.cs.txt')).read_text(encoding='utf8')
+        code=code.replace('//'+part.upper(),block)
     for part in ('allocate','release'):
         hook=folder/(part+'.cs.txt')
         code=code.replace('//'+part.upper(),hook.read_text(encoding='utf8') if hook.exists() else '')

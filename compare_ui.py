@@ -1,0 +1,145 @@
+"""Compare editor and offline previews at every size in a configured profile."""
+
+import argparse
+import json
+import base64
+from pathlib import Path
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
+from offline_ui import Preview
+
+CLEAR = (33, 46, 61)
+
+
+def delta_stats(native, offline):
+    if native.size != offline.size:
+        raise ValueError("Frame sizes differ")
+    bg = Image.new("RGB", native.size, CLEAR)
+    union = ImageChops.lighter(
+        ImageChops.difference(native, bg), ImageChops.difference(offline, bg)
+    )
+    box = union.getbbox()
+    if (
+        not box
+        or native.getbbox() is None
+        or ImageChops.difference(native, bg).getbbox() is None
+    ):
+        raise ValueError("Empty comparison")
+    diff = ImageChops.difference(native, offline)
+    region = diff.crop(box)
+    r, g, b = region.split()
+    hist = ImageChops.lighter(ImageChops.lighter(r, g), b).histogram()
+    return diff, dict(
+        bounds=box,
+        mae=round(sum(ImageStat.Stat(region).mean) / 3, 3),
+        within10=round(100 * sum(hist[:11]) / sum(hist), 2),
+    )
+
+
+def layout_stats(sample, nodes, h):
+    bypath = {node["path"].partition("/")[2]: node["rect"] for node in nodes}
+    errors = {}
+    for name, l, b, r, t, *_ in sample["boxes"]:
+        path = (
+            base64.b64decode(name).decode()
+            if sample.get("encoding") == "base64"
+            else name
+        )
+        if path in bypath:
+            x, y, w, height = bypath[path]
+            errors[path] = round(
+                max(
+                    abs(l - x), abs(h - t - y), abs(r - x - w), abs(h - b - y - height)
+                ),
+                3,
+            )
+    return dict(
+        matched=len(errors),
+        total=len(sample["boxes"]),
+        maxEdge=max(errors.values(), default=None),
+        edgeErrors=errors,
+    )
+
+
+def panel(frames, label, crop=None):
+    tw, th = 410, 332
+    image = Image.new("RGB", (tw * 3, th + 44), "#101623")
+    draw = ImageDraw.Draw(image)
+    for i, (im, caption) in enumerate(
+        zip(frames, ["Unity", "Offline", "Difference x4"])
+    ):
+        tile = im.crop(crop) if crop else im.copy()
+        tile.thumbnail((tw - 12, th - 8), Image.Resampling.LANCZOS)
+        image.paste(
+            tile, (tw * i + (tw - tile.width) // 2, 42 + (th - tile.height) // 2)
+        )
+        draw.text(
+            (tw * i + 12, 10),
+            caption + "   " + label,
+            fill="#d7e6f4",
+            font=ImageFont.load_default(size=16),
+        )
+    return image
+
+
+def compare(root, host, data, out, fill=False, font=None, profile=None):
+    import settings
+    from comparison_capture import capture
+
+    settings.configure(profile)
+    sizes = list(settings.SIZES.values())
+    preview = Preview(root, root / host, font)
+    preview.configure(data)
+    capture(root, host, data, out / "unity", fill)
+    return sheets(preview, out, sizes, settings.ACTIVE["ref"], fill)
+
+
+def sheets(preview, out, sizes, reference, fill=False):
+    results = []
+    boards = [Image.new("RGB", (1230, 376 * len(sizes))) for _ in range(2)]
+    for i, (w, h) in enumerate(sizes):
+        ref = reference[::-1] if w >= h else reference
+        match = int(h / ref[1] < w / ref[0])
+        layer, warnings, nodes = preview.draw(w, h, fill, ref, match)
+        offline = Image.new("RGB", (w, h), CLEAR)
+        offline.paste(layer, mask=layer.getchannel("A"))
+        offline.save(out / f"offline-{i}.png")
+        with Image.open(out / f"unity/{i}.png") as src:
+            native = src.convert("RGB")
+        sample = json.loads((out / f"unity/{i}.json").read_text(encoding="utf-8-sig"))
+        diff, stats = delta_stats(native, offline)
+        stats.update(layout_stats(sample, nodes, h))
+        stats.update(size=[w, h], warnings=warnings)
+        results.append(stats)
+        frames = (native, offline, diff.point(lambda n: min(255, 4 * n)))
+        for board, crop in zip(boards, [None, stats["bounds"]]):
+            board.paste(panel(frames, f"{w} x {h}", crop), (0, i * 376))
+    for board, name in zip(boards, ["screens", "details"]):
+        board.save(out / f"{name}.png")
+    (out / "metrics.json").write_text(json.dumps(results, indent=2), encoding="utf8")
+    return results
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--host", required=True)
+    parser.add_argument("--data", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--profile")
+    parser.add_argument("--font")
+    parser.add_argument("--fill-root", action="store_true")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    target = (root / args.host).resolve()
+    if not target.is_relative_to(root / "Assets") or target.suffix != ".prefab":
+        parser.error("Expected a prefab under Assets")
+    data = json.loads(args.data.read_text(encoding="utf-8-sig")) if args.data else {}
+    compare(
+        root,
+        target.relative_to(root).as_posix(),
+        data,
+        args.output,
+        args.fill_root,
+        args.font,
+        args.profile,
+    )

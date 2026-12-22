@@ -130,6 +130,34 @@ def source(row,folder):
     for path,value in opts.get('texts',{}).items():
         setup.append('{ var g=root.Find('+quote(path)+').GetComponent<Graphic>(); '
                      'g.GetType().GetProperty("text").SetValue(g,'+quote(value)+'); proof.Add(g); changes++; }')
+    scale=None
+    if "comparison" in opts:
+        from comparison_capture import mock_code
+        setup.append("""
+        Transform locate(Transform owner, string label)
+        {
+            Transform result = null;
+            foreach (var child in owner.GetComponentsInChildren<Transform>(true))
+            {
+                if (child.name != label) continue;
+                if (result) throw new System.Exception("Duplicate node " + label);
+                result = child;
+            }
+            if (!result) throw new System.Exception("Missing node " + label);
+            return result;
+        }
+        """)
+        setup.append(mock_code(opts["comparison"]))
+        scale="""
+        var scale = Mathf.Min(size.x / (size.x >= size.y ? __RH__f : __RW__f),
+                              size.y / (size.x >= size.y ? __RW__f : __RH__f));
+        """
+        setup.append("""
+        if (Mathf.Abs(canvasRect.rect.width * scale - size.x) > 0.5f ||
+            Mathf.Abs(canvasRect.rect.height * scale - size.y) > 0.5f)
+            throw new System.Exception("Unexpected canvas size");
+        """)
+    template=assemble("ugui", scale)
     ref=opts.get('reference',[0,0])
     x,y=map(float,ref)
     match=float(opts.get('match',0))
@@ -138,4 +166,4 @@ def source(row,folder):
     values=dict(WINDOW=quote(row['prefab']),OUT=quote(folder.as_posix()),BODY=quote(opts.get('body','')),
                 FILL='true' if opts['fillRoot'] else 'false',CONTENT='\n'.join(setup),
                 WIDTH=str(x)+'f',HEIGHT=str(y)+'f',MATCH=str(match)+'f')
-    return re.sub(r'__(\w+?)__',lambda m:values.get(m[1],m[0]),assemble('ugui'))
+    return re.sub(r'__(\w+?)__',lambda m:values.get(m[1],m[0]),template)
