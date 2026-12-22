@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from offline_text import paint_text
 from offline_layout import HORIZONTAL, VERTICAL, arrange
 import yaml
 from PIL import Image, ImageChops
@@ -59,7 +60,9 @@ def find_sprites(root, wanted):
 
 
 class Preview:
-    def __init__(self, root: Path, prefab: Path):
+    def __init__(self, root: Path, prefab: Path, font=None):
+        self.font = font
+        self.texts = {}
         parts = HEADER.split(prefab.read_text(encoding="utf-8-sig"))
         self.rects, self.objects = {}, {}
         self.images = defaultdict(list)
@@ -90,6 +93,8 @@ class Preview:
                 self.groups[obj] = data
             elif "m_PreferredWidth" in data and "m_IgnoreLayout" in data:
                 self.elements[obj] = data
+            elif "m_text" in data and "m_fontSize" in data or "m_FontData" in data and "m_Text" in data:
+                self.texts[obj] = data
             elif script == IMAGE:
                 self.images[obj].append(data)
                 sprite = data.get("m_Sprite", {})
@@ -156,6 +161,11 @@ class Preview:
                         dx += (rw-layer.width)//2
                         dy += (rh-layer.height)//2
                 canvas.alpha_composite(layer,(dx,dy))
+            if obj in self.texts and min(rw,rh)>0:
+                if rw*rh > 32000000:
+                    raise ValueError("Text exceeds pixel budget")
+                layer = paint_text(self.texts[obj],(rw,rh),scale,self.font,warnings,path)
+                canvas.alpha_composite(layer,(left,top))
             children = rect.get("m_Children") or []
             positions = {}
             if obj in self.groups:
