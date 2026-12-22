@@ -195,13 +195,13 @@ def layout_text(data, w, h, scale, custom, warnings, path):
     return font, px, lines, lengths, stride
 
 
-def paint_text(data, size, scale, custom, warnings, path):
+def paint_text(data, size, scale, custom, warnings, path, *, positioned=False):
     margin = data.get("m_margin", {})
     l, t, r, b = (round(scale * margin.get(k, 0)) for k in "xyzw")
     w, h = size[0] - l - r, size[1] - t - b
-    image = Image.new("RGBA", size)
     if min(w, h) <= 0:
-        return image
+        image = Image.new("RGBA", size)
+        return (image, 0, 0) if positioned else image
     font, px, lines, lengths, step = layout_text(
         data, w, h, scale, custom, warnings, path
     )
@@ -216,6 +216,17 @@ def paint_text(data, size, scale, custom, warnings, path):
         if visible < len(lines):
             warnings.append(path + ": legacy vertical overflow truncated text")
             lines, lengths = lines[:visible], lengths[:visible]
+    # TMP Overflow expands glyph geometry without resizing the layout rect.
+    dx = dy = 0
+    if positioned and not legacy and data.get("m_overflowMode", 0) == 0:
+        dx = math.ceil(max(0, max(lengths, default=0) - w))
+        dy = math.ceil(max(0, px + step * (len(lines) - 1) - h))
+        size = size[0] + 2 * dx, size[1] + 2 * dy
+        if size[0] * size[1] > 32000000:
+            raise ValueError("Text overflow exceeds pixel budget")
+        l += dx
+        t += dy
+    image = Image.new("RGBA", size)
     draw = ImageDraw.Draw(image)
     ax, ay = alignment(data)
     total = px + (len(lines) - 1) * step
@@ -239,9 +250,9 @@ def paint_text(data, size, scale, custom, warnings, path):
                 x += advance
                 continue
             if shadow:
-                color, width, dx, dy = shadow
+                color, width, sx, sy = shadow
                 draw.text(
-                    (x + dx * px, y + dy * px),
+                    (x + sx * px, y + sy * px),
                     c,
                     font=font,
                     fill=color,
@@ -257,7 +268,7 @@ def paint_text(data, size, scale, custom, warnings, path):
         from PIL import ImageChops
 
         image = ImageChops.multiply(image, Image.new("RGBA", size, style["face"]))
-    return image
+    return (image, -dx, -dy) if positioned else image
 
 
 def resolve_style(index, guid, material):

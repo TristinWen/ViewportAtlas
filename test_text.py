@@ -33,6 +33,33 @@ class TextTests(unittest.TestCase):
                 measure_lines(data, 600, 1, None, [], "")[3][0], 585.48
             )
 
+    def test_tmp_overflow_preserves_lines_outside_centered_rect(self):
+        data = dict(
+            m_text="ABC\nXYZ",
+            m_fontSize=24,
+            m_VerticalAlignment=512,
+            m_HorizontalAlignment=2,
+            m_enableWordWrapping=0,
+        )
+
+        def draw(mode):
+            return paint_text(
+                dict(data, m_overflowMode=mode),
+                (24, 24),
+                1,
+                None,
+                [],
+                "",
+                positioned=True,
+            )
+
+        image, x, y = draw(0)
+        left, top, right, bottom = image.getbbox()
+        self.assertLess(top + y, 0)
+        self.assertGreater(bottom + y, 24)
+        self.assertLess(x, 0)
+        self.assertEqual(draw(3)[1:], (0, 0))
+
     def test_legacy(self):
         im = paint_text(
             dict(m_Text="Legacy", m_FontData=dict(m_FontSize=16)),

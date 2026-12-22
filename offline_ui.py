@@ -491,10 +491,11 @@ class Preview:
             def emit(layer, x, y, graphic):
                 nonlocal stencil
                 if matrix != IDENTITY:
-                    layer = warp(layer, matrix, x, y, region)
+                    bounds = envelope(matrix, x, y, *layer.size)
+                    layer = warp(layer, matrix, x, y, bounds)
                     if layer is None:
                         return
-                    x, y = region[:2]
+                    x, y = bounds[:2]
                 if not graphic.get("_visible", True):
                     return
                 if "_tint" in graphic:
@@ -568,8 +569,10 @@ class Preview:
             if obj in self.texts and min(rw, rh) > 0:
                 if rw * rh > 32000000:
                     raise ValueError("Text exceeds pixel budget")
-                layer = paint_text(label, (rw, rh), scale, self.font, warnings, path)
-                emit(layer, left, top, label)
+                layer, dx, dy = paint_text(
+                    label, (rw, rh), scale, self.font, warnings, path, positioned=True
+                )
+                emit(layer, left + dx, top + dy, label)
             if stencil is not None:
                 masks = (*masks, stencil)
             elif obj in self.stencils:
