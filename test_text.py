@@ -90,3 +90,21 @@ class TextTests(unittest.TestCase):
             alignment({"m_HorizontalAlignment": 4, "m_VerticalAlignment": 512}),
             (1, 0.5),
         )
+
+    def test_face_tint_and_vertical_truncation(self):
+        data = dict(
+            m_fontSize=18, m_text="abc", _preview_style={"face": (255, 0, 0, 255)}
+        )
+        im = paint_text(data, (120, 60), 1, None, [], "label")
+        self.assertTrue(im.getbbox())
+        self.assertFalse(im.getchannel("G").getbbox())
+        self.assertFalse(
+            paint_text(
+                dict(m_Text="X", m_FontData={"m_FontSize": 32}),
+                (120, 5),
+                1,
+                None,
+                [],
+                "label",
+            ).getbbox()
+        )

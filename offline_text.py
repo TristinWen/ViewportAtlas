@@ -196,6 +196,17 @@ def paint_text(data, size, scale, custom, warnings, path):
     font, px, lines, lengths, step = layout_text(
         data, w, h, scale, custom, warnings, path
     )
+    legacy = data.get("m_FontData", {})
+    if (
+        legacy
+        and not legacy.get("m_VerticalOverflow", 0)
+        and hasattr(font, "getmetrics")
+    ):
+        line_height = sum(font.getmetrics())
+        visible = max(0, 1 + (h - line_height) // step)
+        if visible < len(lines):
+            warnings.append(path + ": legacy vertical overflow truncated text")
+            lines, lengths = lines[:visible], lengths[:visible]
     draw = ImageDraw.Draw(image)
     ax, ay = alignment(data)
     total = px + (len(lines) - 1) * step
@@ -233,6 +244,10 @@ def paint_text(data, size, scale, custom, warnings, path):
             )
             x += advance
         y += step
+    if "face" in style:
+        from PIL import ImageChops
+
+        image = ImageChops.multiply(image, Image.new("RGBA", size, style["face"]))
     return image
 
 
@@ -270,6 +285,12 @@ def resolve_style(index, guid, material):
         if mat and (mat.suffix == ".mat" or mat == asset):
             with mat.open("rb") as stream:
                 text = stream.read(128 * 1024).decode("utf8", "ignore")
+            face = re.search(r"_FaceColor: \{([^}]+)\}", text)
+            if face:
+                style["face"] = tuple(
+                    max(0, min(255, round(float(v.split(":")[1]) * 255)))
+                    for v in face[1].split(",")
+                )
             m = re.search(r"_UnderlayColor: \{([^}]+)\}", text)
             if (
                 m
