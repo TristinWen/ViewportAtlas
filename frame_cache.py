@@ -34,6 +34,7 @@ class FrameCache:
         self.force = force
         self.hashes = {}
         self.resolved = {}
+        self.trusted = set()
         self.hits = dict(offline=0, unity=0, compare=0)
         here = Path(__file__).parent
         code = (
@@ -113,7 +114,8 @@ class FrameCache:
             if not p.is_relative_to(self.root):
                 continue
             for asset in (p, Path(str(p) + ".meta")):
-                if asset.resolve().is_relative_to(self.root):
+                if asset in self.trusted or asset.resolve().is_relative_to(self.root):
+                    self.trusted.add(asset)
                     resolved[asset.relative_to(self.root).as_posix()] = self.digest(
                         asset
                     )

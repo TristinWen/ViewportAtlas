@@ -2,6 +2,8 @@
 
 import argparse, json, shutil, tempfile, time
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from collections import deque
 from PIL import Image
 from viewportatlas import size
 from frame_cache import FrameCache, key, screen_data
@@ -14,7 +16,19 @@ def read(path):
 
 
 def execute(root, manifest, output, backend="both", chunk=12, force=False):
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        return _run(root, manifest, output, backend, chunk, force, pool)
+
+
+def _run(root, manifest, output, backend, chunk, force, pool):
     start = time.monotonic()
+    pending = deque()
+
+    def commit():
+        future, directory, signature, inputs = pending.popleft()
+        future.result()
+        cache.store(directory, "offline", signature, inputs)
+
     if not 1 <= chunk <= 128:
         raise ValueError("batch size must be 1..128")
     root = root.resolve()
@@ -107,14 +121,18 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
                 im, warnings, nodes = preview.draw(
                     w, h, fill, ref, int(h / ref[1] < w / ref[0]), background=CLEAR
                 )
-                im.save(folder / "offline.png")
+                if len(pending) >= 2:
+                    commit()
+                future = pool.submit(im.save, folder / "offline.png")
+                pending.append((future, folder, signature, index.dependencies.copy()))
                 (folder / "offline.json").write_text(
                     json.dumps(dict(warnings=warnings, nodes=nodes)), encoding="utf8"
                 )
-                cache.store(folder, "offline", signature, index.dependencies)
             if need_live:
                 deps[folder] = index.dependencies
                 native.append(((host, data, w, h, reference, fill), folder))
+    while pending:
+        commit()
     index.flush_index()
     batches = 0
     for offset in range(0, len(native), chunk):

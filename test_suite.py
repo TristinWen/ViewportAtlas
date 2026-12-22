@@ -98,3 +98,9 @@ class SuiteTests(unittest.TestCase):
                 (repair["offlineRendered"], repair["unityCaptured"]), (0, 1)
             )
             self.assertEqual(run(force=True)["unityCaptured"], 4)
+
+    def test_png_error_does_not_publish_stamp(self):
+        with patch("PIL.Image.Image.save",side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError,"disk full"):
+                execute(self.root,self.manifest,self.out,backend="offline")
+        self.assertFalse(list(self.out.rglob("offline.stamp")))
