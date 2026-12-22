@@ -74,6 +74,7 @@ def preferred_text(label, rect, element, group, scale, font, warnings, path):
 
 class Preview:
     def __init__(self, root: Path, prefab: Path, font=None, index=None):
+        self.mounts = defaultdict(list)
         self.overrides = []
         self.font = font
         self.texts = {}
@@ -258,6 +259,10 @@ class Preview:
         return path
 
     def configure(self, data):
+        if "composition" in data:
+            from offline_composition import compose_tree
+
+            compose_tree(self, data["composition"])
         if "overrides" in data:
             from offline_overrides import compile_rules
 
@@ -475,6 +480,9 @@ class Preview:
                     warnings,
                     path,
                 )
+            from offline_composition import mounted
+
+            instances = mounted(self, obj, w, h)
             rows = self.repeaters.get(obj)
             children = rect.get("m_Children") or []
             if obj in self.groups:
@@ -511,6 +519,11 @@ class Preview:
                     entries.extend(
                         (str(i), row.root, element) for i in range(len(items))
                     )
+                for slot, instance in instances:
+                    child_id = instance.root["m_GameObject"]["fileID"]
+                    elem = instance.elements.get(child_id, {})
+                    if not elem.get("m_IgnoreLayout"):
+                        entries.append((slot, instance.root, elem))
                 box = fit_group(
                     self.groups[obj],
                     entries,
@@ -698,6 +711,22 @@ class Preview:
                         matrix,
                         order,
                     )
+
+            for slot, instance in instances:
+                visit(
+                    instance,
+                    instance.root,
+                    box,
+                    f"{path}/{slot}/",
+                    positions.get(slot),
+                    clip,
+                    set(),
+                    {},
+                    masks,
+                    alpha,
+                    matrix,
+                    order,
+                )
 
         visit(
             self,

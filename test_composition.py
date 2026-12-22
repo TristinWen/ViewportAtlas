@@ -1,0 +1,42 @@
+from pathlib import Path
+import unittest, tempfile
+from offline_ui import Preview
+from test_offline import CARD
+
+
+class CompositionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        p = self.root / "Assets/Card.prefab"
+        p.parent.mkdir()
+        p.write_text(CARD)
+        self.v = Preview(self.root, p)
+        self.spec = dict(mount="Card", prefab="Assets/Card.prefab")
+
+    def test_nested_isolated(self):
+        rule = dict(path="Card", sizeDelta=[16, 18], when=dict(orientation="landscape"))
+        self.v.configure(
+            dict(
+                composition=[
+                    dict(self.spec, children=[dict(self.spec, overrides=[rule])]),
+                    self.spec,
+                ]
+            )
+        )
+        for w, h, width in [(100, 80, 16), (80, 100, 10)]:
+            _, _, nodes = self.v.draw(w, h)
+            self.assertEqual(len(nodes), 4)
+            self.assertEqual(nodes[2]["path"], "Card/[mount:0]/Card/[mount:0]/Card")
+            self.assertEqual(nodes[2]["rect"][2], width)
+            self.assertEqual(nodes[3]["rect"][2], 10)
+
+    def test_invalid(self):
+        for spec in [
+            dict(self.spec, prefab="../bad.prefab"),
+            dict(self.spec, mount="missing"),
+            dict(self.spec, children=1),
+        ]:
+            with self.assertRaises(ValueError):
+                self.v.configure(dict(composition=[spec]))

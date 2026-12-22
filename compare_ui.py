@@ -85,8 +85,10 @@ def compare(root, host, data, out, fill=False, font=None, profile=None):
     import settings
     from comparison_capture import capture
 
-    if data.get("overrides") or any(
-        "layout" in spec for spec in data.get("repeaters", [])
+    if (
+        data.get("composition")
+        or data.get("overrides")
+        or any("layout" in spec for spec in data.get("repeaters", []))
     ):
         raise ValueError("External layout overrides are offline only")
     for name, fields in data.get("nodes", {}).items():
