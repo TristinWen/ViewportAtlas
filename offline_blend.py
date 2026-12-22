@@ -1,6 +1,7 @@
 """Alpha compositing in the source project's working color space."""
 
 import re
+from functools import lru_cache
 from PIL import Image
 
 
@@ -31,11 +32,56 @@ def over(canvas, layer, dest, source, linear):
         canvas.paste(fg, (x, y + offset))
 
 
-def linear_over(foreground, background):
+@lru_cache(maxsize=1)
+def opaque_table():
+    """All 8-bit alpha/source/destination triples, generated with the reference math."""
     import numpy as np
 
-    table = np.arange(256, dtype=np.float32) / 255
-    decode = np.where(table <= 0.04045, table / 12.92, ((table + 0.055) / 1.055) ** 2.4)
+    ramp, decode = transfer()
+    table = np.empty((256, 256, 256), dtype=np.uint8)
+    for alpha in range(256):
+        a = ramp[alpha]
+        rgb = decode[:, None] * a + decode[None, :] * (np.float32(1) - a)
+        table[alpha] = np.rint(encode(rgb) * 255).clip(0, 255).astype(np.uint8)
+    return table
+
+
+@lru_cache(maxsize=64)
+def solid_map(color):
+    ramp = Image.frombytes("L", (256, 1), bytes(range(256)))
+    dst = Image.merge("RGBA", (ramp, ramp, ramp, Image.new("L", ramp.size, 255)))
+    result = reference_over(Image.new("RGBA", dst.size, color), dst)
+    return [v for band in result.split() for v in band.tobytes()]
+
+
+def linear_over(foreground, background):
+    if background.getchannel("A").getextrema() != (255, 255):
+        return reference_over(foreground, background)
+    if foreground.width * foreground.height >= 4096:
+        ranges = foreground.getextrema()
+        if all(low == high for low, high in ranges):
+            return background.point(solid_map(tuple(low for low, _ in ranges)))
+    if (
+        foreground.width * foreground.height < 4096
+        and not opaque_table.cache_info().currsize
+    ):
+        return reference_over(foreground, background)
+    import numpy as np
+
+    src = np.asarray(foreground)
+    dst = np.asarray(background)
+    out = np.empty_like(src)
+    lut = opaque_table()
+    for channel in range(3):
+        out[:, :, channel] = lut[src[:, :, 3], src[:, :, channel], dst[:, :, channel]]
+    out[:, :, 3] = 255
+    return Image.fromarray(out)
+
+
+def reference_over(foreground, background):
+    import numpy as np
+
+    table, decode = transfer()
     src = np.asarray(foreground)
     dst = np.asarray(background)
     a = table[src[:, :, 3:]]
@@ -43,9 +89,24 @@ def linear_over(foreground, background):
     rgb = (decode[src[:, :, :3]] * a + decode[dst[:, :, :3]] * b) / np.maximum(
         a + b, 1e-8
     )
-    encoded = np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - 0.055)
+    encoded = encode(rgb)
     return Image.fromarray(
         np.rint(np.concatenate([encoded, a + b], axis=2) * 255)
         .clip(0, 255)
         .astype(np.uint8)
     )
+
+
+@lru_cache(maxsize=1)
+def transfer():
+    import numpy as np
+
+    table = np.arange(256, dtype=np.float32) / 255
+    decode = np.where(table <= 0.04045, table / 12.92, ((table + 0.055) / 1.055) ** 2.4)
+    return table, decode
+
+
+def encode(rgb):
+    import numpy as np
+
+    return np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - 0.055)
