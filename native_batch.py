@@ -41,7 +41,7 @@ for (int i = 0; i < jobs.Length; ++i)
         "__CONTENT__",
         Path(__file__).with_name("composition.cs.txt").read_text(encoding="utf8"),
     )
-    return code
+    return "\n".join(line for line in code.splitlines() if "__BODY__" not in line)
 
 
 def capture_batch(root, frames, folder):

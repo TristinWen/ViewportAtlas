@@ -37,3 +37,12 @@ class Plan(unittest.TestCase):
         self.assertEqual(
             operations(None, data, 100, 60)[0][:3], ["rect", "Title", "scale"]
         )
+
+    def test_batch_source(self):
+        from native_batch import source
+
+        with tempfile.TemporaryDirectory() as d:
+            code = source(Path(d))
+            self.assertNotRegex(code, r"__[A-Z]+__")
+            self.assertIn("ClosePreviewScene", code)
+            self.assertIn("jobs.Length", code)

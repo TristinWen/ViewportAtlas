@@ -1,0 +1,49 @@
+import unittest, tempfile, json
+from unittest.mock import patch
+from pathlib import Path
+from atlas_suite import execute
+from test_offline import CARD
+from PIL import Image
+
+
+class SuiteTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "Assets").mkdir()
+        self.manifest = self.root / "suite.json"
+        self.out = self.root / "out"
+        self.cases = []
+        for n in ("A", "B"):
+            host = f"Assets/{n}.prefab"
+            (self.root / host).write_text(CARD)
+            self.cases.append(dict(id=n, host=host, fillRoot=False))
+        self.write()
+
+    def write(self):
+        self.manifest.write_text(
+            json.dumps(dict(reference="60x100",sizes=["60x100", "100x60"], cases=self.cases))
+        )
+
+    def fake(self, root, frames, folder):
+        for i, (_, _, w, h, *_) in enumerate(frames):
+            p = folder / f"{i}.png"
+            im = Image.new("RGB", (w, h))
+            im.putpixel((1, 1), (255, 0, 0))
+            im.save(p)
+            p.with_suffix(".json").write_text('{"boxes":[]}')
+            yield p, p.with_suffix(".json")
+
+    def test_batches(self):
+        with patch("native_batch.capture_batch", side_effect=self.fake) as cap:
+            result = execute(self.root, self.manifest, self.out, chunk=3)
+            self.assertEqual(cap.call_count, 2)
+            self.assertEqual(result["frames"], 4)
+            self.assertTrue((self.out / "B/100x60/metrics.json").exists())
+
+    def test_invalid(self):
+        self.cases[0]["id"] = "../bad"
+        self.write()
+        with self.assertRaises(ValueError):
+            execute(self.root, self.manifest, self.out)

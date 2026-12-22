@@ -190,6 +190,12 @@ def compact_results(rows, report):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["suite"]:
+        from atlas_suite import main
+
+        del sys.argv[1]
+        main()
+        raise SystemExit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["capture", "render", "batch"])
     parser.add_argument("--root", type=Path, required=True)
