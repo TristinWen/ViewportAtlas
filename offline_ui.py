@@ -58,6 +58,7 @@ class Preview:
         self.warnings = []
         self.scaler = {}
         self.groups, self.elements = {}, {}
+        self.stencils = {}
         self.fitters, self.masks, self.repeaters = {}, set(), {}
         self.project = root.resolve()
         wanted = set()
@@ -85,6 +86,8 @@ class Preview:
                 self.fitters[obj] = data
             elif script == "3312d7739989d2b4e91e6319e9a96d76":
                 self.masks.add(obj)
+            elif "m_ShowMaskGraphic" in data:
+                self.stencils[obj] = bool(data["m_ShowMaskGraphic"])
             elif "m_PreferredWidth" in data and "m_IgnoreLayout" in data:
                 self.elements[obj] = data
             elif (
@@ -182,7 +185,24 @@ class Preview:
             scale = (w / reference[0]) ** (1 - match) * (h / reference[1]) ** match
         warnings, nodes = self.warnings.copy(), []
 
-        def composite(layer, x, y, clip):
+        def composite(layer, x, y, clip, masks, maskable):
+            if not maskable:
+                clip, masks = (0, 0, w, h), ()
+            if masks:
+                alpha = layer.getchannel("A")
+                for mask, mx, my in masks:
+                    alpha = ImageChops.multiply(
+                        alpha,
+                        mask.crop(
+                            (
+                                x - mx,
+                                y - my,
+                                x - mx + layer.width,
+                                y - my + layer.height,
+                            )
+                        ),
+                    )
+                layer.putalpha(alpha)
             l, t, r, b = clip
             left, top, right, bottom = (
                 max(l, x),
@@ -195,7 +215,7 @@ class Preview:
                     layer, (left, top), (left - x, top - y, right - x, bottom - y)
                 )
 
-        def visit(self, rect, parent, prefix, assigned, clip, seen, values):
+        def visit(self, rect, parent, prefix, assigned, clip, seen, values, masks):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
                 raise ValueError("Duplicate or cyclic RectTransform")
@@ -264,6 +284,17 @@ class Preview:
             left, top = round(x), round(h - y - height)
             rw, rh = round(x + width) - left, round(h - y) - top
             nodes.append(dict(path=path, fileID=str(obj), rect=[left, top, rw, rh]))
+            stencil = None
+
+            def emit(layer, x, y, graphic):
+                nonlocal stencil
+                if obj in self.stencils:
+                    # UGUI tests non-zero alpha before writing its stencil.
+                    stencil = layer.getchannel("A").point([0] + [255] * 255), x, y
+                    if not self.stencils[obj]:
+                        return
+                composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1))
+
             for graphic in self.images[obj]:
                 if min(rw, rh) <= 0:
                     continue
@@ -299,12 +330,16 @@ class Preview:
                         )
                         dx += (rw - layer.width) // 2
                         dy += (rh - layer.height) // 2
-                composite(layer, dx, dy, clip)
+                emit(layer, dx, dy, graphic)
             if obj in self.texts and min(rw, rh) > 0:
                 if rw * rh > 32000000:
                     raise ValueError("Text exceeds pixel budget")
                 layer = paint_text(label, (rw, rh), scale, self.font, warnings, path)
-                composite(layer, left, top, clip)
+                emit(layer, left, top, label)
+            if stencil is not None:
+                masks = (*masks, stencil)
+            elif obj in self.stencils:
+                warnings.append(path + ": no drawable Mask graphic")
             if obj in self.masks:
                 clip = (
                     max(left, clip[0]),
@@ -327,6 +362,7 @@ class Preview:
                         clip,
                         seen,
                         values,
+                        masks,
                     )
                 else:
                     warnings.append(path + ": unresolved child")
@@ -342,9 +378,10 @@ class Preview:
                         clip,
                         set(),
                         override,
+                        masks,
                     )
 
-        visit(self, self.root, (0, 0, w, h), "", None, (0, 0, w, h), set(), {})
+        visit(self, self.root, (0, 0, w, h), "", None, (0, 0, w, h), set(), {}, ())
         if not canvas.getbbox():
             raise ValueError(
                 "No visible supported graphics. " + "; ".join(warnings[:4])

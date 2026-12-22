@@ -68,4 +68,4 @@ def texture(png, size, data, scale, warnings, path):
         dest = Image.new("RGBA", size)
         dest.paste(src.resize(dims), tuple((a - b) // 2 for a, b in zip(size, dims)))
         return dest
-    return src.resize(size)
+    return src.resize(size, Image.Resampling.BILINEAR)
