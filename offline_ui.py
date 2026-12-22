@@ -1,5 +1,6 @@
 """Static UGUI subset. No Unity imports or project code execution."""
 
+from layout_rules import apply as apply_layout
 from offline_transform import IDENTITY, compose, envelope, warp
 from collections import defaultdict
 from pathlib import Path
@@ -85,6 +86,7 @@ class Preview:
         self.images = defaultdict(list)
         self.warnings = []
         self.scaler = {}
+        self.bindings = defaultdict(list)
         self.groups, self.elements = {}, {}
         self.aspects = {}
         self.stencils = {}
@@ -125,6 +127,10 @@ class Preview:
         for data in scripts:
             obj = data["m_GameObject"]["fileID"]
             script = data["m_Script"].get("guid")
+            rule = self.index.rules.lookup(script)
+            if rule:
+                self.bindings[obj].append((data, rule))
+                continue
             name = self.objects[obj]["m_Name"]
             if "m_AspectMode" in data:
                 self.aspects[obj] = data
@@ -443,6 +449,8 @@ class Preview:
                     warnings.append(
                         path + ": custom sorting layer requires manual verification"
                     )
+            bindings = self.bindings.get(obj)
+            rect = apply_layout(bindings, rect, (w, h), parent, scale)
             rot = rect.get("m_LocalRotation", {})
             if rot.get("x") or rot.get("y"):
                 warnings.append(path + ": perspective rotation not simulated")
@@ -526,6 +534,7 @@ class Preview:
                         box[axis] = (
                             parent[axis] - (box[axis + 2] - parent[axis + 2]) * xy[axis]
                         )
+            rect = apply_layout(bindings, rect, (w, h), parent, scale, box)
             x, y, width, height = box
             left, top = round(x), round(h - y - height)
             rw, rh = round(x + width) - left, round(h - y) - top

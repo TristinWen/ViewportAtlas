@@ -12,6 +12,9 @@ LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 class AssetIndex:
     def __init__(self, root):
         self.root = Path(root).resolve()
+        from project_rules import ProjectRules
+
+        self.rules = ProjectRules(self.root)
         self.paths = {}
         self.styles = {}
         self.atlases = {}
