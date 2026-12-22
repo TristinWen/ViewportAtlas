@@ -110,3 +110,17 @@ CanvasGroup:
         im, _, nodes = self.preview(parent + CHILD).draw(100, 60)
         self.assertEqual(im.getbbox(), (42, 7, 62, 47))
         self.assertEqual(nodes[1]["rect"], [42, 7, 20, 40])
+
+    def test_override_canvas_behind_parent(self):
+        doc = (
+            PARENT
+            + CHILD
+            + """--- !u!223 &71
+Canvas:
+  m_GameObject: {fileID: 11}
+  m_OverrideSorting: 1
+  m_SortingOrder: -1
+"""
+        )
+        image = self.preview(doc).draw(100, 60, background=(0, 0, 0))[0]
+        self.assertEqual(image.getpixel((52, 25)), (255, 0, 0, 255))

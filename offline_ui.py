@@ -89,6 +89,7 @@ class Preview:
         self.scroll_positions = {}
         self.controls = {}
         self.components = {}
+        self.canvases = {}
         self.opacity = {}
         self.fitters, self.masks, self.repeaters = {}, {}, {}
         self.effects = defaultdict(list)
@@ -104,6 +105,8 @@ class Preview:
             elif kind == "MonoBehaviour" and data.get("m_Enabled", 1):
                 self.components[key] = data
                 scripts.append(data)
+            elif kind == "Canvas":
+                self.canvases[data["m_GameObject"]["fileID"]] = data
             elif kind == "CanvasGroup":
                 if data.get("m_Enabled", 1):
                     self.opacity[data["m_GameObject"]["fileID"]] = (
@@ -291,7 +294,15 @@ class Preview:
             self.repeaters[obj] = row, overrides
 
     def draw(self, w, h, fill=False, reference=None, match=0, background=None):
-        canvas = Image.new("RGBA", (w, h), background)
+        has_lower = any(
+            c.get("m_OverrideSorting")
+            and c.get("m_SortingOrder", 0)
+            < self.canvases.get(self.root["m_GameObject"]["fileID"], {}).get(
+                "m_SortingOrder", 0
+            )
+            for c in self.canvases.values()
+        )
+        canvas = Image.new("RGBA", (w, h), None if has_lower else background)
         scale = canvas_scale(self.scaler, w, h)
         if match and not reference:
             raise ValueError("--match requires --reference")
@@ -301,7 +312,23 @@ class Preview:
             scale = (w / reference[0]) ** (1 - match) * (h / reference[1]) ** match
         warnings, nodes = self.warnings.copy(), []
 
-        def composite(layer, x, y, clip, masks, maskable):
+        root_order = self.canvases.get(self.root["m_GameObject"]["fileID"], {}).get(
+            "m_SortingOrder", 0
+        )
+        pending = []
+        queued_pixels = 0
+
+        def composite(layer, x, y, clip, masks, maskable, order):
+            nonlocal queued_pixels
+            if order != root_order:
+                queued_pixels += layer.width * layer.height
+                if queued_pixels > 32000000:
+                    raise ValueError("Canvas sorting exceeds layer budget")
+                pending.append((order, layer, x, y, clip, masks, maskable))
+                return
+            blend(layer, x, y, clip, masks, maskable)
+
+        def blend(layer, x, y, clip, masks, maskable):
             if not maskable:
                 clip, masks = (0, 0, w, h), ()
             if masks:
@@ -347,6 +374,7 @@ class Preview:
             masks,
             inherited,
             matrix,
+            order,
         ):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
@@ -356,6 +384,16 @@ class Preview:
             if prefix and not go.get("m_IsActive", 1):
                 return
             path = prefix + str(go["m_Name"])
+            if obj in self.canvases:
+                component = self.canvases[obj]
+                if prefix and component.get("m_OverrideSorting"):
+                    order = component.get("m_SortingOrder", 0)
+                    masks = ()
+                    clip = (0, 0, w, h)
+                if component.get("m_SortingLayerID"):
+                    warnings.append(
+                        path + ": custom sorting layer requires manual verification"
+                    )
             rot = rect.get("m_LocalRotation", {})
             if rot.get("x") or rot.get("y"):
                 warnings.append(path + ": perspective rotation not simulated")
@@ -482,8 +520,9 @@ class Preview:
                             clip,
                             masks,
                             graphic.get("m_Maskable", 1),
+                            order,
                         )
-                composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1))
+                composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1), order)
 
             for graphic in self.images[obj]:
                 if min(rw, rh) <= 0:
@@ -557,6 +596,7 @@ class Preview:
                         masks,
                         alpha,
                         matrix,
+                        order,
                     )
                 else:
                     warnings.append(path + ": unresolved child")
@@ -575,6 +615,7 @@ class Preview:
                         masks,
                         alpha,
                         matrix,
+                        order,
                     )
 
         visit(
@@ -589,7 +630,24 @@ class Preview:
             (),
             1,
             IDENTITY,
+            root_order,
         )
+        if pending:
+            pending.sort(key=lambda job: job[0])
+            if pending[0][0] < root_order:
+                foreground = canvas
+                canvas = Image.new("RGBA", (w, h), background)
+                for job in pending:
+                    if job[0] < root_order:
+                        blend(*job[1:])
+                over(canvas, foreground, (0, 0), (0, 0, w, h), self.linear)
+            for job in pending:
+                if job[0] > root_order:
+                    blend(*job[1:])
+        if has_lower and background and not any(job[0] < root_order for job in pending):
+            fg = canvas
+            canvas = Image.new("RGBA", (w, h), background)
+            over(canvas, fg, (0, 0), (0, 0, w, h), self.linear)
         if not canvas.getbbox() or (
             background
             and all(
