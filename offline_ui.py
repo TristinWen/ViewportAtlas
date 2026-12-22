@@ -238,15 +238,22 @@ class Preview:
             raise ValueError(f"Expected one matching node: {name}")
         return matches[0]
 
+    def project_asset(self, path):
+        return path.is_file() and any(
+            path.is_relative_to(self.project / folder)
+            for folder in ("Assets", "Packages")
+        )
+
     def image_override(self, obj, fields):
         path = (self.project / fields["image"]).resolve()
         if (
             not self.images.get(obj)
-            or not path.is_relative_to(self.project / "Assets")
-            or not path.is_file()
+            or not self.project_asset(path)
             or path.suffix.lower() not in (".png", ".jpg", ".jpeg")
         ):
-            raise ValueError("Expected an image node and local texture under Assets")
+            raise ValueError(
+                "Expected an image node and local texture under Assets or Packages"
+            )
         return path
 
     def configure(self, data):
@@ -290,11 +297,8 @@ class Preview:
             if obj not in self.groups:
                 raise ValueError("Repeaters require a layout group")
             template = (self.project / spec["template"]).resolve()
-            if (
-                not template.is_relative_to(self.project / "Assets")
-                or template.suffix != ".prefab"
-            ):
-                raise ValueError("Template must be a Prefab under Assets")
+            if not self.project_asset(template) or template.suffix != ".prefab":
+                raise ValueError("Template must be a Prefab under Assets or Packages")
             row = Preview(self.project, template, self.font, self.index)
             items = spec["items"]
             if not 0 < len(items) <= 200:
