@@ -4,6 +4,7 @@ import argparse, json, shutil, tempfile, time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from collections import deque
+from contextlib import nullcontext
 from PIL import Image
 from viewportatlas import size
 from frame_cache import FrameCache, key, screen_data
@@ -15,9 +16,17 @@ def read(path):
     return json.loads(path.read_text("utf-8-sig"))
 
 
-def compare_frame(folder, height):
+def encode_frame(image, folder, compare):
+    image.save(folder / "offline.png")
+    if compare:
+        return compare_frame(folder, image.height, image)
+
+
+def compare_frame(folder, height, image=None):
     with (
-        Image.open(folder / "offline.png") as off,
+        (
+            Image.open(folder / "offline.png") if image is None else nullcontext(image)
+        ) as off,
         Image.open(folder / "unity.png") as live,
     ):
         diff, metrics = delta_stats(
@@ -43,10 +52,13 @@ def execute(root, manifest, output, backend="both", chunk=12, force=False):
 def _run(root, manifest, output, backend, chunk, force, pool):
     start = time.monotonic()
     pending = deque()
+    compared = {}
 
     def commit():
         future, directory, signature, inputs = pending.popleft()
-        future.result()
+        metrics = future.result()
+        if metrics is not None:
+            compared[directory] = metrics
         cache.store(directory, "offline", signature, inputs)
 
     if not 1 <= chunk <= 128:
@@ -143,11 +155,12 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 )
                 if len(pending) >= 2:
                     commit()
-                future = pool.submit(im.save, folder / "offline.png")
-                pending.append((future, folder, signature, index.dependencies.copy()))
                 (folder / "offline.json").write_text(
                     json.dumps(dict(warnings=warnings, nodes=nodes)), encoding="utf8"
                 )
+                inline = backend == "both" and not need_live and w * h <= 8000000
+                future = pool.submit(encode_frame, im, folder, inline)
+                pending.append((future, folder, signature, index.dependencies.copy()))
             if need_live:
                 deps[folder] = index.dependencies
                 native.append(((host, data, w, h, reference, fill), folder))
@@ -199,6 +212,13 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                     ],
                 ]
             )
+            if folder in compared:
+                metrics = compared.pop(folder)
+                cache.store(folder, "compare", diff_key)
+                row.update(
+                    {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
+                )
+                continue
             if cache.hit(folder, "compare", diff_key):
                 metrics = read(folder / "metrics.json")
                 row.update(

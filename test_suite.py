@@ -100,7 +100,20 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(run(force=True)["unityCaptured"], 4)
 
     def test_png_error_does_not_publish_stamp(self):
-        with patch("PIL.Image.Image.save",side_effect=OSError("disk full")):
-            with self.assertRaisesRegex(OSError,"disk full"):
-                execute(self.root,self.manifest,self.out,backend="offline")
+        with patch("PIL.Image.Image.save", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                execute(self.root, self.manifest, self.out, backend="offline")
         self.assertFalse(list(self.out.rglob("offline.stamp")))
+
+    def test_cached_unity_frame_does_not_reopen_offline_png(self):
+        with patch("native_batch.capture_batch", side_effect=self.fake):
+            execute(self.root, self.manifest, self.out, backend="unity")
+        with patch("atlas_suite.Image.open", wraps=Image.open) as opened:
+            stats = execute(self.root, self.manifest, self.out)
+        self.assertEqual(stats["unityCaptured"], 0)
+        self.assertTrue(
+            all(call.args[0].name == "unity.png" for call in opened.call_args_list)
+        )
+        self.assertEqual(
+            execute(self.root, self.manifest, self.out)["cacheHits"]["compare"], 4
+        )
