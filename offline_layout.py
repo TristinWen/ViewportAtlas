@@ -4,6 +4,12 @@ HORIZONTAL = "30649d3a9faa99c48a7b1166b86bf2a0"
 VERTICAL = "59f8146938fff824cb5fd77236b75775"
 
 
+def child_scale(group, rect, axis):
+    if not group.get(("m_ChildScaleWidth", "m_ChildScaleHeight")[axis]):
+        return 1
+    return abs(rect.get("m_LocalScale", {}).get("xy"[axis], 1))
+
+
 def arrange(group, children, parent, scale):
     """Return child rectangles in screen pixels, using Unity's bottom-left origin."""
     if not children:
@@ -26,6 +32,7 @@ def arrange(group, children, parent, scale):
         expand = group.get("m_ChildForceExpand" + label, True)
         spacing = group.get("m_Spacing", 0) * scale
         specs = []
+        transforms = {}
         for key, rect, element in children:
             natural = rect["m_SizeDelta"]["xy"[axis]]
             if control:
@@ -36,8 +43,16 @@ def arrange(group, children, parent, scale):
             else:
                 minimum = preferred = max(0, natural)
                 flex = 0
+            factor = child_scale(group, rect, axis)
+            pivot = rect.get("m_Pivot", {}).get("xy"[axis], 0.5)
+            transforms[key] = (factor, 1 - pivot if axis else pivot)
             specs.append(
-                (key, minimum * scale, preferred * scale, max(int(expand), flex))
+                (
+                    key,
+                    minimum * scale * factor,
+                    preferred * scale * factor,
+                    max(int(expand), flex) * factor,
+                )
             )
         low, high, weight = (sum(values) for values in list(zip(*specs))[1:])
         room = available - spacing * (len(specs) - 1)
@@ -62,6 +77,10 @@ def arrange(group, children, parent, scale):
                     else preferred
                 )
                 pos = offset + (available - size) * align
+            factor, pivot = transforms[key]
+            raw = size / factor if factor else 0
+            pos += (size - raw) * pivot
+            size = raw
             result[key][axis] = parent[axis] + (parent[3] - pos - size if axis else pos)
             result[key][axis + 2] = size
     return result
@@ -88,7 +107,7 @@ def fit_group(group, children, box, pivot, fitter, scale):
                     if mode == 1
                     else max(minimum, natural if preferred < 0 else preferred)
                 )
-            sizes.append(max(0, natural))
+            sizes.append(max(0, natural) * child_scale(group, rect, axis))
         sides = (("Left", "Right"), ("Top", "Bottom"))[axis]
         total = sum(padding.get("m_" + side, 0) for side in sides)
         if axis == int(group["m_Script"]["guid"] == VERTICAL):
