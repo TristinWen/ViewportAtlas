@@ -246,6 +246,19 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 )
         while comparisons:
             finish_comparison()
+    from output_retention import retain
+
+    kinds = {
+        "offline": ["offline"],
+        "unity": ["unity"],
+        "both": ["offline", "unity", "diff"],
+    }[backend]
+    for kind in kinds:
+        retain(
+            output,
+            "suite-" + kind,
+            (Path(row["folder"]) / (kind + ".png") for row in rows),
+        )
     report = output / "suite.json"
     report.write_text(json.dumps(rows, indent=2), encoding="utf8")
     return dict(

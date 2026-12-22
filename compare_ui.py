@@ -95,7 +95,20 @@ def compare(root, host, data, out, fill=False, font=None, profile=None):
     preview = Preview(root, root / host, font)
     preview.configure(data)
     capture(root, host, data, out / "unity", fill)
-    return sheets(preview, out, sizes, settings.ACTIVE["ref"], fill)
+    results = sheets(preview, out, sizes, settings.ACTIVE["ref"], fill)
+    from output_retention import retain
+
+    retain(
+        out,
+        "comparison",
+        [out / "screens.png", out / "details.png"]
+        + [
+            p
+            for i in range(len(sizes))
+            for p in (out / f"offline-{i}.png", out / "unity" / f"{i}.png")
+        ],
+    )
+    return results
 
 
 def sheets(preview, out, sizes, reference, fill=False):

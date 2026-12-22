@@ -140,7 +140,7 @@ def publish(rows,missing,simulation_page,target=FINAL):
 def update_report(rows,missing,simulation_page,base):
     state=base/('report_state_'+ACTIVE['signature']+'.json')
     old=load(state) if state.exists() else dict(rows=[],missing=[])
-    merged={r['key']:r for r in old['rows']}
+    merged={r['key']:r for r in old['rows'] if all(Path(p).is_file() for p in r.get('screenshots',[]))}
     merged.update({r['key']:r for r in rows})
     def identity(item):
         return (item['project'],item.get('host',item.get('title')),item.get('path',''))
@@ -154,6 +154,8 @@ def update_report(rows,missing,simulation_page,base):
     data=dict(rows=list(merged.values()),missing=list(pending.values()))
     publish(data['rows'],data['missing'],simulation_page,base/FINAL.name)
     save(state,data)
+    from output_retention import retain
+    retain(base/'previews','report',(p for row in data['rows'] for p in row.get('screenshots',[])))
 
 def checkpoint(out,rows,missing):
     save(out/'pending.json',missing)
@@ -173,7 +175,7 @@ def main():
     modes=parser.add_mutually_exclusive_group()
     modes.add_argument('--quick',action='store_true',help='Only local screenshots and contact sheets')
     modes.add_argument('--report',action='store_true',help='Merge results into the full HTML')
-    parser.add_argument('--keep',type=int,default=3,help='Recent completed quick runs to keep')
+    parser.add_argument('--keep',type=int,default=1,help='Recent completed quick runs to keep')
     parser.add_argument('--items',type=int,choices=range(1,11),help='Sample list length')
     parser.add_argument('--project')
     parser.add_argument('--host')

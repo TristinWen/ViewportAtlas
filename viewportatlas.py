@@ -242,6 +242,14 @@ if __name__ == "__main__":
                     "Choose a separate .json report outside project assets and inputs"
                 )
         results = list(run(args))
+        if (
+            results
+            and args.output.is_dir()
+            and not any("error" in row for row in results)
+        ):
+            from output_retention import retain
+
+            retain(args.output, "preview", (row["path"] for row in results))
         if args.summary:
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(json.dumps(results, ensure_ascii=False), encoding="utf8")
