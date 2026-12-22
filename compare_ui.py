@@ -14,18 +14,23 @@ def delta_stats(native, offline):
     if native.size != offline.size:
         raise ValueError("Frame sizes differ")
     bg = Image.new("RGB", native.size, CLEAR)
-    union = ImageChops.lighter(
-        ImageChops.difference(native, bg), ImageChops.difference(offline, bg)
-    )
-    box = union.getbbox()
-    if (
-        not box
-        or native.getbbox() is None
-        or ImageChops.difference(native, bg).getbbox() is None
-    ):
+    box = ImageChops.difference(native, bg).getbbox()
+    if not box or not native.getbbox():
         raise ValueError("Empty comparison")
+    del bg
     diff = ImageChops.difference(native, offline)
-    region = diff.crop(box)
+    # A changed pixel outside the native bounds is necessarily offline content.
+    full = (0, 0, *native.size)
+    if box != full:
+        changed = diff.getbbox()
+        if changed:
+            box = (
+                min(box[0], changed[0]),
+                min(box[1], changed[1]),
+                max(box[2], changed[2]),
+                max(box[3], changed[3]),
+            )
+    region = diff if box == full else diff.crop(box)
     r, g, b = region.split()
     hist = ImageChops.lighter(ImageChops.lighter(r, g), b).histogram()
     return diff, dict(

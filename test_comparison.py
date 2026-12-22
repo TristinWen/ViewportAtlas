@@ -29,3 +29,14 @@ class ComparisonTests(unittest.TestCase):
     def test_mock_escapes_quotes(self):
         code = mock_code({"nodes": {"Title": {"text": 'Say "hi"'}}})
         self.assertIn('Say \\"hi\\"', code)
+
+    def test_union_includes_missing_and_extra_pixels(self):
+        left = Image.new("RGB", (30, 40), CLEAR)
+        right = left.copy()
+        left.putpixel((1, 15), (0, 0, 0))
+        right.putpixel((24, 3), (255, 255, 255))
+        _, stats = delta_stats(left, right)
+        self.assertEqual(stats["bounds"], (1, 3, 25, 16))
+        _, stats = delta_stats(left, left)
+        self.assertEqual(stats["bounds"], (1, 15, 2, 16))
+        self.assertEqual(stats["within10"], 100)

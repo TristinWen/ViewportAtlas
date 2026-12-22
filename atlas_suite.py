@@ -15,6 +15,26 @@ def read(path):
     return json.loads(path.read_text("utf-8-sig"))
 
 
+def compare_frame(folder, height):
+    with (
+        Image.open(folder / "offline.png") as off,
+        Image.open(folder / "unity.png") as live,
+    ):
+        diff, metrics = delta_stats(
+            live if live.mode == "RGB" else live.convert("RGB"), off.convert("RGB")
+        )
+        diff.point(lambda v: min(255, v * 4)).save(folder / "diff.png")
+    metrics.update(
+        layout_stats(
+            read(folder / "unity.json"),
+            read(folder / "offline.json")["nodes"],
+            height,
+        )
+    )
+    (folder / "metrics.json").write_text(json.dumps(metrics), encoding="utf8")
+    return metrics
+
+
 def execute(root, manifest, output, backend="both", chunk=12, force=False):
     with ThreadPoolExecutor(max_workers=2) as pool:
         return _run(root, manifest, output, backend, chunk, force, pool)
@@ -159,6 +179,14 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                     boxes.with_suffix(".deps"),
                 )
     if backend == "both":
+        comparisons = deque()
+
+        def finish_comparison():
+            row, folder, signature, future = comparisons.popleft()
+            metrics = future.result()
+            cache.store(folder, "compare", signature)
+            row.update({k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")})
+
         for row in rows:
             folder = Path(row["folder"])
             diff_key = key(
@@ -177,22 +205,27 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                     {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
                 )
                 continue
-            with (
-                Image.open(folder / "offline.png") as off,
-                Image.open(folder / "unity.png") as live,
-            ):
-                diff, metrics = delta_stats(live.convert("RGB"), off.convert("RGB"))
-                diff.point(lambda v: min(255, v * 4)).save(folder / "diff.png")
-            metrics.update(
-                layout_stats(
-                    read(folder / "unity.json"),
-                    read(folder / "offline.json")["nodes"],
-                    row["height"],
+            if row["width"] * row["height"] > 8000000:
+                while comparisons:
+                    finish_comparison()
+                metrics = compare_frame(folder, row["height"])
+                cache.store(folder, "compare", diff_key)
+                row.update(
+                    {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
                 )
-            )
-            (folder / "metrics.json").write_text(json.dumps(metrics), encoding="utf8")
-            cache.store(folder, "compare", diff_key)
-            row.update({k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")})
+            else:
+                if len(comparisons) >= 2:
+                    finish_comparison()
+                comparisons.append(
+                    (
+                        row,
+                        folder,
+                        diff_key,
+                        pool.submit(compare_frame, folder, row["height"]),
+                    )
+                )
+        while comparisons:
+            finish_comparison()
     report = output / "suite.json"
     report.write_text(json.dumps(rows, indent=2), encoding="utf8")
     return dict(
