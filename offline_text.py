@@ -56,6 +56,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
     wrap = data.get("m_enableWordWrapping", legacy.get("m_HorizontalOverflow", 0) == 0)
     lines = [[]]
     lengths = [0.0]
+    word_start = 0
     widths = {}
     atlas = data.get("_preview_style", {}).get("atlas")
     units = data.get("_preview_style", {}).get("units", 0)
@@ -99,9 +100,28 @@ def measure_lines(data, w, scale, custom, warnings, path):
                 * px
                 / 100
             )
-            if c == "\n" or (wrap and lines[-1] and lengths[-1] + advance > w):
+            if c == "\n":
                 lines.append([])
                 lengths.append(0.0)
+            elif wrap and lines[-1] and lengths[-1] + advance > w and not c.isspace():
+                # Carry an unfinished Latin word (including rich text colors)
+                # across the break. Fall back to glyph breaks for long tokens.
+                line = lines[-1]
+                cut = word_start if c.isascii() and c.isalnum() else len(line)
+                tail = line[cut:] if cut else []
+                carried = sum(item[2] for item in tail)
+                if carried + advance > w:
+                    tail, carried = [], 0
+                if tail:
+                    del line[cut:]
+                while line and line[-1][0] in (" ", "\t"):
+                    line.pop()
+                lengths[-1] = sum(item[2] for item in line)
+                lines.append(tail)
+                lengths.append(carried)
+                word_start = 0
+            if not (c.isascii() and c.isalnum()):
+                word_start = 0 if c == "\n" else len(lines[-1]) + 1
             if c != "\n":
                 lines[-1].append((c, rgba, advance))
                 lengths[-1] += advance

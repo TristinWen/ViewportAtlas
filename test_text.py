@@ -60,6 +60,22 @@ class TextTests(unittest.TestCase):
         self.assertLess(x, 0)
         self.assertEqual(draw(3)[1:], (0, 0))
 
+    def test_wrap_moves_complete_english_word_and_splits_long_tokens(self):
+        from offline_text import measure_lines
+
+        def split(value, w):
+            _, _, lines, widths = measure_lines(
+                dict(m_text=value, m_fontSize=20), w, 1, None, [], ""
+            )
+            return ["".join(c for c, *_ in line) for line in lines], widths
+
+        width = split("AAA A", 999)[1][0] + 0.1
+        self.assertEqual(
+            split("AAA <color=#FF0000>A</color>AA", width)[0], ["AAA", "AAA"]
+        )
+        self.assertGreater(len(split("A" * 15, width)[0]), 1)
+        self.assertEqual(split("AAA\nAAA", width)[0], ["AAA", "AAA"])
+
     def test_legacy(self):
         im = paint_text(
             dict(m_Text="Legacy", m_FontData=dict(m_FontSize=16)),
