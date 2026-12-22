@@ -14,6 +14,25 @@ class TextTests(unittest.TestCase):
         self.assertIsNone(im.getchannel("G").getbbox())
         self.assertTrue(warnings)
 
+    def test_dynamic_tmp_uses_design_advances(self):
+        from unittest.mock import patch, Mock
+        from offline_text import measure_lines
+
+        def font(size, *args):
+            f = Mock(path="source.ttf", size=size)
+            f.getlength.return_value = round(size * 0.984)
+            return f
+
+        with patch("offline_text.font_for", side_effect=font):
+            data = dict(
+                m_fontSize=35,
+                m_text="A" * 17,
+                _preview_style=dict(font="source.ttf", units=1000),
+            )
+            self.assertAlmostEqual(
+                measure_lines(data, 600, 1, None, [], "")[3][0], 585.48
+            )
+
     def test_legacy(self):
         im = paint_text(
             dict(m_Text="Legacy", m_FontData=dict(m_FontSize=16)),

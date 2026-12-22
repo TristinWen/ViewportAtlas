@@ -58,6 +58,15 @@ def measure_lines(data, w, scale, custom, warnings, path):
     lengths = [0.0]
     widths = {}
     atlas = data.get("_preview_style", {}).get("atlas")
+    units = data.get("_preview_style", {}).get("units", 0)
+    metrics = font
+    if (
+        not custom
+        and source
+        and 16 <= units <= 4096
+        and getattr(font, "path", None) == source
+    ):
+        metrics = font_for(units, bold, source)
     if len(value) > 32000:
         raise ValueError("Text too long")
     for part in re.split(r"(<[^>\n]{1,80}>)", value):
@@ -79,7 +88,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
                 widths[c] = (
                     advance
                     if advance is not None
-                    else (font.getlength(c) if c != "\n" else 0)
+                    else (metrics.getlength(c) * px / metrics.size if c != "\n" else 0)
                 )
             advance = (
                 widths[c]
@@ -272,6 +281,7 @@ def resolve_style(index, guid, material):
     point = number("m_PointSize", 0)
     style = {"font": str(font)}
     if point > 0:
+        style["units"] = int(number("m_UnitsPerEM", 0))
         style["baseline"] = (
             number("m_AscentLine", point * 0.8) + number("m_DescentLine", -point * 0.2)
         ) / (2 * point)
