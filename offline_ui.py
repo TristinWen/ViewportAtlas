@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from offline_layout import HORIZONTAL, VERTICAL, arrange
 import yaml
 from PIL import Image, ImageChops
 
@@ -64,6 +65,7 @@ class Preview:
         self.images = defaultdict(list)
         self.warnings = []
         self.scaler = {}
+        self.groups, self.elements = {}, {}
         wanted = set()
         scripts = []
         for key, text in zip(parts[1::2], parts[2::2]):
@@ -84,7 +86,11 @@ class Preview:
             obj = data["m_GameObject"]["fileID"]
             script = data["m_Script"].get("guid")
             name = self.objects[obj]["m_Name"]
-            if script == IMAGE:
+            if script in (HORIZONTAL, VERTICAL):
+                self.groups[obj] = data
+            elif "m_PreferredWidth" in data and "m_IgnoreLayout" in data:
+                self.elements[obj] = data
+            elif script == IMAGE:
                 self.images[obj].append(data)
                 sprite = data.get("m_Sprite", {})
                 if sprite.get("guid"):
@@ -103,7 +109,7 @@ class Preview:
         warnings, nodes = self.warnings.copy(), []
         seen = set()
 
-        def visit(rect, parent, prefix):
+        def visit(rect, parent, prefix, assigned=None):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
                 raise ValueError("Duplicate or cyclic RectTransform")
@@ -118,7 +124,7 @@ class Preview:
                     rect.get("m_LocalScale",{}).get(k,1)!=1 for k in "xy"):
                 warnings.append(path + ": unsupported transform")
                 angle = 0
-            box = parent if fill and not prefix else bounds(parent, rect, scale)
+            box = assigned or (parent if fill and not prefix else bounds(parent, rect, scale))
             x,y,width,height = box
             left,top = round(x), round(h-y-height)
             rw,rh = round(x+width)-left,round(h-y)-top
@@ -150,10 +156,22 @@ class Preview:
                         dx += (rw-layer.width)//2
                         dy += (rh-layer.height)//2
                 canvas.alpha_composite(layer,(dx,dy))
-            for child in rect.get("m_Children") or []:
+            children = rect.get("m_Children") or []
+            positions = {}
+            if obj in self.groups:
+                entries = []
+                for child in children:
+                    target = self.rects.get(child["fileID"])
+                    if target:
+                        key = target["m_GameObject"]["fileID"]
+                        element = self.elements.get(key, {})
+                        if self.objects[key].get("m_IsActive",1) and not element.get("m_IgnoreLayout"):
+                            entries.append((key,target,element))
+                positions = arrange(self.groups[obj],entries,box,scale)
+            for child in children:
                 target = self.rects.get(child["fileID"])
                 if target:
-                    visit(target,box,path+"/")
+                    visit(target,box,path+"/",positions.get(target["m_GameObject"]["fileID"]))
                 else:
                     warnings.append(path + ": unresolved child")
 
