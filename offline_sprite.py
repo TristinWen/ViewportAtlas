@@ -188,3 +188,33 @@ def fill_image(layer, data):
 
     layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
     return layer
+
+
+def preferred_image(path, graphic, rect, element, group, reference_ppu):
+    """A controlled zero-sized Image gets its preferred size from the sprite."""
+    missing = [
+        (i, field)
+        for i, field in enumerate(("Width", "Height"))
+        if group.get("m_ChildControl" + field, True)
+        and rect["m_SizeDelta"]["xy"[i]] <= 0
+        and element.get("m_Preferred" + field, -1) < 0
+    ]
+    if not path or not missing or graphic.get("m_Type", 0) not in (0, 3):
+        return element
+    meta = path.with_name(path.name + ".meta")
+    text = (
+        meta.read_text("utf-8-sig") if meta.is_file() and not meta.is_symlink() else ""
+    )
+    unit = re.search(r"spritePixelsToUnits: *([0-9.]+)", text)
+    factor = reference_ppu / max(0.01, float(unit[1]) if unit else 100)
+    with Image.open(path) as src:
+        dims = src.size
+        file_id = graphic.get("m_Sprite", {}).get("fileID", 0)
+        if file_id not in (0, 21300000) and "spriteSheet:" in text:
+            if src.width * src.height > 32000000:
+                raise ValueError("Texture exceeds pixel budget")
+            region, _ = sprite_region(src, text, file_id)
+            if not region:
+                return element
+            dims = region.size
+    return element | {"m_Preferred" + f: dims[i] * factor for i, f in missing}

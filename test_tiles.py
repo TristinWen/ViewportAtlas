@@ -27,3 +27,19 @@ class TileTests(unittest.TestCase):
                 ).getbbox(),
                 (0, 4, 8, 8),
             )
+
+    def test_preferred_width_uses_ppu(self):
+        from offline_sprite import preferred_image
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "icon.png"
+            Image.new("RGB", (144, 96)).save(p)
+            Path(str(p) + ".meta").write_text("spritePixelsToUnits: 200")
+            rect = dict(m_SizeDelta=dict(x=0, y=48))
+            self.assertEqual(
+                preferred_image(p, {}, rect, {}, {}, 100), {"m_PreferredWidth": 72}
+            )
+            self.assertEqual(
+                preferred_image(p, {}, rect, {"m_PreferredWidth": 15}, {}, 100),
+                {"m_PreferredWidth": 15},
+            )

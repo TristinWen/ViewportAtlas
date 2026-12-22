@@ -12,7 +12,7 @@ from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
 from offline_assets import AssetIndex, documents
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
-from offline_sprite import texture, fill_image
+from offline_sprite import texture, fill_image, preferred_image
 from offline_text import alignment, fit_text, paint_text, measure_lines, line_step
 
 BUILTIN_UI = "0000000000000000f000000000000000"
@@ -514,6 +514,22 @@ class Preview:
                                     self.font,
                                     warnings,
                                     path,
+                                )
+                            elif (
+                                self.images.get(key)
+                                and "m_CellSize" not in self.groups[obj]
+                            ):
+                                img = self.images[key][0]
+                                asset = values.get(
+                                    key, img.get("preview_image")
+                                ) or self.paths.get(img.get("m_Sprite", {}).get("guid"))
+                                element = preferred_image(
+                                    asset,
+                                    img,
+                                    target,
+                                    element,
+                                    self.groups[obj],
+                                    self.scaler.get("m_ReferencePixelsPerUnit", 100),
                                 )
                             entries.append((key, target, element))
                 if rows:
