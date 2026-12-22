@@ -53,3 +53,15 @@ class CompositionTests(unittest.TestCase):
         _, _, nodes = self.v.draw(80, 100)
         self.assertEqual([n["rect"][3] for n in nodes], [64, 42, 20, 20, 20])
         self.assertEqual(nodes[-1]["rect"][1] - nodes[1]["rect"][1], 44)
+
+    def test_summary(self):
+        from viewportatlas import compact_results
+
+        rows = [
+            dict(nodes=[{}], warnings=[f"item{i}: missing texture"]) for i in range(40)
+        ]
+        result = compact_results(rows, "report.json")
+        self.assertEqual(
+            result["warnings"], [dict(count=40, example="item0: missing texture")]
+        )
+        self.assertEqual(result["nodes"], 40)

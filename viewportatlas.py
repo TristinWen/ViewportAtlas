@@ -156,6 +156,34 @@ def run(args, index=None):
             )
 
 
+def compact_results(rows, report):
+    """Summarize repeated warnings while keeping full evidence off stdout."""
+    from collections import Counter
+    import re
+
+    counts = Counter()
+    examples = {}
+    for row in rows:
+        for warning in row.get("warnings", []):
+            category = warning.rsplit(": ", 1)[-1]
+            category = re.sub(
+                r"unhandled script [0-9a-f]{32}", "unhandled script", category
+            )
+            counts[category] += 1
+            examples.setdefault(category, warning[:240])
+    failures = [r for r in rows if "error" in r]
+    return dict(
+        rendered=len(rows) - len(failures),
+        failed=len(failures),
+        firstError=failures[0] if failures else None,
+        nodes=sum(r.get("nodeCount", len(r.get("nodes", []))) for r in rows),
+        warningCount=sum(counts.values()),
+        warningKinds=len(counts),
+        warnings=[dict(count=n, example=examples[k]) for k, n in counts.most_common(5)],
+        report=str(report),
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["capture", "render", "batch"])
@@ -181,15 +209,40 @@ if __name__ == "__main__":
         "--match", type=float, default=0, help="Width (0) to height (1)"
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--summary",
+        type=Path,
+        metavar="REPORT.json",
+        help="Write complete CLI results to a file and print compact JSON",
+    )
     args = parser.parse_args()
     try:
+        if args.summary:
+            report = args.summary.resolve()
+            if (
+                report.suffix.lower() != ".json"
+                or any(
+                    report.is_relative_to(args.root.resolve() / k)
+                    for k in ("Assets", "Packages")
+                )
+                or report in [p.resolve() for p in (args.data, args.config) if p]
+            ):
+                raise ValueError(
+                    "Choose a separate .json report outside project assets and inputs"
+                )
         results = list(run(args))
+        if args.summary:
+            report.parent.mkdir(parents=True, exist_ok=True)
+            report.write_text(json.dumps(results, ensure_ascii=False), encoding="utf8")
     except Exception as exc:
         print(
-            json.dumps({"error": str(exc)}) if args.json else str(exc), file=sys.stderr
+            json.dumps({"error": str(exc)}) if args.json or args.summary else str(exc),
+            file=sys.stderr,
         )
         sys.exit(1)
-    if args.json:
+    if args.summary:
+        print(json.dumps(compact_results(results, report)))
+    elif args.json:
         print(json.dumps(results))
     else:
         for result in results:
