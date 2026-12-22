@@ -8,6 +8,8 @@ def arrange(group, children, parent, scale):
     """Return child rectangles in screen pixels, using Unity's bottom-left origin."""
     if not children:
         return {}
+    if "m_CellSize" in group:
+        return grid_layout(group, children, parent, scale)
     vertical = group["m_Script"]["guid"] == VERTICAL
     if group.get("m_ReverseArrangement"):
         children = children[::-1]
@@ -67,6 +69,8 @@ def arrange(group, children, parent, scale):
 
 def fit_group(group, children, box, pivot, fitter, scale):
     """Compute group minimum or preferred extent before positioning children."""
+    if "m_CellSize" in group:
+        return grid_layout(group, children, box, scale, pivot, fitter)
     result = list(box)
     padding = group.get("m_Padding", {})
     for axis, label in enumerate(("Width", "Height")):
@@ -95,3 +99,88 @@ def fit_group(group, children, box, pivot, fitter, scale):
         result[axis] += (box[axis + 2] - extent) * pivot["xy"[axis]]
         result[axis + 2] = extent
     return result
+
+
+def aspect_box(data, box, parent, pivot):
+    mode = data.get("m_AspectMode", 0)
+    ratio = data.get("m_AspectRatio", 1)
+    if not mode or ratio <= 0:
+        return box
+    x, y, w, h = box
+    if mode in (3, 4):
+        x, y, w, h = parent
+        width = (min if mode == 3 else max)(w, h * ratio)
+        height = width / ratio
+    else:
+        width, height = (w, w / ratio) if mode == 1 else (h * ratio, h)
+    return (x + (w - width) * pivot["x"], y + (h - height) * pivot["y"], width, height)
+
+
+def grid_layout(group, children, box, scale, pivot=None, fitter=None):
+    """Resolve grid dimensions and slots, including partially filled final rows."""
+    from math import ceil, sqrt
+
+    n = len(children)
+    cells = [group["m_CellSize"][k] * scale for k in "xy"]
+    gaps = [group["m_Spacing"][k] * scale for k in "xy"]
+    pad = group.get("m_Padding", {})
+    l, r, t, b = [
+        pad.get("m_" + k, 0) * scale for k in ("Left", "Right", "Top", "Bottom")
+    ]
+    room = (box[2] - l - r, box[3] - t - b)
+
+    def capacity(axis):
+        stride = cells[axis] + gaps[axis]
+        return (
+            max(1, int((room[axis] + gaps[axis] + 0.001) // stride))
+            if stride > 0
+            else max(n, 1)
+        )
+
+    axis = group.get("m_StartAxis", 0)
+    constraint = group.get("m_Constraint", 0)
+    count = max(1, group.get("m_ConstraintCount", 1))
+    if constraint == 1:
+        cols, rows = count, ceil(n / count)
+    elif constraint == 2:
+        cols, rows = ceil(n / count), count
+    elif axis:
+        rows = capacity(1)
+        cols = ceil(n / rows)
+    else:
+        cols = capacity(0)
+        rows = ceil(n / cols)
+
+    def extent(i, num):
+        return cells[i] * num + gaps[i] * max(0, num - 1)
+
+    if fitter is not None:
+        result = list(box)
+        for i, key in enumerate(("m_HorizontalFit", "m_VerticalFit")):
+            if not fitter.get(key):
+                continue
+            amount = (cols, rows)[i]
+            if not constraint and i == 0:
+                amount = 1 if fitter[key] == 1 else ceil(sqrt(n))
+            size = (l + r, t + b)[i] + extent(i, amount)
+            result[i] += (result[i + 2] - size) * pivot["xy"[i]]
+            result[i + 2] = size
+        return result
+    cols, rows = min(cols, n), min(rows, n)
+    align = group.get("m_ChildAlignment", 0)
+    x0 = box[0] + l + (room[0] - extent(0, cols)) * (align % 3) / 2
+    y0 = box[1] + box[3] - t - (room[1] - extent(1, rows)) * (align // 3) / 2
+    corner = group.get("m_StartCorner", 0)
+    slots = {}
+    for j, (key, _, _) in enumerate(children):
+        x, y = divmod(j, rows) if axis else (j % cols, j // cols)
+        if corner & 1:
+            x = cols - 1 - x
+        if corner & 2:
+            y = rows - 1 - y
+        slots[key] = (
+            x0 + x * (cells[0] + gaps[0]),
+            y0 - y * (cells[1] + gaps[1]) - cells[1],
+            *cells,
+        )
+    return slots

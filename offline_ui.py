@@ -8,7 +8,7 @@ from PIL import Image, ImageChops
 
 from offline_blend import linear_project, over
 from offline_assets import AssetIndex, documents
-from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group
+from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import texture
 from offline_text import fit_text, paint_text
 
@@ -59,6 +59,7 @@ class Preview:
         self.warnings = []
         self.scaler = {}
         self.groups, self.elements = {}, {}
+        self.aspects = {}
         self.stencils = {}
         self.opacity = {}
         self.fitters, self.masks, self.repeaters = {}, set(), {}
@@ -89,7 +90,9 @@ class Preview:
             obj = data["m_GameObject"]["fileID"]
             script = data["m_Script"].get("guid")
             name = self.objects[obj]["m_Name"]
-            if script in (HORIZONTAL, VERTICAL):
+            if "m_AspectMode" in data:
+                self.aspects[obj] = data
+            elif script in (HORIZONTAL, VERTICAL) or "m_CellSize" in data:
                 self.groups[obj] = data
             elif "m_VerticalFit" in data:
                 self.fitters[obj] = data
@@ -175,7 +178,7 @@ class Preview:
         for spec in data.get("repeaters", []):
             obj = self.locate(spec["container"])
             if obj not in self.groups:
-                raise ValueError("Repeaters require a linear layout group")
+                raise ValueError("Repeaters require a layout group")
             template = (self.project / spec["template"]).resolve()
             if (
                 not template.is_relative_to(self.project / "Assets")
@@ -269,6 +272,8 @@ class Preview:
             box = assigned or (
                 parent if fill and not prefix else bounds(parent, rect, scale)
             )
+            if obj in self.aspects:
+                box = aspect_box(self.aspects[obj], box, parent, rect["m_Pivot"])
             if obj in self.texts:
                 label = (
                     self.texts[obj]

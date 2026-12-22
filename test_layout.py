@@ -46,3 +46,28 @@ class GroupTests(unittest.TestCase):
             fit_group(group, rows, (0, 5, 40, 0), {"y": 0}, {"m_VerticalFit": 2}, 1),
             [0, 5, 40, 33.5],
         )
+
+    def test_grid_corner_and_padding(self):
+        group = dict(
+            m_CellSize=dict(x=20, y=10),
+            m_Spacing=dict(x=3, y=4),
+            m_StartCorner=1,
+            m_Constraint=1,
+            m_ConstraintCount=2,
+        )
+        slots = arrange(group, [(n, {}, {}) for n in range(3)], (0, 0, 60, 80), 1)
+        self.assertEqual(slots[0], (23, 70, 20, 10))
+        self.assertEqual(slots[2], (23, 56, 20, 10))
+
+    def test_aspect_fit(self):
+        from offline_layout import aspect_box
+
+        self.assertEqual(
+            aspect_box(
+                dict(m_AspectMode=4, m_AspectRatio=2),
+                (0, 0, 50, 25),
+                (0, 0, 100, 100),
+                dict(x=0.5, y=0.5),
+            ),
+            (-50, 0, 200, 100),
+        )
