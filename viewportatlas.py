@@ -190,13 +190,17 @@ def compact_results(rows, report):
 
 
 if __name__ == "__main__":
+    from atlas_project import COMMANDS, main as project_main
+    if len(sys.argv)>1 and sys.argv[1] in COMMANDS:
+        project_main()
+        raise SystemExit(0)
     if sys.argv[1:2] == ["suite"]:
         from atlas_suite import main
 
         del sys.argv[1]
         main()
         raise SystemExit(0)
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog='Other commands (use COMMAND --help): suite, ' + ', '.join(COMMANDS))
     parser.add_argument("command", choices=["capture", "render", "batch"])
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--host", required=True)
