@@ -78,6 +78,39 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     return image
 
 
+def raw_import(src, png):
+    """Honor DefaultTexturePlatform limits before sampling RawImage UVs."""
+    meta = png.with_name(png.name + ".meta")
+    if not meta.is_file() or meta.is_symlink():
+        return src, Image.Resampling.BILINEAR
+    with meta.open("rb") as stream:
+        text = stream.read(65536).decode("utf-8-sig", "replace").replace("\r", "")
+    importer = text.partition("platformSettings:")[0]
+    mode = (
+        Image.Resampling.NEAREST
+        if re.search(r"(?m)^ +filterMode: *0 *$", importer)
+        else Image.Resampling.BILINEAR
+    )
+    settings = re.split(
+        r"(?m)^ +-[ ]+serializedVersion:", text.partition("platformSettings:")[2]
+    )
+    default = next(
+        (
+            v
+            for v in settings
+            if re.search(r"(?m)^ +buildTarget: *DefaultTexturePlatform *$", v)
+        ),
+        importer,
+    )
+    match = re.search(r"(?m)^ +maxTextureSize: *(\d+) *$", default)
+    if match and 0 < int(match[1]) < max(src.size):
+        scale = int(match[1]) / max(src.size)
+        src = src.resize(
+            tuple(max(1, round(n * scale)) for n in src.size), Image.Resampling.BILINEAR
+        )
+    return src, mode
+
+
 def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=100):
     with Image.open(png) as original:
         if original.width * original.height > 32000000:
@@ -99,11 +132,13 @@ def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=10
                 warnings.append(path + ": unresolved sprite region")
                 return Image.new("RGBA", size)
     if "m_Texture" in data:
+        src, filter_mode = raw_import(src, png)
         uv = data["m_UVRect"]
         x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
         if 0 <= x < x + w <= 1 and 0 <= y < y + h <= 1:
             return src.resize(
                 size,
+                resample=filter_mode,
                 box=(
                     x * src.width,
                     (1 - y - h) * src.height,
