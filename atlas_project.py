@@ -6,7 +6,7 @@ from atlas_suite import read, execute
 from viewportatlas import size
 from project_rules import save
 
-COMMANDS = ("init", "doctor", "scan", "inspect", "preview")
+COMMANDS = ("init", "doctor", "scan", "inspect", "preview", "check")
 
 
 def validate(root, output, manifest):
@@ -82,6 +82,10 @@ def run(a):
             n for n in read(path)["nodes"] if a.match.casefold() in n["path"].casefold()
         ]
         return dict(count=len(nodes), nodes=nodes[: a.limit], report=str(path))
+    if a.command == "check":
+        from atlas_checks import review
+
+        return review(output, config.get("checks", {}))
     return execute(root, manifest, output, a.backend, force=a.force)
 
 

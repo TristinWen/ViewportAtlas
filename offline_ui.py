@@ -565,7 +565,12 @@ class Preview:
             rw, rh = round(x + width) - left, round(h - y) - top
             matrix = compose(matrix, rect, left, top, rw, rh)
             region = envelope(matrix, left, top, rw, rh)
-            nodes.append(dict(path=path, fileID=str(obj), rect=region))
+            node = dict(path=path, fileID=str(obj), rect=region)
+            nodes.append(node)
+            if obj in self.texts or self.images.get(obj):
+                node["graphic"] = "text" if obj in self.texts else "image"
+                if masks or tuple(clip) != (0, 0, w, h):
+                    node["masked"] = True
             if matrix[0] * matrix[4] == matrix[1] * matrix[3]:
                 return
             if obj in self.texts:
@@ -576,6 +581,8 @@ class Preview:
                 ]
             group_alpha, ignore = self.opacity.get(obj, (1, False))
             alpha = group_alpha if ignore else inherited * group_alpha
+            if alpha <= 0:
+                node["hidden"] = True
             stencil = None
 
             def emit(layer, x, y, graphic):
