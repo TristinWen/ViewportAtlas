@@ -105,9 +105,14 @@ def raw_import(src, png):
     match = re.search(r"(?m)^ +maxTextureSize: *(\d+) *$", default)
     if match and 0 < int(match[1]) < max(src.size):
         scale = int(match[1]) / max(src.size)
-        src = src.resize(
-            tuple(max(1, round(n * scale)) for n in src.size), Image.Resampling.BILINEAR
-        )
+        dims = tuple(max(1, round(n * scale)) for n in src.size)
+        if re.search(r"(?m)^ +alphaIsTransparency: *0 *$", importer):
+            # Keep color in transparent texels when Unity disables color dilation.
+            src = Image.merge(
+                "RGBA", [c.resize(dims, Image.Resampling.BILINEAR) for c in src.split()]
+            )
+        else:
+            src = src.resize(dims, Image.Resampling.BILINEAR)
     return src, mode
 
 
