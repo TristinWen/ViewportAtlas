@@ -31,7 +31,8 @@ def font_for(size, bold, custom):
 
 def measure_lines(data, w, scale, custom, warnings, path):
     legacy = data.get("m_FontData", {})
-    px = round(data.get("m_fontSize", legacy.get("m_FontSize", 14)) * scale)
+    exact = data.get("m_fontSize", legacy.get("m_FontSize", 14)) * scale
+    px = round(exact)
     if not 0 < px <= 2048:
         raise ValueError("Font size outside supported range")
     bold = bool(data.get("m_fontStyle", legacy.get("m_FontStyle", 0)) & 1)
@@ -68,6 +69,9 @@ def measure_lines(data, w, scale, custom, warnings, path):
         and getattr(font, "path", None) == source
     ):
         metrics = font_for(units, bold, source)
+    # Preserve fractional design advances while rasterizing at integral sizes.
+    if not legacy and (metrics is not font or atlas):
+        px = exact
     if len(value) > 32000:
         raise ValueError("Text too long")
     rich = data.get("m_isRichText", legacy.get("m_RichText", True))
@@ -147,7 +151,8 @@ def measure_lines(data, w, scale, custom, warnings, path):
 def line_step(data, px):
     face = data.get("_preview_style", {}).get("line_height", 1.2)
     spacing = data.get("m_FontData", {}).get("m_LineSpacing", 1)
-    return max(1, round(px * (face * spacing + data.get("m_lineSpacing", 0) / 100)))
+    stride = px * (face * spacing + data.get("m_lineSpacing", 0) / 100)
+    return max(1, round(stride) if "m_FontData" in data else stride)
 
 
 def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
@@ -180,7 +185,7 @@ def alignment(data):
     )
 
 
-def layout_text(data, w, h, scale, custom, warnings, path):
+def layout_text(data, w, h, scale, custom, warnings, path, diagnostics=None):
     legacy = data.get("m_FontData", {})
 
     auto = data.get("m_enableAutoSizing", legacy.get("m_BestFit", 0))
@@ -205,7 +210,18 @@ def layout_text(data, w, h, scale, custom, warnings, path):
         data = dict(data, m_fontSize=best / scale)
     font, px, lines, lengths = measure_lines(data, w, scale, custom, warnings, path)
     stride = line_step(data, px)
-    if max(lengths) > w or px + (len(lines) - 1) * stride > h:
+    over_x = max(lengths) - w
+    over_y = px + (len(lines) - 1) * stride - h
+    # Rounded RectTransform edges carry up to one pixel of uncertainty.
+    overflow = max(over_x, over_y) > (0 if legacy else 1)
+    if diagnostics is not None and not legacy:
+        diagnostics["tmp"] = dict(
+            lines=len(lines),
+            fontPixels=round(px, 3),
+            overflow=overflow,
+            excess=[round(over_x, 3), round(over_y, 3)],
+        )
+    if overflow:
         warnings.append(path + ": approximate text exceeds rect")
         mode = data.get("m_overflowMode", 0)
         if mode in (1, 3):
@@ -225,7 +241,9 @@ def layout_text(data, w, h, scale, custom, warnings, path):
     return font, px, lines, lengths, stride
 
 
-def paint_text(data, size, scale, custom, warnings, path, *, positioned=False):
+def paint_text(
+    data, size, scale, custom, warnings, path, *, positioned=False, diagnostics=None
+):
     margin = data.get("m_margin", {})
     l, t, r, b = (round(scale * margin.get(k, 0)) for k in "xyzw")
     w, h = size[0] - l - r, size[1] - t - b
@@ -233,7 +251,7 @@ def paint_text(data, size, scale, custom, warnings, path, *, positioned=False):
         image = Image.new("RGBA", size)
         return (image, 0, 0) if positioned else image
     font, px, lines, lengths, step = layout_text(
-        data, w, h, scale, custom, warnings, path
+        data, w, h, scale, custom, warnings, path, diagnostics
     )
     legacy = data.get("m_FontData", {})
     if (

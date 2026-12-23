@@ -170,3 +170,25 @@ class TextTests(unittest.TestCase):
                 "label",
             ).getbbox()
         )
+
+
+class PrecisionTests(unittest.TestCase):
+    def test_fractional_metrics_and_overflow(self):
+        from offline_text import layout_text
+        from unittest.mock import Mock
+
+        atlas = Mock()
+        atlas.advance.side_effect = lambda c, px: px
+        data = dict(
+            m_text="AB",
+            m_fontSize=20.2,
+            m_enableWordWrapping=0,
+            _preview_style=dict(atlas=atlas),
+        )
+        node = {}
+        result = layout_text(data, 40, 24, 1, None, [], "title", node)
+        self.assertAlmostEqual(result[3][0], 40.4)
+        self.assertAlmostEqual(result[4], 24.24)
+        self.assertFalse(node["tmp"]["overflow"])
+        layout_text(data, 37, 24, 1, None, [], "title", node)
+        self.assertTrue(node["tmp"]["overflow"])

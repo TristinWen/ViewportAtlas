@@ -701,7 +701,14 @@ class Preview:
                 if rw * rh > 32000000:
                     raise ValueError("Text exceeds pixel budget")
                 layer, dx, dy = paint_text(
-                    label, (rw, rh), scale, self.font, warnings, path, positioned=True
+                    label,
+                    (rw, rh),
+                    scale,
+                    self.font,
+                    warnings,
+                    path,
+                    positioned=True,
+                    diagnostics=node,
                 )
                 emit(layer, left + dx, top + dy, label)
             if stencil is not None:
