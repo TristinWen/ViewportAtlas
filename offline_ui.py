@@ -581,7 +581,13 @@ class Preview:
                 ]
             group_alpha, ignore = self.opacity.get(obj, (1, False))
             alpha = group_alpha if ignore else inherited * group_alpha
-            if alpha <= 0:
+            if alpha <= 0 or (
+                node.get("graphic") == "image"
+                and all(
+                    g["m_Color"]["a"] <= 0 and not g.get("_material")
+                    for g in self.images[obj]
+                )
+            ):
                 node["hidden"] = True
             stencil = None
 
