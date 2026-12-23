@@ -69,6 +69,7 @@ class Checks(unittest.TestCase):
             )
             self.assertTrue(review(root, {}, True)["baseline"])
             self.assertEqual(review(root, {}, True)["checked"], 0)
+            self.assertEqual(review(root, {})["groups"], 1)
             crop = folder / "issue-0.png"
             crop.unlink()
             self.assertEqual(review(root, {}, True)["checked"], 1)

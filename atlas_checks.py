@@ -160,6 +160,23 @@ def review(output, options, verify=False, force=False):
         for item in items:
             issues.append(dict(case=row["case"], size=size, **item))
     report = output / "issues.json"
+    groups = {}
+    for item in issues:
+        ident = identity(item)
+        group = groups.setdefault(
+            ident[:1] + ident[2:],
+            dict(
+                case=item["case"],
+                kind=item["kind"],
+                path=item["path"],
+                fileID=item["fileID"],
+                sizes=[],
+            ),
+        )
+        group["sizes"].append(item["size"])
+        if "crop" in item and "example" not in group:
+            group["example"] = "/".join([item["case"], item["size"], item["crop"]])
+    save(output / "groups.json", list(groups.values()))
     save(report, issues)
     retain(
         output,
@@ -197,6 +214,7 @@ def review(output, options, verify=False, force=False):
         **changes,
         checked=checked,
         frames=len(rows),
+        groups=len(groups),
         issues=len(issues),
         kinds=dict(Counter(i["kind"] for i in issues)),
         report=str(report),
