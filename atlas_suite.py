@@ -3,7 +3,7 @@
 import argparse, json, shutil, tempfile, time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from collections import deque
+from collections import deque, Counter
 from contextlib import nullcontext
 from PIL import Image
 from viewportatlas import size
@@ -42,6 +42,28 @@ def compare_frame(folder, height, image=None):
     )
     (folder / "metrics.json").write_text(json.dumps(metrics), encoding="utf8")
     return metrics
+
+
+def agreement(rows):
+    text = Counter()
+    direct = linked = total = within = 0
+    similarity = 0
+    for row in rows:
+        stats = read(Path(row["folder"]) / "metrics.json")
+        text.update(stats["tmp"])
+        direct += stats["directMatched"]
+        linked += len(stats["submeshOwners"])
+        total += stats["total"]
+        within += sum(e <= 1 for e in stats["edgeErrors"].values())
+        similarity += stats["within10"]
+    return dict(
+        meanWithin10=round(similarity / len(rows), 3),
+        direct=direct,
+        submeshes=linked,
+        total=total,
+        edgesWithin1=within,
+        tmp=dict(text),
+    )
 
 
 def execute(root, manifest, output, backend="both", chunk=12, force=False):
@@ -269,6 +291,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
         editorBatches=batches,
         seconds=round(time.monotonic() - start, 2),
         report=str(report),
+        **(dict(agreement=agreement(rows)) if backend == "both" else {}),
     )
 
 

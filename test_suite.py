@@ -42,6 +42,8 @@ class SuiteTests(unittest.TestCase):
             result = execute(self.root, self.manifest, self.out, chunk=3)
             self.assertEqual(cap.call_count, 2)
             self.assertEqual(result["frames"], 4)
+            self.assertEqual(result["agreement"]["tmp"]["compared"], 0)
+            self.assertEqual(result["agreement"]["total"], 0)
             self.assertTrue((self.out / "B/100x60/metrics.json").exists())
 
     def test_invalid(self):
