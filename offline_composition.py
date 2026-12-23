@@ -41,10 +41,7 @@ def compose_tree(view, specs, depth=0, budget=None):
         child.configure(
             dict(
                 layouts=spec.get("layouts", {}),
-                nodes={
-                    k: v if isinstance(v, dict) else {"text": v}
-                    for k, v in fields.items()
-                },
+                nodes=fields,
                 overrides=spec.get("overrides", []),
             )
         )

@@ -15,6 +15,13 @@ class CompositionTests(unittest.TestCase):
         self.v = Preview(self.root, p)
         self.spec = dict(mount="Card", prefab="Assets/Card.prefab")
 
+    def test_root_text_shorthand(self):
+        obj = self.v.locate("Card")
+        self.v.texts[obj] = {}
+        for value in ("text", 42, ""):
+            self.v.configure(dict(nodes={"Card": value}))
+            self.assertEqual(self.v.texts[obj]["m_text"], str(value))
+
     def test_nested_isolated(self):
         rule = dict(path="Card", sizeDelta=[16, 18], when=dict(orientation="landscape"))
         self.v.configure(

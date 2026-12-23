@@ -288,6 +288,8 @@ class Preview:
 
             self.overrides = compile_rules(self, data["overrides"])
         for name, fields in data.get("nodes", {}).items():
+            if not isinstance(fields, dict):
+                fields = {"text": fields}
             obj = self.locate(name)
             if "scroll" in fields:
                 scroll = self.scrolls[obj]
