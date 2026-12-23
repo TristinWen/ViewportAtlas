@@ -56,3 +56,19 @@ class MeshTests(unittest.TestCase):
         self.assertEqual(
             layout_stats(dict(boxes=boxes, tmp=[[1]]), nodes * 2, 10)["matched"], 0
         )
+
+    def test_tmp_flag_scoring(self):
+        boxes = [[p, 0, 0, 5, 5] for p in ("a", "b", "c", "d")]
+        nodes = [
+            dict(
+                path="Root/" + p,
+                rect=[0, 5, 5, 5],
+                tmp=dict(lines=1, overflowFlag=p in "ac"),
+            )
+            for p in "abcd"
+        ]
+        stats = layout_stats(
+            dict(boxes=boxes, tmp=[[i, 1, i < 2, False] for i in range(4)]), nodes, 10
+        )
+        self.assertEqual([stats["tmp"][k] for k in ("tp", "fp", "tn", "fn")], [1] * 4)
+        self.assertEqual(len(stats["tmpDifferences"]), 2)

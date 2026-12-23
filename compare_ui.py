@@ -80,7 +80,28 @@ def layout_stats(sample, nodes, h):
                 ),
                 3,
             )
+    text = dict(total=0, compared=0, sameLines=0, tp=0, tn=0, fp=0, fn=0, truncated=0)
+    mismatches = []
+    for index, *info in sample.get("tmp", []):
+        if not info:
+            continue
+        lines, overflow, truncated = info
+        text["total"] += 1
+        text["truncated"] += int(truncated)
+        path = names[index]
+        tmp = bypath.get(path, {}).get("tmp")
+        if native[path] != 1 or not tmp or "overflowFlag" not in tmp:
+            mismatches.append(dict(path=path, missing=True))
+            continue
+        text["compared"] += 1
+        text["sameLines"] += int(lines == tmp["lines"])
+        predicted = tmp["overflowFlag"]
+        text[("t" if predicted == overflow else "f") + ("p" if predicted else "n")] += 1
+        if predicted != overflow or lines != tmp["lines"]:
+            mismatches.append(dict(path=path, unity=info, offline=tmp))
     return dict(
+        tmp=text,
+        tmpDifferences=mismatches,
         matched=len(errors),
         directMatched=len(errors) - len(owners),
         submeshOwners=owners,

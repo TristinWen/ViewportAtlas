@@ -219,6 +219,11 @@ def layout_text(data, w, h, scale, custom, warnings, path, diagnostics=None):
             lines=len(lines),
             fontPixels=round(px, 3),
             overflow=overflow,
+            # TMP Overflow can render beyond the right edge without setting
+            # firstOverflowCharacterIndex. Keep that geometric risk separate.
+            overflowFlag=over_y > 1
+            or (over_x > 1 and data.get("m_overflowMode", 0) in (1, 3)),
+            widthRisk=over_x > 1,
             excess=[round(over_x, 3), round(over_y, 3)],
         )
     if overflow:

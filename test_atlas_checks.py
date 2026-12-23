@@ -76,3 +76,21 @@ class Checks(unittest.TestCase):
             self.assertEqual(review(root, dict(tolerance=5), True)["resolved"], 1)
             self.assertFalse(crop.exists())
             self.assertEqual(review(root, {}, True)["added"], 1)
+
+    def test_masked_overflow_and_width_risk(self):
+        node = dict(
+            path="a",
+            fileID="1",
+            graphic="text",
+            rect=[0, 0, 10, 10],
+            masked=True,
+            tmp=dict(overflowFlag=True, excess=[0, 5]),
+        )
+        frame = dict(nodes=[node], warnings=["a: approximate text exceeds rect"])
+        self.assertEqual(
+            [x["kind"] for x in detect(frame, 20, 20, {})], ["text-overflow"]
+        )
+        node.update(
+            masked=False, tmp=dict(widthRisk=True, overflowFlag=False, excess=[8, 0])
+        )
+        self.assertEqual([x["kind"] for x in detect(frame, 20, 20, {})], ["text-width"])

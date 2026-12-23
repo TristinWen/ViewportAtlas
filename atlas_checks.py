@@ -47,6 +47,9 @@ def detect(frame, w, h, options):
         if min(a, b) <= 0:
             add("collapsed")
             continue
+        tmp = n.get("tmp")
+        if tmp and tmp.get("overflowFlag"):
+            add("text-overflow", excess=tmp["excess"])
         if n.get("masked") and not options.get("includeMasked"):
             continue
         excess = max(-x, -y, x + a - w, y + b - h)
@@ -57,8 +60,16 @@ def detect(frame, w, h, options):
                 else "bounds",
                 pixels=excess,
             )
+        if (
+            tmp
+            and tmp.get("widthRisk")
+            and not tmp.get("overflowFlag")
+            and tmp["excess"][0] > tolerance
+        ):
+            add("text-width", excess=tmp["excess"])
         for kind in sorted(warnings[path]):
-            add(kind)
+            if kind != "text-overflow" or not tmp:
+                add(kind)
         if n["graphic"] == "text":
             siblings = groups[path.rpartition("/")[0]]
             for other in siblings:
