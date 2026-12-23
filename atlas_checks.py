@@ -2,7 +2,8 @@
 
 from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
-from pathlib import Path
+from PIL import Image
+from output_retention import retain
 from atlas_suite import read
 from project_rules import save
 
@@ -65,6 +66,35 @@ def detect(frame, w, h, options):
     return issues
 
 
+def evidence(folder, items):
+    if not items:
+        return
+    with Image.open(folder / "offline.png") as im:
+        for index, item in enumerate(items):
+            x, y, w, h = item["rect"]
+            l, t, r, b = (
+                max(x, 0),
+                max(y, 0),
+                min(x + max(1, w), im.width),
+                min(y + max(1, h), im.height),
+            )
+            if r <= l or b <= t:
+                continue
+            box = (
+                max(0, l - 32),
+                max(0, t - 32),
+                min(im.width, r + 32),
+                min(im.height, b + 32),
+            )
+            image = im.crop(box)
+            image.thumbnail((512, 512))
+            path = folder / f"issue-{index}.png"
+            if path.is_symlink():
+                raise ValueError("Invalid evidence path")
+            image.save(path)
+            item.update(crop=path.name, cropBox=box)
+
+
 def review(output, options):
     rows = read(output / "suite.json")
     issues = []
@@ -77,10 +107,17 @@ def review(output, options):
         ):
             raise ValueError("Run offline preview first")
         frame = read(folder / "offline.json")
-        for item in detect(frame, row["width"], row["height"], options):
+        items = detect(frame, row["width"], row["height"], options)
+        evidence(folder, items)
+        for item in items:
             issues.append(dict(case=row["case"], size=size, **item))
     report = output / "issues.json"
     save(report, issues)
+    retain(
+        output,
+        "checks",
+        (output / i["case"] / i["size"] / i["crop"] for i in issues if "crop" in i),
+    )
     return dict(
         frames=len(rows),
         issues=len(issues),
