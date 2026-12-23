@@ -2,9 +2,14 @@
 
 from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
+from hashlib import sha256
+from pathlib import Path
+
 from PIL import Image
-from output_retention import retain
+
 from atlas_suite import read
+from frame_cache import key
+from output_retention import retain
 from project_rules import save
 
 
@@ -95,7 +100,22 @@ def evidence(folder, items):
             item.update(crop=path.name, cropBox=box)
 
 
-def review(output, options):
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def identity(item):
+    return tuple(
+        item.get(k) for k in ("case", "size", "kind", "path", "fileID", "otherID")
+    )
+
+
+def review(output, options, verify=False, force=False):
+    output = output.resolve()
+    version = key([digest(Path(__file__)), options])
+    checked = 0
+    baseline = output / "verified.json"
+    prior = read(baseline) if verify and baseline.exists() else None
     rows = read(output / "suite.json")
     issues = []
     for row in rows:
@@ -106,9 +126,37 @@ def review(output, options):
             or not (folder / "offline.png").is_file()
         ):
             raise ValueError("Run offline preview first")
-        frame = read(folder / "offline.json")
-        items = detect(frame, row["width"], row["height"], options)
-        evidence(folder, items)
+        outputs = [digest(folder / ("offline." + ext)) for ext in ("png", "json")]
+        if outputs != read(folder / "offline.stamp")["outputs"]:
+            raise ValueError("Invalid preview, run verify")
+        signature = key([version, outputs, size])
+        cache = folder / "checks.json"
+        try:
+            record = read(cache)
+            items = record["items"]
+            valid = (
+                record["signature"] == signature
+                and record["checksum"] == key(items)
+                and all(
+                    "crop" not in item
+                    or (
+                        item["crop"] == f"issue-{idx}.png"
+                        and digest(folder / item["crop"]) == item["sha256"]
+                    )
+                    for idx, item in enumerate(items)
+                )
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            valid = False
+        if force or not valid:
+            checked += 1
+            frame = read(folder / "offline.json")
+            items = detect(frame, row["width"], row["height"], options)
+            evidence(folder, items)
+            for item in items:
+                if "crop" in item:
+                    item["sha256"] = digest(folder / item["crop"])
+            save(cache, dict(signature=signature, items=items, checksum=key(items)))
         for item in items:
             issues.append(dict(case=row["case"], size=size, **item))
     report = output / "issues.json"
@@ -118,7 +166,36 @@ def review(output, options):
         "checks",
         (output / i["case"] / i["size"] / i["crop"] for i in issues if "crop" in i),
     )
+    changes = {}
+    if verify:
+        current = {identity(i): i for i in issues}
+        previous = {identity(i): i for i in prior or []}
+        scope = {(r["case"], f"{r['width']}x{r['height']}") for r in rows}
+        delta = dict(added=[], resolved=[], changed=[])
+        if prior is not None:
+            for k, item in current.items():
+                if k not in previous:
+                    delta["added"].append(item)
+                elif any(
+                    item.get(f) != previous[k].get(f)
+                    for f in ("rect", "pixels", "sha256")
+                ):
+                    delta["changed"].append(item)
+            for k, item in previous.items():
+                if k not in current and k[:2] in scope:
+                    delta["resolved"].append(
+                        {
+                            f: v
+                            for f, v in item.items()
+                            if f not in ("crop", "sha256", "cropBox")
+                        }
+                    )
+        changes = dict(baseline=prior is None, **{k: len(v) for k, v in delta.items()})
+        save(output / "changes.json", delta)
+        save(baseline, issues)
     return dict(
+        **changes,
+        checked=checked,
         frames=len(rows),
         issues=len(issues),
         kinds=dict(Counter(i["kind"] for i in issues)),

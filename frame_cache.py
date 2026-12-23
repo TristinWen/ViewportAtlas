@@ -38,7 +38,12 @@ class FrameCache:
         self.hits = dict(offline=0, unity=0, compare=0)
         here = Path(__file__).parent
         code = (
-            [p for p in here.glob("*.py") if not p.name.startswith("test_")]
+            [
+                p
+                for p in here.glob("*.py")
+                if not p.name.startswith("test_")
+                and p.name not in {"atlas_checks.py", "atlas_project.py"}
+            ]
             + list(here.glob("*.cs.txt"))
             + list((here / "adapters/ugui").glob("*.cs.txt"))
         )

@@ -38,3 +38,40 @@ class Checks(unittest.TestCase):
             self.assertEqual(items[0]["cropBox"], (0, 0, 41, 42))
             self.assertTrue((folder / items[0]["crop"]).exists())
             self.assertNotIn("crop", items[1])
+
+    def test_incremental(self):
+        from atlas_checks import review, digest, save, Image
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "one/20x20"
+            folder.mkdir(parents=True)
+            save(root / "suite.json", [dict(case="one", width=20, height=20)])
+            Image.new("RGB", (20, 20)).save(folder / "offline.png")
+            save(
+                folder / "offline.json",
+                dict(
+                    nodes=[
+                        dict(path="a", fileID="1", graphic="image", rect=[-4, 0, 8, 8])
+                    ],
+                    warnings=[],
+                ),
+            )
+            save(
+                folder / "offline.stamp",
+                dict(
+                    outputs=[
+                        digest(folder / f"offline.{ext}") for ext in ("png", "json")
+                    ]
+                ),
+            )
+            self.assertTrue(review(root, {}, True)["baseline"])
+            self.assertEqual(review(root, {}, True)["checked"], 0)
+            crop = folder / "issue-0.png"
+            crop.unlink()
+            self.assertEqual(review(root, {}, True)["checked"], 1)
+            self.assertEqual(review(root, dict(tolerance=5), True)["resolved"], 1)
+            self.assertFalse(crop.exists())
+            self.assertEqual(review(root, {}, True)["added"], 1)

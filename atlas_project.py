@@ -6,7 +6,7 @@ from atlas_suite import read, execute
 from viewportatlas import size
 from project_rules import save
 
-COMMANDS = ("init", "doctor", "scan", "inspect", "preview", "check")
+COMMANDS = ("init", "doctor", "scan", "inspect", "preview", "check", "verify")
 
 
 def validate(root, output, manifest):
@@ -82,10 +82,24 @@ def run(a):
             n for n in read(path)["nodes"] if a.match.casefold() in n["path"].casefold()
         ]
         return dict(count=len(nodes), nodes=nodes[: a.limit], report=str(path))
-    if a.command == "check":
+    if a.command in ("check", "verify"):
         from atlas_checks import review
 
-        return review(output, config.get("checks", {}))
+        stats = {}
+        if a.command == "verify":
+            result = execute(root, manifest, output, "offline", force=a.force)
+            stats.update(
+                rendered=result["offlineRendered"], renderSeconds=result["seconds"]
+            )
+        return dict(
+            **stats,
+            **review(
+                output,
+                config.get("checks", {}),
+                a.command == "verify",
+                getattr(a, "force", False),
+            ),
+        )
     return execute(root, manifest, output, a.backend, force=a.force)
 
 
@@ -104,6 +118,8 @@ def main():
             p.add_argument("--case", required=True)
             p.add_argument("--size", required=True)
             p.add_argument("--limit", type=int, default=3)
+        if cmd == "verify":
+            p.add_argument("--force", action="store_true")
         if cmd == "preview":
             p.add_argument(
                 "--backend", choices=("offline", "unity", "both"), default="offline"
