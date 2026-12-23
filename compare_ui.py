@@ -41,16 +41,39 @@ def delta_stats(native, offline):
 
 
 def layout_stats(sample, nodes, h):
-    bypath = {node["path"].partition("/")[2]: node["rect"] for node in nodes}
+    from collections import Counter
+
+    paths = [node["path"].partition("/")[2] for node in nodes]
+    counts = Counter(paths)
+    bypath = {path: node for path, node in zip(paths, nodes) if counts[path] == 1}
+    meshes = {entry[0] for entry in sample.get("tmp", []) if len(entry) == 1}
+    owners = {}
+    unmatched = []
+    names = [
+        base64.b64decode(box[0]).decode()
+        if sample.get("encoding") == "base64"
+        else box[0]
+        for box in sample["boxes"]
+    ]
+    native = Counter(names)
     errors = {}
-    for name, l, b, r, t, *_ in sample["boxes"]:
-        path = (
-            base64.b64decode(name).decode()
-            if sample.get("encoding") == "base64"
-            else name
-        )
-        if path in bypath:
-            x, y, w, height = bypath[path]
+    for index, (name, l, b, r, t, *_) in enumerate(sample["boxes"]):
+        path = names[index]
+        target = path
+        if index in meshes and path not in bypath:
+            parent = path.rpartition("/")[0]
+            if (
+                native[parent] == 1
+                and bypath.get(parent, {}).get("graphic") == "text"
+                and native[path] == 1
+            ):
+                target = parent
+                owners[path] = parent
+        if target not in bypath or native[path] != 1:
+            unmatched.append(path)
+            continue
+        if target in bypath:
+            x, y, w, height = bypath[target]["rect"]
             errors[path] = round(
                 max(
                     abs(l - x), abs(h - t - y), abs(r - x - w), abs(h - b - y - height)
@@ -59,6 +82,9 @@ def layout_stats(sample, nodes, h):
             )
     return dict(
         matched=len(errors),
+        directMatched=len(errors) - len(owners),
+        submeshOwners=owners,
+        unmatched=unmatched,
         total=len(sample["boxes"]),
         maxEdge=max(errors.values(), default=None),
         edgeErrors=errors,

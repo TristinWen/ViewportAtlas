@@ -40,3 +40,19 @@ class ComparisonTests(unittest.TestCase):
         _, stats = delta_stats(left, left)
         self.assertEqual(stats["bounds"], (1, 15, 2, 16))
         self.assertEqual(stats["within10"], 100)
+
+
+class MeshTests(unittest.TestCase):
+    def test_only_link_verified_submeshes(self):
+        boxes = [
+            [p, 0, 0, 5, 5] for p in ("label", "label/mesh", "label/TMP SubMeshUI")
+        ]
+        nodes = [dict(path="Root/label", rect=[0, 5, 5, 5], graphic="text")]
+        stats = layout_stats(dict(boxes=boxes, tmp=[[1]]), nodes, 10)
+        self.assertEqual(
+            (stats["directMatched"], stats["matched"], stats["total"]), (1, 2, 3)
+        )
+        self.assertEqual(stats["unmatched"], ["label/TMP SubMeshUI"])
+        self.assertEqual(
+            layout_stats(dict(boxes=boxes, tmp=[[1]]), nodes * 2, 10)["matched"], 0
+        )

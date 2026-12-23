@@ -64,6 +64,7 @@ for (var i = 0; i < resolutions.Length; i++)
         output.ReadPixels(new Rect(0, 0, size.x, size.y), 0, 0);
         output.Apply();
         System.IO.File.WriteAllBytes(System.IO.Path.Combine(__OUT__, i + ".png"), output.EncodeToPNG());
+        var textInfo = new System.Collections.Generic.List<string>();
         var boxes = new System.Collections.Generic.List<string>();
         var culture = System.Globalization.CultureInfo.InvariantCulture;
         var vertices = new Vector3[4];
@@ -84,7 +85,8 @@ for (var i = 0; i < resolutions.Length; i++)
                 path = ancestor.name + "/" + path;
                 ancestor = ancestor.parent;
             }
-            var isText = rect.GetComponent("TextMeshProUGUI") || rect.GetComponent<Text>();
+            var tmp    = rect.GetComponent("TextMeshProUGUI");
+            var isText = tmp || rect.GetComponent<Text>();
             var control = rect.GetComponent<Selectable>();
             var clipped = rect.GetComponentInParent<ScrollRect>() || rect.GetComponentInParent<Mask>() || rect.GetComponentInParent<RectMask2D>();
             if (!control && !isText && path != __BODY__ && rect.parent != root && !rect.GetComponent<Image>()) continue;
@@ -98,6 +100,18 @@ for (var i = 0; i < resolutions.Length; i++)
                 hi = Vector2.Max(hi,point);
             }
             var encoded = System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(path));
+            if (tmp)
+            {
+                var type = tmp.GetType();
+                var info = type.GetProperty("textInfo").GetValue(tmp);
+                var lines = info.GetType().GetField("lineCount").GetValue(info);
+                var overflow = (bool)type.GetProperty("isTextOverflowing").GetValue(tmp);
+                var truncated = (bool)type.GetProperty("isTextTruncated").GetValue(tmp);
+                textInfo.Add(string.Format(culture, "[{0},{1},{2},{3}]", boxes.Count, lines,
+                    overflow ? "true" : "false", truncated ? "true" : "false"));
+            }
+            else if (rect.GetComponent("TMP_SubMeshUI") && rect.parent.GetComponent("TextMeshProUGUI"))
+                textInfo.Add("[" + boxes.Count + "]");
             boxes.Add(string.Format(culture, "[\"{0}\",{1:R},{2:R},{3:R},{4:R},{5},{6},{7}]",
                 encoded,lo.x*size.x,lo.y*size.y,hi.x*size.x,hi.y*size.y,
                 control != null || isText ? "true":"false", clipped ? "true":"false",control != null ? "true":"false"));
@@ -129,8 +143,8 @@ for (var i = 0; i < resolutions.Length; i++)
             if (Mathf.Abs(original[pixel].r-alternate[pixel].r)>12)
                 exposed++;
         var sample = string.Format(culture,
-            "{{\"encoding\":\"base64\",\"graphics\":{0},\"verified\":{1},\"sampleChanges\":{2},\"leak\":{3:R},\"boxes\":[{4}]}}",
-            total,proof.Count,changes,4.0*exposed/original.Length,string.Join(",",boxes));
+            "{{\"encoding\":\"base64\",\"graphics\":{0},\"verified\":{1},\"sampleChanges\":{2},\"leak\":{3:R},\"boxes\":[{4}],\"tmp\":[{5}]}}",
+            total,proof.Count,changes,4.0*exposed/original.Length,string.Join(",",boxes), string.Join(",",textInfo));
         System.IO.File.WriteAllText(System.IO.Path.Combine(__OUT__,i+".json"),sample.ToString());
 
     }
