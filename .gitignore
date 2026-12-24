@@ -15,3 +15,17 @@
 !/adapters/ugui/
 !/adapters/*/*.py
 !/adapters/*/*.cs.txt
+!/docs/
+!/docs/brand/
+!/docs/brand/logo.svg
+!/docs/brand/header.svg
+!/docs/brand/header.png
+!/docs/brand/portrait.png
+!/docs/brand/landscape.png
+!/examples/
+!/examples/orbit/
+!/examples/orbit/suite.json
+!/examples/orbit/Assets/
+!/examples/orbit/Assets/*.png
+!/examples/orbit/Assets/*.png.meta
+!/examples/orbit/Assets/*.prefab

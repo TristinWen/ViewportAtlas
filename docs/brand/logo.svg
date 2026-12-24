@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="ViewportAtlas">
+<defs>
+  <linearGradient id="tile" x2=".9" y2="1"><stop stop-color="#152d46"/><stop offset="1" stop-color="#0b1024"/></linearGradient>
+  <linearGradient id="fold" x2=".9" y2="1"><stop stop-color="#56fcda"/><stop offset="1" stop-color="#50a6ff"/></linearGradient>
+  <linearGradient id="beam" x2=".6" y2="1"><stop stop-color="#bdabff"/><stop offset="1" stop-color="#6b62ff"/></linearGradient>
+</defs>
+<rect x="2" y="2" width="252" height="252" rx="57" fill="url(#tile)" stroke="#334966" stroke-width="4"/>
+<path d="M42 86V56Q42 42 56 42H86 M170 42H200Q214 42 214 56V86 M214 170V200Q214 214 200 214H170 M86 214H56Q42 214 42 200V170" fill="none" stroke="#ddfaff" stroke-width="10" stroke-linecap="round"/>
+<path d="M56 75H99L149 187H106Z" fill="url(#beam)"/>
+<path d="M106 187L156 75H200L149 187Z" fill="url(#fold)"/>
+<path d="M106 187L128 138L136 157Z" fill="#248da4"/>
+<path d="M128 57Q130 76 145 79Q130 82 128 101Q126 82 111 79Q126 76 128 57" fill="#fff"/>
+</svg>
