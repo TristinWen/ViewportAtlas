@@ -31,3 +31,6 @@
 !/examples/orbit/Assets/*.prefab
 !/docs/brand/social.png
 !/LICENSE
+!/.github/
+!/.github/workflows/
+!/.github/workflows/acceptance.yml
