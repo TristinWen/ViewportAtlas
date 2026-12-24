@@ -34,7 +34,17 @@ python viewportatlas.py inspect --config workspaces/orbit.local.json --case orbi
 
 输出包含 `Orbit/Launch` 和 `[300, 686, 150, 54]`，依次为相对左上角的 x、y、宽度和高度，单位为像素。
 
+安装依赖后，运行 `python viewportatlas.py demo`，打开 `orbit-preview/index.html`，查看两张预览图和背景越界的局部裁剪。需要独立环境时，可先用 `python viewportatlas.py setup` 创建新的虚拟环境，再用它输出的 Python 路径执行后续命令。已有环境可用 `doctor` 自检。
+
 ## 换成自己的工程
+
+```sh
+python viewportatlas.py init --root "/path/to/Game" --match /UI/ --limit 3
+python viewportatlas.py verify
+python viewportatlas.py benchmark
+```
+
+在独立工作目录执行。自动发现默认选取六档尺寸，可重复传入 `--size 390x844 --size 844x390` 指定尺寸。自动扫描会跳过纯脚本空宿主。需要动态挂载的界面用显式清单和 Composition。字体清单仅供排查，缺失字体可能触发替代。查看 `viewportatlas-output/index.html`，按需打开节点及渲染告警。失败会返回非零状态，检查 `failures.json`，不会覆盖上次成功的验证基线。基准在临时目录比较首轮与缓存轮输出，统计字节数和耗时。
 
 在仓库根目录执行，替换工程和 Prefab 路径。下例使用 Expand 缩放，横屏时自动交换参考宽高。
 
@@ -83,3 +93,9 @@ python viewportatlas.py preview --config workspaces/game.local.json --backend bo
 [矢量 Logo](docs/brand/logo.svg)
 
 **ViewportAtlas 帮你发现了适配问题？** 欢迎给[项目点个 Star](https://github.com/TristinWen/ViewportAtlas)，让更多 Unity 开发者找到它。发现还原差异时，请在 [Issue](https://github.com/TristinWen/ViewportAtlas/issues/new) 附上 Unity 版本、分辨率和可公开的最小复现，避免上传私有素材。
+
+## 隐私与许可
+
+离线渲染器在本机读取工程，不主动上传工程内容。依赖安装会访问配置的 Python 包源。缓存默认放在 `~/.viewportatlas`，可设置 `VIEWPORTATLAS_HOME`。预览图、路径和节点文字可能包含私有数据，分享报告或交给外部 Agent 前请检查。可选实拍使用本地 Unity 和 ULoop。
+
+[MIT 许可证](LICENSE) 适用于本项目。Pillow、PyYAML、NumPy 由用户环境单独安装，分别遵循各自许可。

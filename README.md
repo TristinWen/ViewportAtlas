@@ -34,7 +34,17 @@ python viewportatlas.py inspect --config workspaces/orbit.local.json --case orbi
 
 The result includes `Orbit/Launch` and `[300, 686, 150, 54]` in top-left pixel coordinates (x, y, width, height).
 
+After installing dependencies, run `python viewportatlas.py demo` and open `orbit-preview/index.html` for two previews and cropped evidence. For a fresh virtual environment, run `python viewportatlas.py setup` first and use the printed Python path for subsequent commands. Run `doctor` to check an existing installation.
+
 ## Bring your own UI
+
+```sh
+python viewportatlas.py init --root "/path/to/Game" --match /UI/ --limit 3
+python viewportatlas.py verify
+python viewportatlas.py benchmark
+```
+
+Use a dedicated workspace. Discovery picks six default sizes. Repeat `--size 390x844 --size 844x390` to choose your own. Script-only hosts may need an explicit manifest and composition. Discovered fonts are listed for troubleshooting. Open `viewportatlas-output/index.html` and follow node links for warnings. Failed offline frames produce a nonzero exit and `failures.json` while preserving the last verified baseline. Benchmark checks first-run and cached outputs in a temporary directory, measuring bytes and time.
 
 From the repository root, replace the project and Prefab paths. This example expands a portrait reference canvas and swaps its dimensions in landscape.
 
@@ -83,3 +93,11 @@ The offline path reads text-serialized uGUI assets, nested Prefabs and supported
 [Logo](docs/brand/logo.svg)
 
 **Did ViewportAtlas catch a layout bug?** A [GitHub star](https://github.com/TristinWen/ViewportAtlas) helps other Unity developers find it. For a mismatch, [open an issue](https://github.com/TristinWen/ViewportAtlas/issues/new) with the Unity version, resolution and a minimal, shareable example. Keep proprietary assets private.
+
+## Privacy
+
+The offline renderer reads local assets without uploading them. Installation contacts your configured Python package index. Local caches default to `~/.viewportatlas` and can be relocated with `VIEWPORTATLAS_HOME`. Reports can contain paths, UI text and images. Review them before sharing or sending to an external agent. Optional captures use local Unity and ULoop.
+
+## License
+
+[MIT](LICENSE). Pillow, PyYAML and NumPy are installed separately under their respective licenses.
