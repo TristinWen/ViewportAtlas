@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/header.png" width="100%" alt="ViewportAtlas · Offline Unity UI previews"></p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp; <a href="https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip"><b>Download Skill + CLI</b></a> · <a href="examples/orbit/suite.json">Example</a> · <a href="https://github.com/TristinWen/ViewportAtlas/issues">Issues</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>  · <a href="https://github.com/TristinWen/ViewportAtlas/releases/tag/v1.0.0">v1.0.0</a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Skill.zip"><b>Skill + CLI ↓</b></a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Plugin-1.0.0.zip"><b>Plugin ↓</b></a> · <a href="LICENSE">MIT</a></p>
 
 # Preview Unity UI without installing Unity
 
@@ -18,25 +18,16 @@ Use Python 3.10+ in a virtual environment. The demo includes its own assets. No 
 git clone https://github.com/TristinWen/ViewportAtlas.git
 cd ViewportAtlas
 python -m pip install -r requirements.txt
-python viewportatlas.py init --root examples/orbit --manifest examples/orbit/suite.json --output workspaces/orbit --config workspaces/orbit.local.json
-python viewportatlas.py verify --config workspaces/orbit.local.json
+python viewportatlas.py demo
 ```
 
-Run `init` once. Open `workspaces/orbit/orbit/480x800/offline.png` and `workspaces/orbit/orbit/960x540/offline.png`. Font rendering varies by OS.
+Open **`orbit-preview/index.html`**. Both screenshots flag `Orbit/Panorama`. Its background deliberately extends beyond the screen. The report groups the two findings so you can review them together. Run `demo` again and expect `rendered: 0` and `checked: 0` on unchanged inputs.
 
-**What should you find?** The panorama intentionally extends past both screens. On a fresh run, `groups.json` groups two bounds warnings under `Orbit/Panorama`. A warning invites review. Here the crop is intentional. Run `verify` again without edits and expect `rendered: 0` and `checked: 0`.
-
-Inspect one specific element without loading the entire UI tree.
-
-```sh
-python viewportatlas.py inspect --config workspaces/orbit.local.json --case orbit --size 480x800 --match Launch
-```
-
-The result includes `Orbit/Launch` and `[300, 686, 150, 54]` in top-left pixel coordinates (x, y, width, height).
-
-After installing dependencies, run `python viewportatlas.py demo` and open `orbit-preview/index.html` for two previews and cropped evidence. For a fresh virtual environment, run `python viewportatlas.py setup` first and use the printed Python path for subsequent commands. Run `doctor` to check an existing installation.
+Run `python viewportatlas.py doctor` to check dependencies. To install into a fresh virtual environment, use `python viewportatlas.py setup` and run subsequent commands with the Python path it prints.
 
 ## Bring your own UI
+
+From the repository, replace the project path. Run `init` once to select up to three candidate Prefabs whose paths contain `/UI/`.
 
 ```sh
 python viewportatlas.py init --root "/path/to/Game" --match /UI/ --limit 3
@@ -44,7 +35,7 @@ python viewportatlas.py verify
 python viewportatlas.py benchmark
 ```
 
-Use a dedicated workspace. Discovery picks six default sizes. Repeat `--size 390x844 --size 844x390` to choose your own. Script-only hosts may need an explicit manifest and composition. Discovered fonts are listed for troubleshooting. Open `viewportatlas-output/index.html` and follow node links for warnings. Failed offline frames produce a nonzero exit and `failures.json` while preserving the last verified baseline. Benchmark checks first-run and cached outputs in a temporary directory, measuring bytes and time.
+Discovery picks six default sizes. Repeat `--size 390x844 --size 844x390` to choose your own. Script-only hosts may need an explicit manifest and composition. Discovered fonts are listed for troubleshooting. Open `viewportatlas-output/index.html` and follow node links for warnings. Failed offline frames produce a nonzero exit and `failures.json` while preserving the last verified baseline. Benchmark checks first-run and cached outputs in a temporary directory, measuring bytes and time.
 
 From the repository root, replace the project and Prefab paths. This example expands a portrait reference canvas and swaps its dimensions in landscape.
 
@@ -64,25 +55,27 @@ For a repeatable review, copy [suite.json](examples/orbit/suite.json). Set `refe
 
 ## How close is it to Unity?
 
-In one project, we compared **9 screens × 6 resolutions** against 54 Unity Editor captures with matching inputs.
+For 1.0 we compared **three screens at six sizes** against saved Unity captures from one project. Two landscape captures omitted the project's scaling logic. The second row replaces just those two captures with versions that applied it.
 
-| Measurement | Observed result |
-|---|---|
-| Pixel agreement | **96.74%** averaged across frames. Each RGB channel was within 10 of Unity on a 0–255 scale. |
-| Layout | All 1,854 directly matched rectangles and 318 TMP submeshes compared via their owners were within 1 px on all edges. |
-| Text | 690 of 690 TMP line counts and overflow flags agreed. Only six overflow cases were positive. |
+| 18-frame sample | Mean SSIM8 | Pixels within 10 per RGB channel | Rectangles within 1 px on all edges |
+|---|---:|---:|---:|
+| Original captures | 0.9725 | 95.77% | 270 / 306 |
+| Matched scaling | 0.9912 | 98.78% | 306 / 306 |
 
-These figures describe a private sample. They do not predict accuracy on a new project. The public Orbit fixture exercises the offline flow only. To measure your own project, open it in Unity Edit Mode with ULoop connected and run the following command using your real project config.
+SSIM8 uses 8×8 luminance blocks. We matched 300 rectangles directly and six TMP submeshes through their owners. All 60 TMP line counts agreed in both comparisons. Results depend on fonts, assets and project behavior. To measure your project, connect ULoop to Unity in Edit Mode and run this command.
 
 ```sh
-python viewportatlas.py preview --config workspaces/game.local.json --backend both --force
+python viewportatlas.py preview --backend both --force
 ```
 
 Compare `unity.png`, `offline.png`, `diff.png` and `metrics.json` side by side. Check that custom scaling and runtime data are equivalent on both sides.
 
 ## For AI agents
 
-The CLI handles rendering, caching and grouping locally. Give the agent the JSON summary first, then load evidence only for changed nodes. [Download the Skill ZIP](https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip), extract the `viewportatlas` folder into `~/.codex/skills/`, and run `python -m pip install -r ~/.codex/skills/viewportatlas/scripts/requirements.txt` (on Windows, run `python -m pip install -r scripts/requirements.txt` from the extracted folder). Start a new Codex session. The ZIP includes the offline CLI and Orbit demo.
+- **Skill + CLI**. Extract the ZIP's `viewportatlas` folder into `~/.codex/skills/`. From that folder run `python -m pip install -r scripts/requirements.txt`, then start a new Codex session.
+- **Plugin**. For desktop hosts supporting local plugin execution, this ZIP bundles `plugin.json`, the same skill, scripts and demo. Choose one installation method.
+
+Read summaries first and open crops on demand. Across 36 frames in three projects, the full node JSON took 30,771 tokens and the three summaries took 422 (`o200k_base`). This measures text only, excluding images and other session costs.
 
 > $viewportatlas Check the shop and inventory offline using the configured sizes. Show only new issues, their node paths and one crop per issue.
 
@@ -96,7 +89,7 @@ The offline path reads text-serialized uGUI assets, nested Prefabs and supported
 
 ## Privacy
 
-The offline renderer reads local assets without uploading them. Installation contacts your configured Python package index. Local caches default to `~/.viewportatlas` and can be relocated with `VIEWPORTATLAS_HOME`. Reports can contain paths, UI text and images. Review them before sharing or sending to an external agent. Optional captures use local Unity and ULoop.
+The offline renderer reads local assets without uploading them. Installation contacts your configured Python package index. Local caches default to ``/.viewportatlas` and can be relocated with `VIEWPORTATLAS_HOME`. Reports can contain paths, UI text and images. Review them before sharing or sending to an external agent. Optional captures use local Unity and ULoop.
 
 ## License
 

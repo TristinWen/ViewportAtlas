@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/header.png" width="100%" alt="ViewportAtlas · Offline Unity UI previews"></p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; / &nbsp; <a href="https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip"><b>下载 Skill + CLI</b></a> · <a href="examples/orbit/suite.json">示例清单</a> · <a href="https://github.com/TristinWen/ViewportAtlas/issues">Issues</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b>  · <a href="https://github.com/TristinWen/ViewportAtlas/releases/tag/v1.0.0">v1.0.0</a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Skill.zip"><b>Skill + CLI ↓</b></a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Plugin-1.0.0.zip"><b>Plugin ↓</b></a> · <a href="LICENSE">MIT</a></p>
 
 # 没装 Unity，也能预览 Unity UI
 
@@ -18,25 +18,16 @@
 git clone https://github.com/TristinWen/ViewportAtlas.git
 cd ViewportAtlas
 python -m pip install -r requirements.txt
-python viewportatlas.py init --root examples/orbit --manifest examples/orbit/suite.json --output workspaces/orbit --config workspaces/orbit.local.json
-python viewportatlas.py verify --config workspaces/orbit.local.json
+python viewportatlas.py demo
 ```
 
-只需初始化一次。打开 `workspaces/orbit/orbit/480x800/offline.png` 和 `workspaces/orbit/orbit/960x540/offline.png`。系统字体不同，文字效果可能略有差异。
+打开 **`orbit-preview/index.html`**。两张截图中的 `Orbit/Panorama` 都超出屏幕。这里是刻意保留的背景出血，报告会将两条提示合并成一组。再次运行 `demo`，未变化的画面会命中缓存，输出 `rendered: 0` 和 `checked: 0`。
 
-**首次运行会看到什么？** 全景图刻意铺到了屏幕外，两档越界提示会在 `groups.json` 中合并成一组 `Orbit/Panorama`。这种出血符合设计意图。保持文件不变再运行一次 `verify`，应看到 `rendered: 0` 和 `checked: 0`。
-
-只查看出发按钮，无需展开整棵节点树。
-
-```sh
-python viewportatlas.py inspect --config workspaces/orbit.local.json --case orbit --size 480x800 --match Launch
-```
-
-输出包含 `Orbit/Launch` 和 `[300, 686, 150, 54]`，依次为相对左上角的 x、y、宽度和高度，单位为像素。
-
-安装依赖后，运行 `python viewportatlas.py demo`，打开 `orbit-preview/index.html`，查看两张预览图和背景越界的局部裁剪。需要独立环境时，可先用 `python viewportatlas.py setup` 创建新的虚拟环境，再用它输出的 Python 路径执行后续命令。已有环境可用 `doctor` 自检。
+运行 `python viewportatlas.py doctor` 检查环境。需要独立安装依赖时，可用 `python viewportatlas.py setup` 创建虚拟环境，后续使用它输出的 Python 路径。
 
 ## 换成自己的工程
+
+在仓库目录执行，替换工程路径。`init` 只需运行一次，下面的命令会选取最多三个路径包含 `/UI/` 的候选 Prefab。
 
 ```sh
 python viewportatlas.py init --root "/path/to/Game" --match /UI/ --limit 3
@@ -44,7 +35,7 @@ python viewportatlas.py verify
 python viewportatlas.py benchmark
 ```
 
-在独立工作目录执行。自动发现默认选取六档尺寸，可重复传入 `--size 390x844 --size 844x390` 指定尺寸。自动扫描会跳过纯脚本空宿主。需要动态挂载的界面用显式清单和 Composition。字体清单仅供排查，缺失字体可能触发替代。查看 `viewportatlas-output/index.html`，按需打开节点及渲染告警。失败会返回非零状态，检查 `failures.json`，不会覆盖上次成功的验证基线。基准在临时目录比较首轮与缓存轮输出，统计字节数和耗时。
+自动发现默认选取六档尺寸，可重复传入 `--size 390x844 --size 844x390` 指定尺寸。自动扫描会跳过纯脚本空宿主。需要动态挂载的界面用显式清单和 Composition。字体清单仅供排查，缺失字体可能触发替代。查看 `viewportatlas-output/index.html`，按需打开节点及渲染告警。失败会返回非零状态，检查 `failures.json`，不会覆盖上次成功的验证基线。基准在临时目录比较首轮与缓存轮输出，统计字节数和耗时。
 
 在仓库根目录执行，替换工程和 Prefab 路径。下例使用 Expand 缩放，横屏时自动交换参考宽高。
 
@@ -64,25 +55,27 @@ python viewportatlas.py render --root "/path/to/Game" --host Assets/UI/Home.pref
 
 ## 和 Unity 实拍有多接近？
 
-在一次真实项目验证中，我们用相同输入对比了 **9 个界面 × 6 种分辨率**，共 54 组 Unity 编辑器实拍和离线渲染。
+1.0 复测使用同一工程的 **3 个界面 × 6 档尺寸**。两档横屏的原始 Unity 实拍没有执行工程的缩放逻辑。第二行只替换了这两张图，使用执行过缩放的历史补拍。
 
-| 指标 | 该样本的结果 |
-|---|---|
-| 像素符合率 | 逐帧平均 **96.74%**。在 0–255 范围内，RGB 三个通道与 Unity 的差值都不超过 10 才计入。 |
-| 布局 | 1,854 个直接匹配的矩形和通过所属文本关联的 318 个 TMP 子网格，四边误差均在 1px 以内。 |
-| 文本 | 690 条 TMP 记录的行数和溢出标志均一致，其中只有 6 条溢出正例。 |
+| 18 帧对照 | 平均 SSIM8 | RGB 各通道误差 ≤ 10 的像素占比 | 四边误差均 ≤ 1 px 的矩形 |
+|---|---:|---:|---:|
+| 原始实拍 | 0.9725 | 95.77% | 270 / 306 |
+| 对齐缩放行为后 | 0.9912 | 98.78% | 306 / 306 |
 
-这些数字来自私有样本，换工程后需要重新测量。公开的 Orbit 是精简离线样例。要测自己的工程，请打开 Unity 并保持编辑模式，连接 ULoop，在以下命令中指定真实工程配置。
+SSIM8 使用 8×8 亮度块。300 个矩形直接匹配，6 个 TMP 子网格通过所属文本关联。两组的 60 条 TMP 行数均一致。样本有限，实际结果取决于字体、资源和项目逻辑。要验证自己的工程，请让 Unity 保持编辑模式，连接 ULoop，然后执行以下命令。
 
 ```sh
-python viewportatlas.py preview --config workspaces/game.local.json --backend both --force
+python viewportatlas.py preview --backend both --force
 ```
 
 对照每帧的 `unity.png`、`offline.png`、`diff.png` 和 `metrics.json`，确认两端使用了相同的自定义缩放逻辑和运行时数据。
 
 ## 交给 AI Agent
 
-渲染、缓存和聚合都由本地 CLI 完成。先让 Agent 读 JSON 摘要，按需打开变化节点的证据。[下载 Skill 压缩包](https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip)，把其中的 `viewportatlas` 文件夹解压到 `~/.codex/skills/`。进入解压出的 `viewportatlas` 文件夹，执行 `python -m pip install -r scripts/requirements.txt`，然后新开 Codex 会话。包内已包含离线 CLI 和 Orbit 示例。
+- **Skill + CLI**。将 ZIP 中的 `viewportatlas` 文件夹放入 `~/.codex/skills/`。进入该文件夹，执行 `python -m pip install -r scripts/requirements.txt`，然后新开 Codex 会话。
+- **Plugin**。面向支持本地执行的桌面插件宿主，包含 `plugin.json`、同一份 Skill、脚本和示例。使用一种安装方式即可。
+
+先读摘要，再按需打开裁剪图。一次跨三个工程的 36 帧抽查中，完整节点 JSON 为 30,771 tokens，三份摘要合计 422 tokens（`o200k_base`）。这里只比较文本，不含图像或整次会话开销。
 
 > $viewportatlas 按项目配置的分辨率离线检查商城和背包，只报告新增问题、节点路径和每组一张局部图。
 
@@ -96,6 +89,6 @@ python viewportatlas.py preview --config workspaces/game.local.json --backend bo
 
 ## 隐私与许可
 
-离线渲染器在本机读取工程，不主动上传工程内容。依赖安装会访问配置的 Python 包源。缓存默认放在 `~/.viewportatlas`，可设置 `VIEWPORTATLAS_HOME`。预览图、路径和节点文字可能包含私有数据，分享报告或交给外部 Agent 前请检查。可选实拍使用本地 Unity 和 ULoop。
+离线渲染器在本机读取工程，不主动上传工程内容。依赖安装会访问配置的 Python 包源。缓存默认放在 ``/.viewportatlas`，可设置 `VIEWPORTATLAS_HOME`。预览图、路径和节点文字可能包含私有数据，分享报告或交给外部 Agent 前请检查。可选实拍使用本地 Unity 和 ULoop。
 
 [MIT 许可证](LICENSE) 适用于本项目。Pillow、PyYAML、NumPy 由用户环境单独安装，分别遵循各自许可。
