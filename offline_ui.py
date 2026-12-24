@@ -654,6 +654,19 @@ class Preview:
             if obj in self.texts or self.images.get(obj):
                 node["graphic"] = "text" if obj in self.texts else "image"
                 graphics = [self.texts[obj]] if obj in self.texts else self.images[obj]
+                if (
+                    node["graphic"] == "image"
+                    and not children
+                    and not instances
+                    and not rows
+                    and obj not in self.controls
+                    and all(not g.get("m_RaycastTarget", 1) for g in graphics)
+                ):
+                    node["passiveLeaf"] = True
+                    if self.elements.get(obj, {}).get("m_IgnoreLayout"):
+                        node["ignoreLayout"] = True
+                    if any("m_Texture" in g for g in graphics):
+                        node["rawImage"] = True
                 if all(g.get("m_Maskable", 1) for g in graphics) and (
                     masks or tuple(clip) != (0, 0, w, h)
                 ):

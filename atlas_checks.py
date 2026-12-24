@@ -35,6 +35,25 @@ def classify(item):
     return "review", "comparison" if "relation" in item else "estimate"
 
 
+def likely_bleed(node, w, h):
+    if not node.get("passiveLeaf") or node.get("interactive"):
+        return False
+    x, y, a, b = node["rect"]
+    if min(a, b) <= 0 or x >= w or y >= h or x + a <= 0 or y + b <= 0:
+        return False
+    dx, dy = max(0, -x, x + a - w), max(0, -y, y + b - h)
+    if (
+        node.get("rawImage")
+        and a >= w
+        and b >= h
+        and abs(2 * x + a - w) <= 2
+        and abs(2 * y + b - h) <= 2
+    ):
+        return True
+    fraction = 0.05 if node.get("ignoreLayout") else 0.02
+    return max(dx, dy) <= 32 and dx <= fraction * a and dy <= fraction * b
+
+
 def detect(frame, w, h, options):
     tolerance = options.get("tolerance", 2)
     if not isinstance(tolerance, (int, float)) or tolerance < 0:
@@ -129,7 +148,9 @@ def detect(frame, w, h, options):
         ):
             continue
         excess = max(0 if sx else max(-x, x + a - w), 0 if sy else max(-y, y + b - h))
-        if excess > tolerance:
+        if excess > tolerance and (
+            options.get("strictBounds") or not likely_bleed(n, w, h)
+        ):
             add(
                 "offscreen"
                 if x >= w or y >= h or x + a <= 0 or y + b <= 0

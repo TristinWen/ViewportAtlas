@@ -86,3 +86,22 @@ class AdaptationTests(unittest.TestCase):
         self.assertFalse(compare(samples, {}))
         samples["500"] = profile([control("close", 300)], 500, 600, {})
         self.assertEqual(compare(samples, {})["500"][0]["relation"], "right")
+
+    def test_passive_bleed_still_checks_controls_and_offscreen(self):
+        n = dict(
+            control("art"),
+            rect=[-5, 0, 200, 120],
+            passiveLeaf=True,
+            ignoreLayout=True,
+            interactive=False,
+        )
+        self.assertFalse(self.detect(n))
+        self.assertTrue(
+            detect(dict(nodes=[n], warnings=[]), 300, 400, dict(strictBounds=True))
+        )
+        n.update(rawImage=True, rect=[-100, 0, 500, 400])
+        self.assertFalse(self.detect(n))
+        self.assertTrue(self.detect(dict(n, interactive=True)))
+        self.assertEqual(
+            self.detect(dict(n, rect=[400, 0, 200, 120]))[0]["kind"], "offscreen"
+        )
