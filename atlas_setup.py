@@ -98,3 +98,49 @@ def startup(argv):
             info["requirements"] = str(Path(__file__).with_name("requirements.txt"))
         print(json.dumps(info))
         raise SystemExit(int(bool(info["errors"])))
+
+
+def setup(argv):
+    """Install dependencies only on explicit request, never into system Python."""
+    import argparse
+    import os
+    import subprocess
+    import venv
+
+    parser = argparse.ArgumentParser(
+        description="Install into a new isolated environment"
+    )
+    parser.add_argument("--venv", type=Path, default=Path(".viewportatlas-venv"))
+    args = parser.parse_args(argv)
+    target = args.venv.resolve()
+    if target.exists() or args.venv.is_symlink():
+        parser.error("Choose a new virtual environment path")
+    if any(
+        p.name.casefold() in {"assets", "packages", "projectsettings", ".git"}
+        for p in target.parents
+    ):
+        parser.error("Choose a directory outside project assets")
+    cli = Path(__file__).resolve().with_name("viewportatlas.py")
+    try:
+        venv.create(target, with_pip=True)
+        py = target / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        subprocess.run(
+            [
+                py,
+                "-I",
+                "-m",
+                "pip",
+                "install",
+                "--quiet",
+                "-r",
+                cli.with_name("requirements.txt"),
+            ],
+            check=True,
+            stdout=sys.stderr,
+        )
+        subprocess.run(
+            [py, "-B", cli, "doctor"], cwd=target, check=True, stdout=sys.stderr
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, json.dumps({"error": str(exc), "venv": str(target)}) + "\n")
+    print(json.dumps(dict(python=str(py), cli=str(cli))))

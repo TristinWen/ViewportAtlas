@@ -6,6 +6,15 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+VERSION = "1.0.0"
+if __name__ == "__main__" and sys.argv[1:] == ["--version"]:
+    print(VERSION)
+    raise SystemExit(0)
+if __name__ == "__main__" and sys.argv[1:2] == ["setup"]:
+    from atlas_setup import setup
+
+    setup(sys.argv[2:])
+    raise SystemExit(0)
 if __name__ == "__main__" and sys.argv[1:2] == ["doctor"]:
     from atlas_setup import startup
 
@@ -220,7 +229,8 @@ if __name__ == "__main__":
         raise SystemExit(0)
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="Other commands (use COMMAND --help): suite, " + ", ".join(COMMANDS),
+        epilog="Other commands (use COMMAND --help): setup, suite, "
+        + ", ".join(COMMANDS),
     )
     parser.add_argument("command", choices=["capture", "render", "batch"])
     parser.add_argument("--root", type=Path, required=True)

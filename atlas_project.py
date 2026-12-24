@@ -70,10 +70,14 @@ def run(a):
         save(marker, {"demo": "orbit"})
         stats = execute(root, root / "suite.json", output, "offline")
         return dict(rendered=stats["offlineRendered"], **review(output, {}, True))
+    from atlas_guard import protect, budget
+
     if a.command == "init":
         if file.exists():
             raise ValueError("Config already exists")
         a.root = locate(a.root)
+        protect(a.root, file)
+        protect(a.root, a.output, tree=True)
         if a.manifest is None:
             from viewportatlas import size
 
@@ -83,6 +87,7 @@ def run(a):
             a.manifest = file.with_suffix(".suite.json")
             if a.manifest.exists() or a.manifest == file:
                 raise ValueError("Choose a fresh config and suite path")
+            protect(a.root, a.manifest)
             for target in (file, a.manifest.resolve(), a.output.resolve()):
                 if any(
                     target.is_relative_to(a.root / k)
@@ -90,6 +95,7 @@ def run(a):
                 ):
                     raise ValueError("Keep generated files outside project assets")
             cases, fonts = discover(a.root, a.match, a.limit)
+            budget(len(cases), list(map(size, dict.fromkeys(sizes))))
             save(a.manifest, dict(sizes=sizes, cases=cases, fonts=fonts))
         config = dict(
             root=str(a.root.resolve()),
@@ -102,8 +108,6 @@ def run(a):
     root, output, manifest = [
         (file.parent / config[k]).resolve() for k in ("root", "output", "manifest")
     ]
-    from atlas_guard import protect
-
     protect(root, file)
     protect(root, output, tree=a.command in ("check", "scan"))
     for target in (file, output):
@@ -149,7 +153,9 @@ def run(a):
         if a.command == "verify":
             result = execute(root, manifest, output, "offline", force=a.force)
             stats.update(
-                rendered=result["offlineRendered"], renderSeconds=result["seconds"]
+                rendered=result["offlineRendered"],
+                renderSeconds=result["seconds"],
+                reviewFrames=result["reviewFrames"],
             )
         return dict(
             **stats,
