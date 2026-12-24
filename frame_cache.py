@@ -35,6 +35,7 @@ class FrameCache:
         self.hashes = {}
         self.resolved = {}
         self.trusted = set()
+        self.quality = {}
         self.hits = dict(offline=0, unity=0, compare=0)
         here = Path(__file__).parent
         code = (
@@ -97,6 +98,13 @@ class FrameCache:
                 return False
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return False
+        if kind == "offline":
+            quality = stamp.get("quality")
+            if not isinstance(quality, dict) or stamp.get("qualityKey") != key(
+                [stamp["outputs"], quality]
+            ):
+                return False
+            self.quality[folder] = quality
         self.hits[kind] += 1
         return True
 
@@ -129,7 +137,8 @@ class FrameCache:
         for p in self.files(folder, kind):
             self.hashes.pop(p, None)
             outputs.append(self.digest(p))
-        save(
-            folder / (kind + ".stamp"),
-            dict(key=signature, inputs=resolved, outputs=outputs),
-        )
+        stamp = dict(key=signature, inputs=resolved, outputs=outputs)
+        if kind == "offline" and folder in self.quality:
+            quality = self.quality[folder]
+            stamp.update(quality=quality, qualityKey=key([outputs, quality]))
+        save(folder / (kind + ".stamp"), stamp)

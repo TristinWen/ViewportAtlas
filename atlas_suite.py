@@ -191,7 +191,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 continue
             if need_off:
                 drawn += 1
-                row["quality"] = confidence(nodes, warnings)
+                row["quality"] = cache.quality[folder] = confidence(nodes, warnings)
                 if len(pending) >= 2:
                     commit()
                 (folder / "offline.json").write_text(
@@ -201,8 +201,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 future = pool.submit(encode_frame, im, folder, inline)
                 pending.append((future, folder, signature, index.dependencies.copy()))
             elif backend != "unity":
-                cached = read(folder / "offline.json")
-                row["quality"] = confidence(cached["nodes"], cached["warnings"])
+                row["quality"] = cache.quality[folder]
             if need_live:
                 deps[folder] = index.dependencies
                 native.append(((host, data, w, h, reference, fill), folder))
