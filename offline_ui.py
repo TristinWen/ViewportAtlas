@@ -828,6 +828,13 @@ class Preview:
                     positioned=True,
                     diagnostics=node,
                 )
+                ink = layer.getchannel("A").getbbox()
+                node["inkRect"] = None
+                if ink:
+                    l, t, r, b = ink
+                    node["inkRect"] = envelope(
+                        matrix, left + dx + l, top + dy + t, r - l, b - t
+                    )
                 emit(layer, left + dx, top + dy, label)
             if stencil is not None:
                 masks = (*masks, stencil)

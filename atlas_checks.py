@@ -147,9 +147,13 @@ def detect(frame, w, h, options):
             if kind != "text-overflow" or not tmp:
                 add(kind)
         if n["graphic"] == "text":
+            ink = n.get("inkRect", n["rect"])
+            if not ink:
+                continue
+            x, y, a, b = ink
             siblings = groups[path.rpartition("/")[0]]
             for other in siblings:
-                l, t, c, d = other["rect"]
+                l, t, c, d = other.get("inkRect", other["rect"])
                 dx = min(l + c, x + a) - max(l, x)
                 dy = min(t + d, y + b) - max(t, y)
                 if min(dx, dy) > tolerance and dx * dy >= 0.2 * min(a * b, c * d):

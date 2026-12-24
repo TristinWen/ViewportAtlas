@@ -66,3 +66,12 @@ class AdaptationTests(unittest.TestCase):
         self.assertEqual(
             [i["kind"] for i in compare(samples, {})["2"]], ["spacing-drift"]
         )
+
+    def test_ink_overlap_not_layout_overlap(self):
+        a, b = [dict(control(k), graphic="text", interactive=False) for k in ("a", "b")]
+        a["inkRect"] = [20, 20, 15, 20]
+        for ink in (None, [40, 20, 15, 20]):
+            b["inkRect"] = ink
+            self.assertFalse(self.detect(a, b))
+        b["inkRect"] = [26, 20, 15, 20]
+        self.assertEqual(self.detect(a, b)[0]["kind"], "text-overlap")
