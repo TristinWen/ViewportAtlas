@@ -145,6 +145,10 @@ def measure_lines(data, w, scale, custom, warnings, path):
             if c != "\n":
                 lines[-1].append((c, rgba, advance))
                 lengths[-1] += advance
+    # A terminal TMP line feed finishes the current line without another line box.
+    if not legacy and len(lines) > 1 and not lines[-1]:
+        lines.pop()
+        lengths.pop()
     return font, px, lines, lengths
 
 
@@ -185,7 +189,9 @@ def alignment(data):
     )
 
 
-def layout_text(data, w, h, scale, custom, warnings, path, diagnostics=None):
+def layout_text(
+    data, w, h, scale, custom, warnings, path, diagnostics=None, layout_height=None
+):
     legacy = data.get("m_FontData", {})
 
     auto = data.get("m_enableAutoSizing", legacy.get("m_BestFit", 0))
@@ -211,9 +217,11 @@ def layout_text(data, w, h, scale, custom, warnings, path, diagnostics=None):
     font, px, lines, lengths = measure_lines(data, w, scale, custom, warnings, path)
     stride = line_step(data, px)
     over_x = max(lengths) - w
-    over_y = px + (len(lines) - 1) * stride - h
+    exact_height = layout_height is not None and not legacy
+    over_y = px + (len(lines) - 1) * stride - (layout_height if exact_height else h)
+    vertical_overflow = over_y > (0.001 if exact_height else (0 if legacy else 1))
     # Rounded RectTransform edges carry up to one pixel of uncertainty.
-    overflow = max(over_x, over_y) > (0 if legacy else 1)
+    overflow = vertical_overflow or over_x > (0 if legacy else 1)
     if diagnostics is not None and not legacy:
         diagnostics["tmp"] = dict(
             lines=len(lines),
@@ -221,7 +229,7 @@ def layout_text(data, w, h, scale, custom, warnings, path, diagnostics=None):
             overflow=overflow,
             # TMP Overflow can render beyond the right edge without setting
             # firstOverflowCharacterIndex. Keep that geometric risk separate.
-            overflowFlag=over_y > 1
+            overflowFlag=vertical_overflow
             or (over_x > 1 and data.get("m_overflowMode", 0) in (1, 3)),
             widthRisk=over_x > 1,
             excess=[round(over_x, 3), round(over_y, 3)],
@@ -247,7 +255,16 @@ def layout_text(data, w, h, scale, custom, warnings, path, diagnostics=None):
 
 
 def paint_text(
-    data, size, scale, custom, warnings, path, *, positioned=False, diagnostics=None
+    data,
+    size,
+    scale,
+    custom,
+    warnings,
+    path,
+    *,
+    positioned=False,
+    diagnostics=None,
+    layout_height=None,
 ):
     margin = data.get("m_margin", {})
     l, t, r, b = (round(scale * margin.get(k, 0)) for k in "xyzw")
@@ -256,7 +273,17 @@ def paint_text(
         image = Image.new("RGBA", size)
         return (image, 0, 0) if positioned else image
     font, px, lines, lengths, step = layout_text(
-        data, w, h, scale, custom, warnings, path, diagnostics
+        data,
+        w,
+        h,
+        scale,
+        custom,
+        warnings,
+        path,
+        diagnostics,
+        None
+        if layout_height is None
+        else layout_height - scale * (margin.get("y", 0) + margin.get("w", 0)),
     )
     legacy = data.get("m_FontData", {})
     if (

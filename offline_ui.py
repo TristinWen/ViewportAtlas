@@ -840,6 +840,7 @@ class Preview:
                     path,
                     positioned=True,
                     diagnostics=node,
+                    layout_height=height,
                 )
                 ink = layer.getchannel("A").getbbox()
                 node["inkRect"] = None

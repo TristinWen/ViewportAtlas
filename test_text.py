@@ -192,3 +192,27 @@ class PrecisionTests(unittest.TestCase):
         self.assertFalse(node["tmp"]["overflow"])
         layout_text(data, 37, 24, 1, None, [], "title", node)
         self.assertTrue(node["tmp"]["overflow"])
+
+    def test_terminal_linefeed_and_subpixel_overflow(self):
+        from offline_text import layout_text
+
+        node = {}
+        for text, lines, height, flag in [
+            ("OK\n", 1, 48, False),
+            ("OK", 1, 47.01, True),
+            ("OK\n\n", 2, 48, True),
+        ]:
+            layout_text(
+                dict(m_text=text, m_fontSize=48),
+                200,
+                48,
+                1,
+                None,
+                [],
+                "a",
+                node,
+                height,
+            )
+            self.assertEqual(
+                (node["tmp"]["lines"], node["tmp"]["overflowFlag"]), (lines, flag)
+            )
