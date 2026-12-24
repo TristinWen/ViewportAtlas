@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/header.png" width="100%" alt="ViewportAtlas · Offline Unity UI previews"></p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp; <a href="examples/orbit/suite.json">Example</a> · <a href="https://github.com/TristinWen/ViewportAtlas/issues">Issues</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> &nbsp; / &nbsp; <a href="https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip"><b>Download Skill + CLI</b></a> · <a href="examples/orbit/suite.json">Example</a> · <a href="https://github.com/TristinWen/ViewportAtlas/issues">Issues</a></p>
 
 # Preview Unity UI without installing Unity
 
@@ -72,7 +72,7 @@ Compare `unity.png`, `offline.png`, `diff.png` and `metrics.json` side by side. 
 
 ## For AI agents
 
-The CLI handles rendering, caching and grouping locally. Give the agent the JSON summary first, then load evidence only for changed nodes.
+The CLI handles rendering, caching and grouping locally. Give the agent the JSON summary first, then load evidence only for changed nodes. [Download the Skill ZIP](https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip), extract the `viewportatlas` folder into `~/.codex/skills/`, and run `python -m pip install -r ~/.codex/skills/viewportatlas/scripts/requirements.txt` (on Windows, run `python -m pip install -r scripts/requirements.txt` from the extracted folder). Start a new Codex session. The ZIP includes the offline CLI and Orbit demo.
 
 > $viewportatlas Check the shop and inventory offline using the configured sizes. Show only new issues, their node paths and one crop per issue.
 

@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/header.png" width="100%" alt="ViewportAtlas · Offline Unity UI previews"></p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; / &nbsp; <a href="examples/orbit/suite.json">示例清单</a> · <a href="https://github.com/TristinWen/ViewportAtlas/issues">Issues</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> &nbsp; / &nbsp; <a href="https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip"><b>下载 Skill + CLI</b></a> · <a href="examples/orbit/suite.json">示例清单</a> · <a href="https://github.com/TristinWen/ViewportAtlas/issues">Issues</a></p>
 
 # 没装 Unity，也能预览 Unity UI
 
@@ -72,7 +72,7 @@ python viewportatlas.py preview --config workspaces/game.local.json --backend bo
 
 ## 交给 AI Agent
 
-渲染、缓存和聚合都由本地 CLI 完成。先让 Agent 读 JSON 摘要，按需打开变化节点的证据。将 `skills/viewportatlas` 复制到 `~/.codex/skills/`，在副本内的 `checkout.
+渲染、缓存和聚合都由本地 CLI 完成。先让 Agent 读 JSON 摘要，按需打开变化节点的证据。[下载 Skill 压缩包](https://github.com/TristinWen/ViewportAtlas/releases/latest/download/ViewportAtlas-Skill.zip)，把其中的 `viewportatlas` 文件夹解压到 `~/.codex/skills/`。进入解压出的 `viewportatlas` 文件夹，执行 `python -m pip install -r scripts/requirements.txt`，然后新开 Codex 会话。包内已包含离线 CLI 和 Orbit 示例。
 
 > $viewportatlas 按项目配置的分辨率离线检查商城和背包，只报告新增问题、节点路径和每组一张局部图。
 
