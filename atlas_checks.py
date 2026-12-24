@@ -81,6 +81,14 @@ def detect(frame, w, h, options):
             continue
         x, y, a, b = n["rect"]
 
+        # A recycled row wholly beyond a scrolling viewport is expected.
+        sx, sy = n.get("scrollAxes", (False, False))
+        l, t, r, cb = n.get("clip", (0, 0, w, h))
+        if not options.get("includeMasked") and min(a, b) > 0 and (
+            (sx and (x >= r or x+a <= l)) or (sy and (y >= cb or y+b <= t))
+        ):
+            continue
+
         def add(kind, **extra):
             issues.append(
                 dict(
@@ -99,8 +107,6 @@ def detect(frame, w, h, options):
         tmp = n.get("tmp")
         if tmp and tmp.get("overflowFlag"):
             add("text-overflow", excess=tmp["excess"])
-        sx, sy = n.get("scrollAxes", (False, False))
-        l, t, r, cb = n.get("clip", (0, 0, w, h))
         visible = (max(l, x), max(t, y), min(r, x + a), min(cb, y + b))
         if n.get("interactive"):
             losses = [
@@ -165,7 +171,7 @@ def detect(frame, w, h, options):
         ):
             add("text-width", excess=tmp["excess"])
         for kind in sorted(warnings[path]):
-            if kind != "text-overflow" or not tmp:
+            if kind != "text-overflow" or not (tmp and tmp.get("overflowFlag")):
                 add(kind)
         if n["graphic"] == "text":
             ink = n.get("inkRect", n["rect"])

@@ -7,6 +7,7 @@ from collections import deque, Counter
 from contextlib import nullcontext
 from PIL import Image
 from viewportatlas import size
+from atlas_quality import confidence
 from frame_cache import FrameCache, key, screen_data
 from offline_ui import Preview, AssetIndex
 from compare_ui import CLEAR, delta_stats, layout_stats
@@ -177,6 +178,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 im, warnings, nodes = preview.draw(
                     w, h, fill, ref, int(h / ref[1] < w / ref[0]), background=CLEAR
                 )
+                row["quality"] = confidence(nodes, warnings)
                 if len(pending) >= 2:
                     commit()
                 (folder / "offline.json").write_text(
@@ -185,6 +187,9 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 inline = backend == "both" and not need_live and w * h <= 8000000
                 future = pool.submit(encode_frame, im, folder, inline)
                 pending.append((future, folder, signature, index.dependencies.copy()))
+            elif backend != "unity":
+                cached = read(folder / "offline.json")
+                row["quality"] = confidence(cached["nodes"], cached["warnings"])
             if need_live:
                 deps[folder] = index.dependencies
                 native.append(((host, data, w, h, reference, fill), folder))
@@ -288,6 +293,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
     return dict(
         frames=len(rows),
         offlineRendered=drawn,
+        reviewFrames=sum(row.get("quality", {}).get("needsReview", False) for row in rows),
         unityCaptured=len(native),
         cacheHits=cache.hits,
         editorBatches=batches,

@@ -9,6 +9,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["doctor"]:
     from atlas_setup import startup
     startup(sys.argv[1:])
 from PIL import Image
+from atlas_quality import confidence
 
 
 def size(value):
@@ -160,6 +161,7 @@ def run(args, index=None):
                     path=str(path),
                     warnings=warnings,
                     nodes=nodes,
+                    **(dict(quality=confidence(nodes, warnings)) if args.command=="render" else {}),
                 )
             )
 
