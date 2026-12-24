@@ -67,6 +67,9 @@ def run(a):
     root, output, manifest = [
         (file.parent / config[k]).resolve() for k in ("root", "output", "manifest")
     ]
+    from atlas_guard import protect
+    protect(root, file)
+    protect(root, output, tree=a.command in ("check", "scan"))
     for target in (file, output):
         if any(target.is_relative_to(root / d) for d in ("Assets", "Packages")):
             raise ValueError("Keep outputs and config outside project assets")

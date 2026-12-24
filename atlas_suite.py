@@ -86,7 +86,8 @@ def _run(root, manifest, output, backend, chunk, force, pool):
     if not 1 <= chunk <= 128:
         raise ValueError("batch size must be 1..128")
     root = root.resolve()
-    output = output.resolve()
+    from atlas_guard import protect, budget
+    output = protect(root, output, tree=True)
     if any(output.is_relative_to(root / d) for d in ("Assets", "Packages")):
         raise ValueError("Use an output folder outside project assets")
     config = read(manifest)
@@ -94,6 +95,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
     sizes = list(dict.fromkeys(map(size, config["sizes"])))
     if not sizes or not config["cases"]:
         raise ValueError("Empty suite")
+    budget(len(config["cases"]), sizes)
     native = []
     rows = []
     index = AssetIndex(root)

@@ -42,6 +42,9 @@ def run(args, index=None):
             args.expand = True
     if args.expand and not args.reference:
         raise ValueError("Expand requires a reference size")
+    from atlas_guard import protect, budget
+    protect(root, args.output)
+    budget(1, args.size)
     if args.command == "batch":
         from offline_assets import AssetIndex
 
@@ -51,6 +54,7 @@ def run(args, index=None):
         targets = sorted(hosts.rglob("*.prefab"))
         if not targets:
             raise ValueError("No prefab files")
+        budget(len(targets), args.size)
         index = AssetIndex(root)
         for target in targets:
             output = args.output / target.relative_to(hosts).with_suffix("")
@@ -88,6 +92,7 @@ def run(args, index=None):
     if any(p.suffix.lower() != ".png" for p in outputs):
         raise ValueError("Use a PNG path for one size, a directory for multiple sizes")
     for output in outputs:
+        protect(root, output)
         if output.exists() and any(
             output.resolve().is_relative_to(root / folder)
             for folder in ("Assets", "Packages")
@@ -236,7 +241,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         if args.summary:
-            report = args.summary.resolve()
+            from atlas_guard import protect
+            report = protect(args.root, args.summary)
             if (
                 report.suffix.lower() != ".json"
                 or any(
