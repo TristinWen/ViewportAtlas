@@ -7,7 +7,7 @@ from viewportatlas import size
 from project_rules import save
 from atlas_setup import environment, locate, discover, DEFAULT_SIZES
 
-COMMANDS = ("init", "doctor", "scan", "inspect", "preview", "check", "verify")
+COMMANDS = ("init", "doctor", "scan", "inspect", "preview", "check", "verify", "benchmark")
 
 
 def validate(root, output, manifest):
@@ -78,6 +78,9 @@ def run(a):
         save(file, config)
     if a.command in ("init", "doctor"):
         return dict(config=str(file), manifest=str(manifest), **environment(), **summary)
+    if a.command == "benchmark":
+        from atlas_benchmark import measure
+        return measure(root, manifest, config.get("checks", {}))
     if a.command == "scan":
         paths = sorted(
             p.relative_to(root).as_posix()

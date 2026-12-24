@@ -48,7 +48,7 @@ def compare_frame(folder, height, image=None):
 def agreement(rows):
     text = Counter()
     direct = linked = total = within = 0
-    similarity = 0
+    similarity = ssim = 0
     for row in rows:
         stats = read(Path(row["folder"]) / "metrics.json")
         text.update(stats["tmp"])
@@ -57,7 +57,9 @@ def agreement(rows):
         total += stats["total"]
         within += sum(e <= 1 for e in stats["edgeErrors"].values())
         similarity += stats["within10"]
+        ssim += stats["ssim8"]
     return dict(
+        meanSSIM8=round(ssim / len(rows), 5),
         meanWithin10=round(similarity / len(rows), 3),
         direct=direct,
         submeshes=linked,
