@@ -7,7 +7,17 @@ from viewportatlas import size
 from project_rules import save
 from atlas_setup import environment, locate, discover, DEFAULT_SIZES
 
-COMMANDS = ("init", "doctor", "scan", "inspect", "preview", "check", "verify", "benchmark")
+COMMANDS = (
+    "demo",
+    "init",
+    "doctor",
+    "scan",
+    "inspect",
+    "preview",
+    "check",
+    "verify",
+    "benchmark",
+)
 
 
 def validate(root, output, manifest):
@@ -39,12 +49,34 @@ def validate(root, output, manifest):
 
 def run(a):
     file = a.config.resolve()
+    if a.command == "demo":
+        from atlas_checks import review
+
+        here = Path(__file__).resolve().parent
+        root = next(
+            p / "examples/orbit"
+            for p in (here, here.parent)
+            if (p / "examples/orbit/suite.json").is_file()
+        )
+        output = a.output.resolve()
+        if output.is_relative_to(root):
+            raise ValueError("Use a separate demo workspace")
+        marker = output / ".orbit-demo.json"
+        if output.is_dir() and any(output.iterdir()) and not marker.is_file():
+            raise ValueError("Choose an empty demo directory")
+        from atlas_guard import protect
+
+        protect(root, output, tree=True)
+        save(marker, {"demo": "orbit"})
+        stats = execute(root, root / "suite.json", output, "offline")
+        return dict(rendered=stats["offlineRendered"], **review(output, {}, True))
     if a.command == "init":
         if file.exists():
             raise ValueError("Config already exists")
         a.root = locate(a.root)
         if a.manifest is None:
             from viewportatlas import size
+
             sizes = a.size or DEFAULT_SIZES
             for value in sizes:
                 size(value)
@@ -52,7 +84,10 @@ def run(a):
             if a.manifest.exists() or a.manifest == file:
                 raise ValueError("Choose a fresh config and suite path")
             for target in (file, a.manifest.resolve(), a.output.resolve()):
-                if any(target.is_relative_to(a.root / k) for k in ("Assets", "Packages", "ProjectSettings")):
+                if any(
+                    target.is_relative_to(a.root / k)
+                    for k in ("Assets", "Packages", "ProjectSettings")
+                ):
                     raise ValueError("Keep generated files outside project assets")
             cases, fonts = discover(a.root, a.match, a.limit)
             save(a.manifest, dict(sizes=sizes, cases=cases, fonts=fonts))
@@ -68,6 +103,7 @@ def run(a):
         (file.parent / config[k]).resolve() for k in ("root", "output", "manifest")
     ]
     from atlas_guard import protect
+
     protect(root, file)
     protect(root, output, tree=a.command in ("check", "scan"))
     for target in (file, output):
@@ -77,9 +113,12 @@ def run(a):
     if a.command == "init":
         save(file, config)
     if a.command in ("init", "doctor"):
-        return dict(config=str(file), manifest=str(manifest), **environment(), **summary)
+        return dict(
+            config=str(file), manifest=str(manifest), **environment(), **summary
+        )
     if a.command == "benchmark":
         from atlas_benchmark import measure
+
         return measure(root, manifest, config.get("checks", {}))
     if a.command == "scan":
         paths = sorted(
@@ -130,6 +169,8 @@ def main():
     for cmd in COMMANDS:
         p = sub.add_parser(cmd)
         p.add_argument("--config", type=Path, default=Path("viewportatlas.local.json"))
+        if cmd == "demo":
+            p.add_argument("--output", type=Path, default=Path("orbit-preview"))
         if cmd == "init":
             p.add_argument("--root", type=Path, default=Path.cwd())
             p.add_argument("--manifest", type=Path)

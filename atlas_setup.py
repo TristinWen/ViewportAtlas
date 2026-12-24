@@ -1,4 +1,5 @@
 """Dependency-free startup checks and deterministic Unity discovery."""
+
 import hashlib
 import importlib
 import json
@@ -13,9 +14,11 @@ def environment():
     errors = []
     if sys.version_info < (3, 10):
         errors.append("Python >=3.10")
-    for name, package, minimum in (("PIL.Image", "Pillow", (10,1)),
-                                    ("yaml", "PyYAML", (6,0)),
-                                    ("numpy", "numpy", (1,24))):
+    for name, package, minimum in (
+        ("PIL.Image", "Pillow", (10, 1)),
+        ("yaml", "PyYAML", (6, 0)),
+        ("numpy", "numpy", (1, 24)),
+    ):
         try:
             version = importlib.import_module(name.split(".")[0]).__version__
             importlib.import_module(name)
@@ -56,15 +59,27 @@ def discover(root, match="", limit=100):
                     if b"RectTransform:" not in stream.read(262144):
                         continue
                 slug = "".join(c if c.isalnum() else "_" for c in file.stem)[:45]
-                cases.append(dict(id="ui_"+slug+"_"+hashlib.sha256(rel.encode()).hexdigest()[:10], host=rel))
+                cases.append(
+                    dict(
+                        id="ui_"
+                        + slug
+                        + "_"
+                        + hashlib.sha256(rel.encode()).hexdigest()[:10],
+                        host=rel,
+                    )
+                )
     if not cases:
-        raise ValueError("No matching text uGUI prefabs. Try another --match or supply --manifest")
+        raise ValueError(
+            "No matching text uGUI prefabs. Try another --match or supply --manifest"
+        )
     return cases, fonts
 
 
 def startup(argv):
     info = environment()
-    if info["errors"] or (argv == ["doctor"] and not Path("viewportatlas.local.json").exists()):
+    if info["errors"] or (
+        argv == ["doctor"] and not Path("viewportatlas.local.json").exists()
+    ):
         if info["errors"]:
             info["requirements"] = str(Path(__file__).with_name("requirements.txt"))
         print(json.dumps(info))

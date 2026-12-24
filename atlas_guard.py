@@ -1,4 +1,5 @@
 """Reject project writes, linked artifact trees and unbounded frame plans."""
+
 from pathlib import Path
 import os
 
@@ -19,13 +20,18 @@ def protect(root, target, tree=False):
             files = set(files)
             for name in [*dirs, *files]:
                 child = Path(base) / name
-                if child.is_symlink() or child.resolve() != child or (
-                    name in files and child.stat().st_nlink > 1
+                if (
+                    child.is_symlink()
+                    or child.resolve() != child
+                    or (name in files and child.stat().st_nlink > 1)
                 ):
                     raise ValueError("Linked artifact refused")
     return dest
 
 
 def budget(count, sizes):
-    if count * len(sizes) > 4096 or count * sum(w*h for w,h in sizes) > 4_000_000_000:
+    if (
+        count * len(sizes) > 4096
+        or count * sum(w * h for w, h in sizes) > 4_000_000_000
+    ):
         raise ValueError("Frame budget exceeded. Split the suite or reduce resolutions")

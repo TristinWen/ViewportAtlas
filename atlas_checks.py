@@ -84,8 +84,10 @@ def detect(frame, w, h, options):
         # A recycled row wholly beyond a scrolling viewport is expected.
         sx, sy = n.get("scrollAxes", (False, False))
         l, t, r, cb = n.get("clip", (0, 0, w, h))
-        if not options.get("includeMasked") and min(a, b) > 0 and (
-            (sx and (x >= r or x+a <= l)) or (sy and (y >= cb or y+b <= t))
+        if (
+            not options.get("includeMasked")
+            and min(a, b) > 0
+            and ((sx and (x >= r or x + a <= l)) or (sy and (y >= cb or y + b <= t)))
         ):
             continue
 
@@ -356,6 +358,7 @@ def review(output, options, verify=False, force=False):
         (output / i["case"] / i["size"] / i["crop"] for i in issues if "crop" in i),
     )
     from atlas_report import publish
+
     html = publish(output, rows, list(groups.values()))
     changes = {}
     if verify:

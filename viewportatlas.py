@@ -5,8 +5,10 @@ import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
 if __name__ == "__main__" and sys.argv[1:2] == ["doctor"]:
     from atlas_setup import startup
+
     startup(sys.argv[1:])
 from PIL import Image
 from atlas_quality import confidence
@@ -44,6 +46,7 @@ def run(args, index=None):
     if args.expand and not args.reference:
         raise ValueError("Expand requires a reference size")
     from atlas_guard import protect, budget
+
     protect(root, args.output)
     budget(1, args.size)
     if args.command == "batch":
@@ -161,7 +164,11 @@ def run(args, index=None):
                     path=str(path),
                     warnings=warnings,
                     nodes=nodes,
-                    **(dict(quality=confidence(nodes, warnings)) if args.command=="render" else {}),
+                    **(
+                        dict(quality=confidence(nodes, warnings))
+                        if args.command == "render"
+                        else {}
+                    ),
                 )
             )
 
@@ -201,7 +208,8 @@ def compact_results(rows, report):
 
 if __name__ == "__main__":
     from atlas_project import COMMANDS, main as project_main
-    if len(sys.argv)>1 and sys.argv[1] in COMMANDS:
+
+    if len(sys.argv) > 1 and sys.argv[1] in COMMANDS:
         project_main()
         raise SystemExit(0)
     if sys.argv[1:2] == ["suite"]:
@@ -210,7 +218,10 @@ if __name__ == "__main__":
         del sys.argv[1]
         main()
         raise SystemExit(0)
-    parser = argparse.ArgumentParser(description=__doc__, epilog='Other commands (use COMMAND --help): suite, ' + ', '.join(COMMANDS))
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Other commands (use COMMAND --help): suite, " + ", ".join(COMMANDS),
+    )
     parser.add_argument("command", choices=["capture", "render", "batch"])
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--host", required=True)
@@ -244,6 +255,7 @@ if __name__ == "__main__":
     try:
         if args.summary:
             from atlas_guard import protect
+
             report = protect(args.root, args.summary)
             if (
                 report.suffix.lower() != ".json"

@@ -90,6 +90,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
         raise ValueError("batch size must be 1..128")
     root = root.resolve()
     from atlas_guard import protect, budget
+
     output = protect(root, output, tree=True)
     if any(output.is_relative_to(root / d) for d in ("Assets", "Packages")):
         raise ValueError("Use an output folder outside project assets")
@@ -209,11 +210,14 @@ def _run(root, manifest, output, backend, chunk, force, pool):
         commit()
     index.flush_index()
     from project_rules import save
+
     save(output / "failures.json", failures)
     if failures:
         save(output / "partial.json", rows)
-        raise ValueError(f"{len(failures)} failed, {len(rows)} completed. "
-                         f"Baseline unchanged. See {output / 'failures.json'}. First: {failures[0]}")
+        raise ValueError(
+            f"{len(failures)} failed, {len(rows)} completed. "
+            f"Baseline unchanged. See {output / 'failures.json'}. First: {failures[0]}"
+        )
     batches = 0
     for offset in range(0, len(native), chunk):
         from native_batch import capture_batch
@@ -311,7 +315,9 @@ def _run(root, manifest, output, backend, chunk, force, pool):
     return dict(
         frames=len(rows),
         offlineRendered=drawn,
-        reviewFrames=sum(row.get("quality", {}).get("needsReview", False) for row in rows),
+        reviewFrames=sum(
+            row.get("quality", {}).get("needsReview", False) for row in rows
+        ),
         unityCaptured=len(native),
         cacheHits=cache.hits,
         editorBatches=batches,

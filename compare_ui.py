@@ -13,24 +13,32 @@ CLEAR = (33, 46, 61)
 def structural_similarity(left, right, box):
     """Mean luminance SSIM on non-overlapping 8x8 windows including edge blocks."""
     import numpy as np
+
     x, y, right_edge, bottom = box
     total = count = 0
     for top in range(y, bottom, 256):
         area = (x, top, right_edge, min(top + 256, bottom))
+
         def blocks(image):
             a = np.asarray(image.crop(area).convert("L"), dtype=np.float64)
             a = np.pad(a, [(0, -n % 8) for n in a.shape], mode="edge")
-            return a.reshape(a.shape[0]//8, 8, -1, 8)
+            return a.reshape(a.shape[0] // 8, 8, -1, 8)
+
         a, b = blocks(left), blocks(right)
+
         def avg(z):
-            return z.mean(axis=(1,3))
+            return z.mean(axis=(1, 3))
+
         u, v = avg(a), avg(b)
         c1, c2 = 2.55**2, 7.65**2
-        scores = ((2*u*v+c1)*(2*(avg(a*b)-u*v)+c2) /
-                  ((u*u+v*v+c1)*(avg(a*a+b*b)-u*u-v*v+c2)))
+        scores = (
+            (2 * u * v + c1)
+            * (2 * (avg(a * b) - u * v) + c2)
+            / ((u * u + v * v + c1) * (avg(a * a + b * b) - u * u - v * v + c2))
+        )
         total += scores.sum()
         count += scores.size
-    return round(float(total/count), 5)
+    return round(float(total / count), 5)
 
 
 def delta_stats(native, offline):
