@@ -8,6 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from atlas_suite import read
+import atlas_relations as relations
 from frame_cache import key
 from output_retention import retain
 from project_rules import save
@@ -164,18 +165,36 @@ def digest(path):
 
 def identity(item):
     return tuple(
-        item.get(k) for k in ("case", "size", "kind", "path", "fileID", "otherID")
+        item.get(k)
+        for k in (
+            "case",
+            "size",
+            "kind",
+            "path",
+            "fileID",
+            "otherID",
+            "other",
+            "relation",
+        )
     )
 
 
 def review(output, options, verify=False, force=False):
     output = output.resolve()
-    version = key([digest(Path(__file__)), options])
+    version = key([digest(Path(__file__)), digest(Path(relations.__file__)), options])
+    for field, default in (("driftTolerance", 3), ("stretchRatio", 1.25)):
+        value = options.get(field, default)
+        if type(value) not in (float, int) or not value >= (
+            1 if field == "stretchRatio" else 0
+        ):
+            raise ValueError("Invalid " + field)
     checked = 0
     baseline = output / "verified.json"
     prior = read(baseline) if verify and baseline.exists() else None
     rows = read(output / "suite.json")
     issues = []
+    prepared = []
+    batches = defaultdict(dict)
     for row in rows:
         size = f"{row['width']}x{row['height']}"
         folder = output / row["case"] / size
@@ -187,7 +206,34 @@ def review(output, options, verify=False, force=False):
         outputs = [digest(folder / ("offline." + ext)) for ext in ("png", "json")]
         if outputs != read(folder / "offline.stamp")["outputs"]:
             raise ValueError("Invalid preview, run verify")
-        signature = key([version, outputs, size])
+        layout = options.get("layoutGroups", {}).get(
+            size, "landscape" if row["width"] >= row["height"] else "portrait"
+        )
+        batch = (row["case"], layout)
+        prepared.append((row, size, folder, outputs, batch))
+        if not layout:
+            continue
+        file = folder / "relations.json"
+        mark = key([version, outputs[1], size])
+        try:
+            snapshot = read(file)
+            nodes = snapshot["nodes"]
+            valid = snapshot["signature"] == key([mark, nodes])
+        except (OSError, ValueError, KeyError, TypeError):
+            valid = False
+        if force or not valid:
+            nodes = relations.profile(
+                read(folder / "offline.json")["nodes"],
+                row["width"],
+                row["height"],
+                options,
+            )
+            save(file, dict(nodes=nodes, signature=key([mark, nodes])))
+        batches[batch][size] = nodes
+    comparisons = {k: relations.compare(v, options) for k, v in batches.items()}
+    for row, size, folder, outputs, batch in prepared:
+        drift = comparisons.get(batch, {}).get(size, [])
+        signature = key([version, outputs, size, drift])
         cache = folder / "checks.json"
         try:
             record = read(cache)
@@ -209,7 +255,7 @@ def review(output, options, verify=False, force=False):
         if force or not valid:
             checked += 1
             frame = read(folder / "offline.json")
-            items = detect(frame, row["width"], row["height"], options)
+            items = detect(frame, row["width"], row["height"], options) + drift
             evidence(folder, items)
             for item in items:
                 if "crop" in item:
