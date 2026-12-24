@@ -87,3 +87,19 @@ class GroupTests(unittest.TestCase):
         )
         self.assertGreater(dims["m_PreferredWidth"], 20)
         self.assertNotIn("m_PreferredHeight", dims)
+
+    def test_wrap_preferred_height_at_explicit_width(self):
+        from offline_ui import preferred_text
+
+        element = preferred_text(
+            dict(m_text="Long label " * 8, m_fontSize=20),
+            dict(m_SizeDelta=dict(x=0, y=0)),
+            dict(m_PreferredWidth=120),
+            {},
+            1,
+            None,
+            [],
+            "label",
+        )
+        self.assertEqual(element["m_PreferredWidth"], 120)
+        self.assertGreater(element["m_PreferredHeight"], 40)

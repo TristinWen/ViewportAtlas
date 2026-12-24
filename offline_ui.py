@@ -64,7 +64,15 @@ def preferred_text(label, rect, element, group, scale, font, warnings, path):
     _, px, lines, lengths = measure_lines(
         label, float("inf"), scale, font, warnings, path
     )
-    preferred = max(lengths), px + line_step(label, px) * (len(lines) - 1)
+    width = max(lengths)
+    constraint = element.get("m_PreferredWidth", -1)
+    if constraint < 0:
+        constraint = rect["m_SizeDelta"]["x"]
+    if 1 in missing and constraint > 0 and constraint * scale < width:
+        _, px, lines, _ = measure_lines(
+            label, constraint * scale, scale, font, warnings, path
+        )
+    preferred = width, px + line_step(label, px) * (len(lines) - 1)
     element = element.copy()
     for axis in missing:
         element[("m_PreferredWidth", "m_PreferredHeight")[axis]] = (
@@ -441,6 +449,97 @@ class Preview:
                     self.linear,
                 )
 
+        measured = {}
+
+        def group_entries(self, obj, rect, values, path):
+            token = (id(self), obj, id(values))
+            if token in measured:
+                if measured[token] is None:
+                    raise ValueError("Cyclic layout group")
+                return measured[token]
+            measured[token] = None
+            children = rect.get("m_Children") or []
+            rows = self.repeaters.get(obj)
+            instances = instances_by_host.get((id(self), obj), ())
+            entries = []
+            for child in children:
+                target = self.rects.get(child["fileID"])
+                if target:
+                    key = target["m_GameObject"]["fileID"]
+                    element = self.elements.get(key, {})
+                    if self.objects[key].get("m_IsActive", 1) and not element.get(
+                        "m_IgnoreLayout"
+                    ):
+                        if key in self.texts and "m_CellSize" not in self.groups[obj]:
+                            label = self.texts[key]
+                            if key in values:
+                                label = dict(label, m_text=str(values[key]))
+                            element = preferred_text(
+                                label,
+                                target,
+                                element,
+                                self.groups[obj],
+                                scale,
+                                self.font,
+                                warnings,
+                                path,
+                            )
+                        elif (
+                            key in self.groups and "m_CellSize" not in self.groups[obj]
+                        ):
+                            nested = group_entries(
+                                self,
+                                key,
+                                target,
+                                values,
+                                path + "/" + self.objects[key]["m_Name"],
+                            )
+                            element = element.copy()
+                            for axis, field in enumerate(("Width", "Height")):
+                                prop = "m_Preferred" + field
+                                if (
+                                    self.groups[obj].get("m_ChildControl" + field, 1)
+                                    and target["m_SizeDelta"]["xy"[axis]] <= 0
+                                    and element.get(prop, -1) < 0
+                                ):
+                                    element[prop] = nested[1][axis]
+                        elif (
+                            self.images.get(key)
+                            and "m_CellSize" not in self.groups[obj]
+                        ):
+                            img = self.images[key][0]
+                            asset = values.get(
+                                key, img.get("preview_image")
+                            ) or self.paths.get(img.get("m_Sprite", {}).get("guid"))
+                            element = preferred_image(
+                                asset,
+                                img,
+                                target,
+                                element,
+                                self.groups[obj],
+                                self.scaler.get("m_ReferencePixelsPerUnit", 100),
+                            )
+                        entries.append((key, target, element))
+            if rows:
+                row, items = rows
+                element = row.elements.get(row.root["m_GameObject"]["fileID"], {})
+                entries.extend((str(i), row.root, element) for i in range(len(items)))
+            for slot, instance in instances:
+                child_id = instance.root["m_GameObject"]["fileID"]
+                elem = instance.elements.get(child_id, {})
+                if not elem.get("m_IgnoreLayout"):
+                    entries.append((slot, instance.root, elem))
+            dimensions = fit_group(
+                self.groups[obj],
+                entries,
+                (0, 0, 0, 0),
+                dict(x=0, y=0),
+                dict(m_HorizontalFit=2, m_VerticalFit=2),
+                scale,
+            )
+            measured[token] = (entries, tuple(d / scale for d in dimensions[2:]))
+            return measured[token]
+
         def visit(
             self,
             rect,
@@ -508,60 +607,9 @@ class Preview:
             rows = self.repeaters.get(obj)
             children = rect.get("m_Children") or []
             if obj in self.groups:
-                entries = []
-                for child in children:
-                    target = self.rects.get(child["fileID"])
-                    if target:
-                        key = target["m_GameObject"]["fileID"]
-                        element = self.elements.get(key, {})
-                        if self.objects[key].get("m_IsActive", 1) and not element.get(
-                            "m_IgnoreLayout"
-                        ):
-                            if (
-                                key in self.texts
-                                and "m_CellSize" not in self.groups[obj]
-                            ):
-                                label = self.texts[key]
-                                if key in values:
-                                    label = dict(label, m_text=str(values[key]))
-                                element = preferred_text(
-                                    label,
-                                    target,
-                                    element,
-                                    self.groups[obj],
-                                    scale,
-                                    self.font,
-                                    warnings,
-                                    path,
-                                )
-                            elif (
-                                self.images.get(key)
-                                and "m_CellSize" not in self.groups[obj]
-                            ):
-                                img = self.images[key][0]
-                                asset = values.get(
-                                    key, img.get("preview_image")
-                                ) or self.paths.get(img.get("m_Sprite", {}).get("guid"))
-                                element = preferred_image(
-                                    asset,
-                                    img,
-                                    target,
-                                    element,
-                                    self.groups[obj],
-                                    self.scaler.get("m_ReferencePixelsPerUnit", 100),
-                                )
-                            entries.append((key, target, element))
+                entries, _ = group_entries(self, obj, rect, values, path)
                 if rows:
                     row, items = rows
-                    element = row.elements.get(row.root["m_GameObject"]["fileID"], {})
-                    entries.extend(
-                        (str(i), row.root, element) for i in range(len(items))
-                    )
-                for slot, instance in instances:
-                    child_id = instance.root["m_GameObject"]["fileID"]
-                    elem = instance.elements.get(child_id, {})
-                    if not elem.get("m_IgnoreLayout"):
-                        entries.append((slot, instance.root, elem))
                 box = fit_group(
                     self.groups[obj],
                     entries,
