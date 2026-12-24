@@ -1,0 +1,13 @@
+{
+  "reference": "480x800",
+  "sizes": [
+    "480x800",
+    "960x540"
+  ],
+  "cases": [
+    {
+      "id": "orbit",
+      "host": "Assets/Orbit.prefab"
+    }
+  ]
+}
