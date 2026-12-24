@@ -9,9 +9,9 @@ class Rules(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.enterContext(
-            patch.dict(os.environ, VIEWPORTATLAS_HOME=str(self.root / "cache"))
-        )
+        env = patch.dict(os.environ, VIEWPORTATLAS_HOME=str(self.root / "cache"))
+        env.start()
+        self.addCleanup(env.stop)
         self.src = self.root / "Assets/Test.cs"
         self.src.parent.mkdir()
         self.src.write_text("RectTransform rect;")
