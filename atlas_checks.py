@@ -29,6 +29,7 @@ def detect(frame, w, h, options):
             warnings[path].add("texture-unresolved")
     issues = []
     groups = defaultdict(list)
+    buttons = defaultdict(list)
     for n in frame["nodes"]:
         path = n["path"]
         if (
@@ -50,9 +51,55 @@ def detect(frame, w, h, options):
         tmp = n.get("tmp")
         if tmp and tmp.get("overflowFlag"):
             add("text-overflow", excess=tmp["excess"])
-        if n.get("masked") and not options.get("includeMasked"):
+        sx, sy = n.get("scrollAxes", (False, False))
+        l, t, r, cb = n.get("clip", (0, 0, w, h))
+        visible = (max(l, x), max(t, y), min(r, x + a), min(cb, y + b))
+        if n.get("interactive"):
+            losses = [
+                max(0, l - x, x + a - r) if not sx else 0,
+                max(0, t - y, y + b - cb) if not sy else 0,
+            ]
+            if (
+                n.get("clip")
+                and max(losses) > tolerance
+                and x >= 0
+                and y >= 0
+                and x + a <= w
+                and y + b <= h
+            ):
+                add("control-clipped", clip=n["clip"], pixels=max(losses))
+            left, top, right, bottom = visible
+            area = max(0, right - left) * max(0, bottom - top)
+            if area and area < w * h * 0.65:
+                peers = buttons[path.rpartition("/")[0]]
+                for other, (ol, ot, orr, ob), oa in peers:
+                    dx = min(right, orr) - max(left, ol)
+                    dy = min(bottom, ob) - max(top, ot)
+                    if min(dx, dy) > tolerance and dx * dy >= 0.15 * min(area, oa):
+                        add(
+                            "control-overlap",
+                            other=other["path"],
+                            otherID=other["fileID"],
+                            fraction=round(dx * dy / min(area, oa), 3),
+                        )
+                peers.append((n, visible, area))
+        if n.get("sourceSize") and min(a, b) >= 16 and a * b < w * h * 0.5:
+            sw, sh = n["sourceSize"]
+            if min(sw, sh) >= 16 and 0.95 <= sw / sh <= 1.05:
+                ratio = (a / b) / (sw / sh)
+                if max(ratio, 1 / ratio) > options.get("stretchRatio", 1.25):
+                    add(
+                        "image-stretch",
+                        sourceSize=n["sourceSize"],
+                        factor=round(max(ratio, 1 / ratio), 3),
+                    )
+        if (
+            n.get("masked")
+            and not options.get("includeMasked")
+            and not n.get("interactive")
+        ):
             continue
-        excess = max(-x, -y, x + a - w, y + b - h)
+        excess = max(0 if sx else max(-x, x + a - w), 0 if sy else max(-y, y + b - h))
         if excess > tolerance:
             add(
                 "offscreen"

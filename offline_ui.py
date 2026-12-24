@@ -709,6 +709,20 @@ class Preview:
                 )
 
                 def tinted(asset):
+                    if (
+                        "m_Sprite" in graphic
+                        and ref.get("fileID", 0) in (0, 21300000)
+                        and not graphic.get("m_Type")
+                        and not graphic.get("m_PreserveAspect")
+                        and obj not in self.stencils
+                        and not matrix[1]
+                        and not matrix[3]
+                    ):
+                        sizes = self.index.texture_sizes
+                        if asset not in sizes:
+                            with Image.open(asset) as source:
+                                sizes[asset] = source.size
+                        node["sourceSize"] = sizes[asset]
                     pixels = sample(asset)
                     if color == (255, 255, 255, 255):
                         return pixels

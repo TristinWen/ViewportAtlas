@@ -23,6 +23,7 @@ class AssetIndex:
             self.rules.scan()
         self.paths = {}
         self.blocks = OrderedDict()
+        self.texture_sizes = {}
         self.samples = OrderedDict()
         self.sample_bytes = 0
         self.ledger = None
