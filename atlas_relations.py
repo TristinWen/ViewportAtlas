@@ -73,6 +73,11 @@ def compare(samples, options):
         if not first["control"]:
             continue
         for axis in (0, 1):
+            # A centered panel translates by half the canvas size change.
+            # Only waive edge checks on axes with a stable center-relative offset.
+            centered = [u[axis] + (u[axis + 2] - u[axis + 4]) / 2 for u in units]
+            if max(centered) - min(centered) <= tol:
+                continue
             for far in (False, True):
                 offsets = [
                     u[axis + 4] - u[axis] - u[axis + 2] if far else u[axis]

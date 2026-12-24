@@ -75,3 +75,14 @@ class AdaptationTests(unittest.TestCase):
             self.assertFalse(self.detect(a, b))
         b["inkRect"] = [26, 20, 15, 20]
         self.assertEqual(self.detect(a, b)[0]["kind"], "text-overlap")
+
+    def test_centered_panel_margins_and_true_drift(self):
+        samples = {
+            str(w): profile([control("close", w // 2 + 90)], w, 600, {})
+            for w in (300, 310, 500)
+        }
+        # Two widths need identical margins for the outlier rule.
+        samples["310"] = profile([control("close", 241)], 302, 610, {})
+        self.assertFalse(compare(samples, {}))
+        samples["500"] = profile([control("close", 300)], 500, 600, {})
+        self.assertEqual(compare(samples, {})["500"][0]["relation"], "right")
