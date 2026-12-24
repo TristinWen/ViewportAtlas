@@ -1,6 +1,10 @@
+"""Optional legacy adapter. Machine-specific paths stay outside the repository."""
+import json
+import os
 from pathlib import Path
-PROJECTS = {
-    'Hometown': Path('D:/Hometown/Hometown/Hometown.Unity'),
-    'LoveHouse': Path('D:/LoveHouse/LoveHouse.Unity'),
-    'ChatRoom': Path('D:/ChatRoom/ChatRoom.Unity')
-}
+
+location = Path(os.environ.get("VIEWPORTATLAS_HOME", Path.home()/".viewportatlas"))
+config = location / "libra-projects.json"
+PROJECTS = {key: Path(path).resolve() for key, path in (
+    json.loads(config.read_text("utf-8-sig")) if config.is_file() else {}
+).items()}

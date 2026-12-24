@@ -26,14 +26,16 @@ def workspace(args):
     name=args.adapter
     if name=='auto':
         name='libra'
-        if root:
+        if root and not (Path(__file__).parent/'libra/projects.py').exists():
+            name='ugui'
+        elif root:
             from .libra.projects import PROJECTS as configured
             if root not in configured.values():name='ugui'
     adapter=adapter_for({'adapter':name})
     if name=='libra':
         if args.config:raise ValueError('--config requires ugui')
         if root and root not in adapter.PROJECTS.values():
-            raise ValueError('Configure the project in adapters/libra/projects.py or use --adapter ugui')
+            raise ValueError('Configure the project in ~/.viewportatlas/libra-projects.json or use --adapter ugui')
         PROJECTS.update(adapter.PROJECTS)
         rules=adapter.rules()
         if root and hasattr(args,'project'):
