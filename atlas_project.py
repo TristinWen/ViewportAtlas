@@ -5,6 +5,7 @@ from pathlib import Path
 from atlas_suite import read, execute
 from viewportatlas import size
 from project_rules import save
+from atlas_setup import environment, locate, discover, DEFAULT_SIZES
 
 COMMANDS = ("init", "doctor", "scan", "inspect", "preview", "check", "verify")
 
@@ -41,6 +42,20 @@ def run(a):
     if a.command == "init":
         if file.exists():
             raise ValueError("Config already exists")
+        a.root = locate(a.root)
+        if a.manifest is None:
+            from viewportatlas import size
+            sizes = a.size or DEFAULT_SIZES
+            for value in sizes:
+                size(value)
+            a.manifest = file.with_suffix(".suite.json")
+            if a.manifest.exists() or a.manifest == file:
+                raise ValueError("Choose a fresh config and suite path")
+            for target in (file, a.manifest.resolve(), a.output.resolve()):
+                if any(target.is_relative_to(a.root / k) for k in ("Assets", "Packages", "ProjectSettings")):
+                    raise ValueError("Keep generated files outside project assets")
+            cases, fonts = discover(a.root, a.match, a.limit)
+            save(a.manifest, dict(sizes=sizes, cases=cases, fonts=fonts))
         config = dict(
             root=str(a.root.resolve()),
             output=str(a.output.resolve()),
@@ -59,7 +74,7 @@ def run(a):
     if a.command == "init":
         save(file, config)
     if a.command in ("init", "doctor"):
-        return dict(config=str(file), **summary)
+        return dict(config=str(file), manifest=str(manifest), **environment(), **summary)
     if a.command == "scan":
         paths = sorted(
             p.relative_to(root).as_posix()
@@ -110,8 +125,12 @@ def main():
         p = sub.add_parser(cmd)
         p.add_argument("--config", type=Path, default=Path("viewportatlas.local.json"))
         if cmd == "init":
-            for k in ("root", "manifest", "output"):
-                p.add_argument("--" + k, type=Path, required=True)
+            p.add_argument("--root", type=Path, default=Path.cwd())
+            p.add_argument("--manifest", type=Path)
+            p.add_argument("--output", type=Path, default=Path("viewportatlas-output"))
+            p.add_argument("--match", default="")
+            p.add_argument("--limit", type=int, default=100)
+            p.add_argument("--size", action="append")
         if cmd in ("scan", "inspect"):
             p.add_argument("--match", default="")
         if cmd == "inspect":

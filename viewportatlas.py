@@ -5,6 +5,9 @@ import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+if __name__ == "__main__" and sys.argv[1:2] == ["doctor"]:
+    from atlas_setup import startup
+    startup(sys.argv[1:])
 from PIL import Image
 
 
