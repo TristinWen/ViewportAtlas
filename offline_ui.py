@@ -91,6 +91,8 @@ class Preview:
         self.aspects = {}
         self.stencils = {}
         self.scrolls = {}
+        self.scroll_axes = {}
+        self.blocked = set()
         self.scroll_positions = {}
         self.controls = {}
         self.components = {}
@@ -114,6 +116,10 @@ class Preview:
                 self.canvases[data["m_GameObject"]["fileID"]] = data
             elif kind == "CanvasGroup":
                 if data.get("m_Enabled", 1):
+                    if not data.get("m_Interactable", 1) or not data.get(
+                        "m_BlocksRaycasts", 1
+                    ):
+                        self.blocked.add(data["m_GameObject"]["fileID"])
                     self.opacity[data["m_GameObject"]["fileID"]] = (
                         data.get("m_Alpha", 1),
                         bool(data.get("m_IgnoreParentGroups", 0)),
@@ -142,6 +148,12 @@ class Preview:
                 self.groups[obj] = data
             elif "m_Viewport" in data and "m_Content" in data:
                 self.scrolls[obj] = data
+                content = self.rects.get(data["m_Content"].get("fileID"))
+                if content:
+                    self.scroll_axes[content["m_GameObject"]["fileID"]] = tuple(
+                        bool(data.get(field, 1))
+                        for field in ("m_Horizontal", "m_Vertical")
+                    )
             elif "m_FillRect" in data or "m_TargetGraphic" in data or "m_IsOn" in data:
                 self.controls[obj] = data
             elif "m_VerticalFit" in data:
@@ -213,6 +225,7 @@ class Preview:
         state = fields.get(
             "state", "normal" if data.get("m_Interactable", 1) else "disabled"
         )
+        data["_disabled"] = state == "disabled"
         if target is not None and data.get("m_Transition") == 1 and "m_Colors" in data:
             tint(data, target, state)
         elif (
@@ -441,6 +454,9 @@ class Preview:
             inherited,
             matrix,
             order,
+            scroll=(False, False),
+            blocked=False,
+            stencil_bounds=None,
         ):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
@@ -455,6 +471,7 @@ class Preview:
                 if prefix and component.get("m_OverrideSorting"):
                     order = component.get("m_SortingOrder", 0)
                     masks = ()
+                    stencil_bounds = None
                     clip = (0, 0, w, h)
                 if component.get("m_SortingLayerID"):
                     warnings.append(
@@ -569,10 +586,38 @@ class Preview:
             region = envelope(matrix, left, top, rw, rh)
             node = dict(path=path, fileID=str(obj), rect=region)
             nodes.append(node)
+            if not prefix:
+                node["canvasScale"] = scale
+            if obj in self.scroll_axes:
+                scroll = tuple(a or b for a, b in zip(scroll, self.scroll_axes[obj]))
+            if any(scroll):
+                node["scrollAxes"] = scroll
+            if obj in self.groups:
+                group = self.groups[obj]
+                node["layout"] = (
+                    "grid"
+                    if "m_CellSize" in group
+                    else (
+                        "horizontal"
+                        if group.get("m_Script", {}).get("guid") == HORIZONTAL
+                        else "vertical"
+                    )
+                )
             if obj in self.texts or self.images.get(obj):
                 node["graphic"] = "text" if obj in self.texts else "image"
-                if masks or tuple(clip) != (0, 0, w, h):
+                graphics = [self.texts[obj]] if obj in self.texts else self.images[obj]
+                if all(g.get("m_Maskable", 1) for g in graphics) and (
+                    masks or tuple(clip) != (0, 0, w, h)
+                ):
                     node["masked"] = True
+                    node["clip"] = list(clip)
+                    if stencil_bounds:
+                        node["clip"] = [
+                            op(a, b)
+                            for op, a, b in zip(
+                                (max, max, min, min), clip, stencil_bounds
+                            )
+                        ]
             if matrix[0] * matrix[4] == matrix[1] * matrix[3]:
                 return
             if obj in self.texts:
@@ -583,6 +628,15 @@ class Preview:
                 ]
             group_alpha, ignore = self.opacity.get(obj, (1, False))
             alpha = group_alpha if ignore else inherited * group_alpha
+            blocked = (blocked and not ignore) or obj in self.blocked
+            if (
+                obj in self.controls
+                and not blocked
+                and not self.controls[obj].get("_disabled")
+                and node.get("graphic")
+                and any(g.get("m_RaycastTarget", 1) for g in graphics)
+            ):
+                node["interactive"] = True
             if alpha <= 0 or (
                 node.get("graphic") == "image"
                 and all(
@@ -715,6 +769,19 @@ class Preview:
                 emit(layer, left + dx, top + dy, label)
             if stencil is not None:
                 masks = (*masks, stencil)
+                mask, mx, my = stencil
+                l, t, r, b = mask.getbbox() or (0, 0, 0, 0)
+                extents = (mx + l, my + t, mx + r, my + b)
+                stencil_bounds = (
+                    extents
+                    if stencil_bounds is None
+                    else tuple(
+                        op(a, b)
+                        for op, a, b in zip(
+                            (max, max, min, min), extents, stencil_bounds
+                        )
+                    )
+                )
             elif obj in self.stencils:
                 warnings.append(path + ": no drawable Mask graphic")
             if obj in self.masks:
@@ -740,6 +807,9 @@ class Preview:
                         alpha,
                         matrix,
                         order,
+                        scroll,
+                        blocked,
+                        stencil_bounds,
                     )
                 else:
                     warnings.append(path + ": unresolved child")
@@ -759,6 +829,9 @@ class Preview:
                         alpha,
                         matrix,
                         order,
+                        scroll,
+                        blocked,
+                        stencil_bounds,
                     )
 
             for slot, instance in instances:
@@ -775,6 +848,9 @@ class Preview:
                     alpha,
                     matrix,
                     order,
+                    scroll,
+                    blocked,
+                    stencil_bounds,
                 )
 
         visit(
