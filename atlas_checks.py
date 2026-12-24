@@ -173,7 +173,7 @@ def detect(frame, w, h, options):
         ):
             add("text-width", excess=tmp["excess"])
         for kind in sorted(warnings[path]):
-            if kind != "text-overflow" or not (tmp and tmp.get("overflowFlag")):
+            if kind != "text-overflow" or not tmp:
                 add(kind)
         if n["graphic"] == "text":
             ink = n.get("inkRect", n["rect"])
