@@ -355,6 +355,8 @@ def review(output, options, verify=False, force=False):
         "checks",
         (output / i["case"] / i["size"] / i["crop"] for i in issues if "crop" in i),
     )
+    from atlas_report import publish
+    html = publish(output, rows, list(groups.values()))
     changes = {}
     if verify:
         current = {identity(i): i for i in issues}
@@ -395,6 +397,7 @@ def review(output, options, verify=False, force=False):
         save(baseline, issues)
     return dict(
         **changes,
+        html=html,
         checked=checked,
         frames=len(rows),
         groups=len(groups),
