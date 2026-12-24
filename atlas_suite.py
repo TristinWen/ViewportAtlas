@@ -105,6 +105,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
     signatures = {}
     deps = {}
     drawn = 0
+    failures = []
     used = set()
     for case in config["cases"]:
         name = case["id"]
@@ -169,15 +170,24 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 folder, "unity", signature
             )
             row.update(offlineRendered=need_off, unityCaptured=need_live)
-            if (need_off or need_live) and preview is None:
-                preview = Preview(root, prefab, index=index)
-                preview.configure(data)
+            try:
+                if (need_off or need_live) and preview is None:
+                    preview = Preview(root, prefab, index=index)
+                    preview.configure(data)
+                if need_off:
+                    ref = reference[::-1] if w >= h else reference
+                    im, warnings, nodes = preview.draw(
+                        w, h, fill, ref, int(h / ref[1] < w / ref[0]), background=CLEAR
+                    )
+            except Exception as exc:
+                if backend != "offline" or isinstance(exc, MemoryError):
+                    raise
+                rows.pop()
+                preview = None
+                failures.append(dict(case=name, size=f"{w}x{h}", error=str(exc)[:400]))
+                continue
             if need_off:
                 drawn += 1
-                ref = reference[::-1] if w >= h else reference
-                im, warnings, nodes = preview.draw(
-                    w, h, fill, ref, int(h / ref[1] < w / ref[0]), background=CLEAR
-                )
                 row["quality"] = confidence(nodes, warnings)
                 if len(pending) >= 2:
                     commit()
@@ -196,6 +206,12 @@ def _run(root, manifest, output, backend, chunk, force, pool):
     while pending:
         commit()
     index.flush_index()
+    from project_rules import save
+    save(output / "failures.json", failures)
+    if failures:
+        save(output / "partial.json", rows)
+        raise ValueError(f"{len(failures)} failed, {len(rows)} completed. "
+                         f"Baseline unchanged. See {output / 'failures.json'}. First: {failures[0]}")
     batches = 0
     for offset in range(0, len(native), chunk):
         from native_batch import capture_batch
