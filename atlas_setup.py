@@ -56,7 +56,21 @@ def discover(root, match="", limit=100):
                 fonts.append(rel)
             elif len(cases) < limit and match.casefold() in rel.casefold():
                 with file.open("rb") as stream:
-                    if b"RectTransform:" not in stream.read(262144):
+                    header = stream.read(262144)
+                    if b"RectTransform:" not in header:
+                        continue
+                    # A script-only container needs explicit composition.
+                    if len(header) < 262144 and not any(
+                        tag in header
+                        for tag in (
+                            b"CanvasRenderer:",
+                            b"PrefabInstance:",
+                            b"m_Sprite:",
+                            b"m_Texture:",
+                            b"m_text:",
+                            b"m_Text:",
+                        )
+                    ):
                         continue
                 slug = "".join(c if c.isalnum() else "_" for c in file.stem)[:45]
                 cases.append(
