@@ -14,6 +14,27 @@ from output_retention import retain
 from project_rules import save
 
 
+def classify(item):
+    kind = item["kind"]
+    if kind in ("offscreen", "collapsed", "control-clipped") and item.get(
+        "interactive"
+    ):
+        return "high", "geometry"
+    if kind in (
+        "bounds",
+        "offscreen",
+        "collapsed",
+        "control-overlap",
+        "text-overflow",
+        "texture-unresolved",
+    ):
+        return "medium", "estimate" if kind in (
+            "control-overlap",
+            "text-overflow",
+        ) else "geometry"
+    return "review", "comparison" if "relation" in item else "estimate"
+
+
 def detect(frame, w, h, options):
     tolerance = options.get("tolerance", 2)
     if not isinstance(tolerance, (int, float)) or tolerance < 0:
@@ -43,7 +64,14 @@ def detect(frame, w, h, options):
 
         def add(kind, **extra):
             issues.append(
-                dict(kind=kind, path=path, fileID=n["fileID"], rect=n["rect"], **extra)
+                dict(
+                    kind=kind,
+                    path=path,
+                    fileID=n["fileID"],
+                    rect=n["rect"],
+                    interactive=bool(n.get("interactive")),
+                    **extra,
+                )
             )
 
         if min(a, b) <= 0:
@@ -262,7 +290,9 @@ def review(output, options, verify=False, force=False):
                     item["sha256"] = digest(folder / item["crop"])
             save(cache, dict(signature=signature, items=items, checksum=key(items)))
         for item in items:
+            item["priority"], item["basis"] = classify(item)
             issues.append(dict(case=row["case"], size=size, **item))
+    issues.sort(key=lambda i: ("high", "medium", "review").index(i["priority"]))
     report = output / "issues.json"
     groups = {}
     for item in issues:
@@ -274,6 +304,13 @@ def review(output, options, verify=False, force=False):
                 kind=item["kind"],
                 path=item["path"],
                 fileID=item["fileID"],
+                priority=item["priority"],
+                basis=item["basis"],
+                **{
+                    k: item[k]
+                    for k in ("other", "otherID", "relation", "expected", "actual")
+                    if k in item
+                },
                 sizes=[],
             ),
         )
@@ -299,7 +336,18 @@ def review(output, options, verify=False, force=False):
                     delta["added"].append(item)
                 elif any(
                     item.get(f) != previous[k].get(f)
-                    for f in ("rect", "pixels", "sha256")
+                    for f in (
+                        "rect",
+                        "pixels",
+                        "sha256",
+                        "priority",
+                        "fraction",
+                        "clip",
+                        "expected",
+                        "actual",
+                        "excess",
+                        "factor",
+                    )
                 ):
                     delta["changed"].append(item)
             for k, item in previous.items():
@@ -321,5 +369,6 @@ def review(output, options, verify=False, force=False):
         groups=len(groups),
         issues=len(issues),
         kinds=dict(Counter(i["kind"] for i in issues)),
+        priority=dict(Counter(i["priority"] for i in groups.values())),
         report=str(report),
     )
