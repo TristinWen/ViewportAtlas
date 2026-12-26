@@ -63,3 +63,19 @@ class Constraints(TestCase):
                 results.extend((j,i) for j in index.peers(box, i) if j*20+45>i*20)
                 naive.extend((j,i) for j in range(i) if j*20+45>i*20)
             self.assertEqual(results, naive)
+
+    def test_reference_and_multiple_outliers(self):
+        from atlas_relations import compare, profile, outliers, layout_group
+        frames = {str(x):profile([node("a", x, interactive=True)],300,400,{}) for x in (10,40)}
+        self.assertEqual(compare(frames, {}),{})
+        self.assertEqual(compare(frames, dict(referenceSize="10"))["40"][0]["actual"],40)
+        self.assertEqual(len(outliers([20,10,10,40,10], 3)),2)
+        self.assertFalse(outliers([20,10,10,20], 3))
+        self.assertEqual(layout_group(dict(width=600,height=900), "600x900",
+            dict(breakpoints=[dict(group="wide",minWidth=600)])), "wide")
+
+    def test_probe_nonmonotonic(self):
+        from atlas_relations import minimize
+        result = minimize(lambda n: n in (3,4,8), 1, 9)
+        self.assertEqual((result["failed"], result["passed"], result["exhaustive"]),(3,2,True))
+        self.assertEqual(len(result["transitions"]),4)
