@@ -10,6 +10,7 @@ from viewportatlas import size
 from atlas_inputs import load_manifest
 from uuid import uuid4
 from atlas_quality import confidence, diagnostics
+from atlas_memory import MemoryBudget
 from atlas_devices import device_for
 from frame_cache import FrameCache, key, screen_data
 from offline_ui import Preview, AssetIndex
@@ -129,9 +130,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     pending = deque()
     compared = {}
     timings = Counter()
+    memory = MemoryBudget(tx.workers)
 
     def commit():
-        future, directory, signature, inputs = pending.popleft()
+        future, directory, signature, inputs, _ = pending.popleft()
         metrics = future.result()
         if metrics is not None:
             compared[directory] = metrics
@@ -281,6 +283,13 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             if need_live and tx.recover(cache, folder, "unity", signature):
                 need_live = False
             row.update(offlineRendered=need_off, unityCaptured=need_live)
+            if need_off and not tx.geometry:
+                # Reserve for the largest in-flight buffer before allocating a
+                # mixed-size frame. Pending jobs may include inline comparisons.
+                largest = max([w * h, *(job[-1] for job in pending)])
+                limit = memory.limit(largest, compare=backend == "both")
+                while len(pending) >= limit:
+                    commit()
             try:
                 tick = time.perf_counter()
                 if need_off and preview is None:
@@ -319,8 +328,6 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     warnings.extend(case["scenario"].get("warnings", []))
                 drawn += 1
                 row["quality"] = cache.quality[folder] = confidence(nodes, warnings)
-                if len(pending) >= max(1, min(tx.workers, 12000000 // (w * h))):
-                    commit()
                 stage = tx.stage(folder)
                 (stage / "offline.json").write_text(
                     json.dumps(
@@ -343,7 +350,8 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     continue
                 inline = backend == "both" and not need_live and w * h <= 8000000
                 future = pool.submit(encode_frame, im, stage, inline, folder)
-                pending.append((future, folder, signature, index.dependencies.copy()))
+                pending.append((future, folder, signature, index.dependencies.copy(), w * h))
+                del im
             elif backend != "unity":
                 row["quality"] = cache.quality[folder]
             if need_live:
@@ -515,7 +523,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
                 )
                 continue
-            if row["width"] * row["height"] > 8000000:
+            pixels = row["width"] * row["height"]
+            largest = max([pixels, *(job[0]["width"] * job[0]["height"] for job in comparisons)])
+            limit = min(2, memory.limit(largest, compare=True))
+            if pixels > 8000000 or limit == 1:
                 while comparisons:
                     finish_comparison()
                 metrics = compare_frame(
@@ -526,7 +537,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
                 )
             else:
-                if len(comparisons) >= 2:
+                while len(comparisons) >= limit:
                     finish_comparison()
                 comparisons.append(
                     (
@@ -561,6 +572,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             if hasattr(index, "render_cache_stats")
             else {},
             stageSeconds={k: round(v, 6) for k, v in timings.items()},
+            memory=memory.report(),
             hashSeconds=round(cache.hash_seconds, 5),
             hashBytes=cache.bytes_read,
             metadataHits=cache.records.hits,
