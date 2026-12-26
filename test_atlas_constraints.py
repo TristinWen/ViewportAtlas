@@ -87,3 +87,10 @@ class Constraints(TestCase):
         self.assertTrue(find([label],critical=["label"])[0]["critical"])
         label["inkRect"][0] = -4
         self.assertEqual(find([label])[0]["kind"],"bounds")
+
+    def test_fragment_touching_text_layer_edge(self):
+        label = dict(node("label",x=-10), graphic="text", rect=[-10,20,140,32],
+                     inkRect=[5,20,90,11], tmp=dict(fontPixels=32))
+        self.assertEqual([i["kind"] for i in find([label])], ["text-clipped"])
+        label["inkRect"][1] = 30
+        self.assertEqual(find([label]),[])

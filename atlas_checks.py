@@ -198,6 +198,14 @@ def detect(frame, w, h, options):
         excess = max(0 if sx else max(-x, x + a - w), 0 if sy else max(-y, y + b - h))
         # A padded text box can extend past the screen without losing any ink.
         ink = n.get("inkRect")
+        # A very short fragment touching a text edge may be a truncated line,
+        # even if all recorded ink lies inside the display.
+        font_pixels = (tmp or {}).get("fontPixels")
+        clipped_fragment = (ink and font_pixels and n.get("graphic")=="text"
+                            and ink[3] < font_pixels * .45 and ink[2] > font_pixels * 2
+                            and min(abs(ink[1]-y), abs(ink[1]+ink[3]-y-b)) <= 1)
+        if clipped_fragment and excess > tolerance:
+            add("text-clipped", source="text-layer", expected=font_pixels, actual=ink[3])
         ink_safe = (n["graphic"]=="text" and ink and not n.get("interactive")
                     and constraints.area(constraints.edges(ink)) > 0
                     and constraints.loss(dict(rect=ink), screen, "screen", (sx, sy))["pixels"] <= tolerance
