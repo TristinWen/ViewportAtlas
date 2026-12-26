@@ -42,17 +42,22 @@ def compare_frame(folder, height, image=None, original=None):
         ) as off,
         Image.open(source("unity.png")) as live,
     ):
+        from atlas_reference import canvas_mismatch, regions
+
+        offline = read(source("offline.json"))
+        receipt = read(source("unity.json"))
+        problem = canvas_mismatch(offline, receipt, off.size)
+        if problem:
+            raise ValueError(f"Frames are not comparable in {folder.name}: {problem}")
         diff, metrics = delta_stats(
             live if live.mode == "RGB" else live.convert("RGB"), off.convert("RGB")
         )
-        from atlas_reference import regions
-
-        nodes = read(source("offline.json"))["nodes"]
+        nodes = offline["nodes"]
         metrics["regions"] = regions(diff, nodes)
         diff.point(lambda v: min(255, v * 4)).save(folder / "diff.png")
     metrics.update(
         layout_stats(
-            read(source("unity.json")),
+            receipt,
             nodes,
             height,
         )
@@ -349,6 +354,15 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                         dict(
                             warnings=warnings,
                             nodes=nodes,
+                            canvas=dict(
+                                reference=nodes[0]
+                                .get("scaleInfo", {})
+                                .get("reference"),
+                                fillRoot=fill,
+                                scale=nodes[0]["canvasScale"],
+                            )
+                            if nodes and "canvasScale" in nodes[0]
+                            else None,
                             diagnostics=list(diagnostics(nodes, warnings)),
                         )
                     ),

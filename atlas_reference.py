@@ -5,6 +5,41 @@ from PIL import Image, ImageStat
 from project_rules import digest, save
 
 
+def canvas_mismatch(offline, live, size):
+    """Reject conflicting observations before generating a score or diff."""
+    expected = offline.get("canvas")
+    actual = live.get("editor")
+    if not expected:
+        # Legacy reference pairs still require the signed input comparison.
+        return None
+    if not isinstance(actual, dict) or actual.get("context") != "isolated-preview":
+        return "missing editor canvas receipt"
+    for field in ("reference", "fillRoot"):
+        if expected.get(field) is not None and expected[field] != actual.get(field):
+            return "different canvas " + field
+    scale = actual.get("scale")
+    if (
+        not isinstance(scale, (int, float))
+        or not math.isfinite(scale)
+        or scale <= 0
+        or not math.isclose(scale, expected["scale"], rel_tol=1e-5)
+    ):
+        return "different canvas scale"
+    if expected["fillRoot"]:
+        root = actual.get("rootSize")
+        if (
+            not isinstance(root, list)
+            or len(root) != 2
+            or not all(
+                isinstance(v, (int, float))
+                and math.isclose(v * scale, axis, abs_tol=1.0)
+                for v, axis in zip(root, size)
+            )
+        ):
+            return "different filled root dimensions"
+    return None
+
+
 def regions(diff, nodes):
     totals = {}
     for node in nodes:
@@ -104,7 +139,13 @@ def compare_saved(root, output, reference):
                         break
         if "reason" in record:
             continue
-        nodes = read(folder / "offline.json")["nodes"]
+        offline = read(folder / "offline.json")
+        live_receipt = read(capture / "unity.json")
+        error = canvas_mismatch(offline, live_receipt, (row["width"], row["height"]))
+        if error:
+            record["reason"] = error
+            continue
+        nodes = offline["nodes"]
         with (
             Image.open(capture / "unity.png") as live,
             Image.open(folder / "offline.png") as off,
@@ -116,7 +157,7 @@ def compare_saved(root, output, reference):
             target = folder / "reference-diff.png"
             diff.point(lambda v: min(255, v * 4)).save(target)
             files.append(target)
-        record.update(layout_stats(read(capture / "unity.json"), nodes, row["height"]))
+        record.update(layout_stats(live_receipt, nodes, row["height"]))
     report = output / "reference.json"
     save(report, records)
     retain(output, "reference", files)
