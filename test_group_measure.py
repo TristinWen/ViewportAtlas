@@ -92,3 +92,10 @@ class GroupMeasureTests(unittest.TestCase):
         self.assertNotEqual(first["a"], first["b"])
         with self.assertRaisesRegex(ValueError, "Duplicate item key"):
             view.configure(dict(composition=[dict(spec, key="b")]))
+
+    def test_redaction_uses_line_lengths_only(self):
+        self.view.texts["Title"]["m_text"] = "secret\r\nname"
+        node = self.view.draw(100, 300, True, geometry_only=True)[2][-1]
+        self.assertEqual(node["textLines"], [6, 4])
+        self.assertEqual(node["textLength"], 12)
+        self.assertNotIn("secret", str(node))

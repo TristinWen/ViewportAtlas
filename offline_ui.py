@@ -685,8 +685,16 @@ class Preview:
             if matrix[0] * matrix[4] == matrix[1] * matrix[3]:
                 return
             if obj in self.texts:
-                node["textHash"] = _identity(
-                    str(label.get("m_text", label.get("m_Text", "")))
+                content = str(label.get("m_text", label.get("m_Text", "")) or "")
+                node.update(
+                    textHash=_identity(content),
+                    textLength=len(content),
+                    textLines=[
+                        len(line)
+                        for line in content.replace("\r\n", "\n")
+                        .replace("\r", "\n")
+                        .split("\n")
+                    ],
                 )
                 node["requestedFontSize"] = label.get(
                     "m_fontSize", label.get("m_FontData", {}).get("m_FontSize", 14)
