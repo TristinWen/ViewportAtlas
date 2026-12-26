@@ -784,7 +784,9 @@ def paint_text(
     positioned=False,
     diagnostics=None,
     layout_height=None,
+    _without=None,
 ):
+    requested_size = size
     margin = data.get("m_margin", {})
     l, t, r, b = (round(scale * margin.get(k, 0)) for k in "xyzw")
     w, h = size[0] - l - r, size[1] - t - b
@@ -849,9 +851,10 @@ def paint_text(
     baseline = style.get("baseline")
     anchor_mode = "lm" if baseline is None else "ls"
     flags = data.get("m_fontStyle", legacy.get("m_FontStyle", 0))
+    flags &= ~{"bold": 1, "italic": 2, "underline": 4, "strike": 64}.get(_without, 0)
     weight = round(px * style.get("bold", 0)) if flags & 1 else 0
-    outline = style.get("outline")
-    shadow = style.get("shadow")
+    outline = style.get("outline") if _without != "outline" else None
+    shadow = style.get("shadow") if _without != "shadow" else None
     records = []
     sprites = {}
     line_baselines = []
@@ -946,6 +949,8 @@ def paint_text(
             stroke = max(
                 weight, round(actual * 0.035) if getattr(c, "heavy", False) else 0
             )
+            if _without == "bold":
+                stroke = 0
             if flags & (4 | 64):
                 glyph_base = (
                     baseline_y if baseline is not None else baseline_y + actual * 0.38
@@ -1071,6 +1076,47 @@ def paint_text(
             if flag
         ]
         detail["lineMetricsTruncated"] = len(lines) > len(records)
+        if style.get("effect_evidence") and _without is None and detail["paintEffects"]:
+            if size[0] * size[1] > 1_000_000:
+                detail["effectEvidenceSkipped"] = "pixel-budget"
+            else:
+                from PIL import ImageChops
+
+                evidence = {}
+                for effect in detail["paintEffects"]:
+                    witness = {}
+                    result = paint_text(
+                        data,
+                        requested_size,
+                        scale,
+                        custom,
+                        [],
+                        path,
+                        positioned=positioned,
+                        diagnostics=witness,
+                        layout_height=layout_height,
+                        _without=effect,
+                    )
+                    other = result[0] if positioned else result
+                    bands = ImageChops.difference(image, other).split()
+                    mask = ImageChops.lighter(
+                        ImageChops.lighter(*bands[:2]), ImageChops.lighter(*bands[2:])
+                    )
+                    alternate = witness["tmp"]
+                    layout_delta = max(
+                        (
+                            abs(a["advance"] - b["advance"])
+                            for a, b in zip(records, alternate["lineMetrics"])
+                        ),
+                        default=0,
+                    )
+                    evidence[effect] = {
+                        "changedPixels": size[0] * size[1] - mask.histogram()[0],
+                        "withoutInkBounds": alternate["inkBounds"],
+                        "advanceDelta": round(layout_delta, 3),
+                        "lineDelta": detail["lines"] - alternate["lines"],
+                    }
+                detail["effectDeltas"] = evidence
     return (image, -dx, -dy) if positioned else image
 
 

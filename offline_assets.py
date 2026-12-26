@@ -402,7 +402,11 @@ class AssetIndex:
                     inline=inline,
                     shaping=self.policy.shaping,
                 )
-                style.update(_measure_cache=self.measures, _style_key=key)
+                style.update(
+                    _measure_cache=self.measures,
+                    _style_key=key,
+                    effect_evidence=self.policy.effect_evidence,
+                )
                 self.styles[key] = style
         self.dependencies.update(self.inputs["font", key])
         return self.styles[key]
