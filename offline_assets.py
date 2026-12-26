@@ -151,7 +151,15 @@ class AssetIndex:
                         self.warnings.append(
                             f"Unresolved fallback font: {Path(entry).name}"
                         )
-                style.update(fallbacks=fallbacks, breaks=self.policy.breaks)
+                inline = {}
+                for key_name in self.policy.aliases:
+                    if key_name.startswith("sprite:") and len(inline) < 64:
+                        texture = self.get(key_name)
+                        if texture and texture.suffix.lower() in IMAGE_SUFFIXES:
+                            inline[key_name[7:]] = texture
+                style.update(
+                    fallbacks=fallbacks, breaks=self.policy.breaks, inline=inline
+                )
                 self.styles[key] = style
         self.dependencies.update(self.inputs["font", key])
         return self.styles[key]

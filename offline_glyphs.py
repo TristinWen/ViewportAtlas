@@ -147,3 +147,35 @@ def font_evidence(lines):
         missingGlyphs=missing,
         clusters=total,
     )
+
+
+def shaped_line(line, warnings=None, path=""):
+    """Use full line RAQM shaping for a single homogeneous complex run."""
+    if not line:
+        return None
+    text = "".join(g for g, *_ in line)
+    if not any(
+        unicodedata.bidirectional(c) in ("R", "AL", "AN") or 0x0900 <= ord(c) <= 0x0EFF
+        for c in text
+    ):
+        return None
+    glyph, fill, _ = line[0]
+    face = getattr(glyph, "font", None)
+    if getattr(face, "layout_engine", None) == ImageFont.Layout.RAQM and all(
+        color == fill
+        and getattr(g, "font", None) is face
+        and not getattr(g, "missing", False)
+        and not getattr(g, "atlas", None)
+        and not getattr(g, "sprite", None)
+        and getattr(g, "shift", 0) == 0
+        for g, color, _ in line
+    ):
+        return text, face, fill
+    if warnings is not None:
+        note = (
+            path
+            + ": complex text shaping unavailable (RAQM or homogeneous font run required)"
+        )
+        if note not in warnings:
+            warnings.append(note)
+    return None

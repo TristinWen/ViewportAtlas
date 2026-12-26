@@ -7,7 +7,14 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from offline_glyphs import Glyph, break_strength, clusters, font_evidence, supports
+from offline_glyphs import (
+    Glyph,
+    break_strength,
+    clusters,
+    font_evidence,
+    shaped_line,
+    supports,
+)
 
 
 @lru_cache(maxsize=32)
@@ -164,7 +171,13 @@ def measure_lines(data, w, scale, custom, warnings, path):
         value = value.replace(r"\n", "\n").replace(r"\t", "\t")
     parts = re.split(r"(<[^>\n]{1,80}>)", value) if rich else [value]
     literal = False
+    span = (px, bold, 0.0, 0.0)
+    stack = []
+    offset = 0
     for part in parts:
+        part_start = offset
+        offset += len(part)
+        inline = None
         tag = part.lower()
         if rich and tag in ("<noparse>", "</noparse>"):
             literal = tag == "<noparse>"
@@ -173,28 +186,96 @@ def measure_lines(data, w, scale, custom, warnings, path):
             color_tag = re.fullmatch(
                 r"<(?:color=)?(#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8}))>", tag
             )
+            size_tag = re.fullmatch(r"<size=([+-]?\d+(?:\.\d+)?)(%|em|px)?>", tag)
+            spacing_tag = re.fullmatch(r"<cspace=([+-]?\d+(?:\.\d+)?)(em|px)?>", tag)
+            sprite_tag = re.fullmatch(
+                r"""<sprite(?:\s+(?:name|index))?=["']?([^>"']+)["']?>""", part, re.I
+            )
+            size, heavy, shift, spacing = span
             if color_tag:
                 palette.append(rgba)
                 r, g, b, a = ImageColor.getcolor(color_tag[1], "RGBA")
                 rgba = (r, g, b, min(a, base[3]))
             elif tag == "</color>":
                 rgba = palette.pop() if palette else base
+            elif size_tag:
+                stack.append(("size", span))
+                raw, unit = size_tag.groups()
+                number = float(raw) * (
+                    px / 100 if unit == "%" else px if unit == "em" else scale
+                )
+                span = (
+                    max(1, min(2048, number + (size if raw[0] in "+-" else 0))),
+                    heavy,
+                    shift,
+                    spacing,
+                )
+            elif spacing_tag:
+                stack.append(("cspace", span))
+                span = (
+                    size,
+                    heavy,
+                    shift,
+                    float(spacing_tag[1]) * (size if spacing_tag[2] == "em" else scale),
+                )
+            elif tag in ("<b>", "<sup>", "<sub>"):
+                stack.append((tag[1:-1], span))
+                if tag == "<b>":
+                    span = (size, True, shift, spacing)
+                else:
+                    span = (
+                        max(1, size * 0.6),
+                        heavy,
+                        shift + size * (-0.35 if tag == "<sup>" else 0.2),
+                        spacing,
+                    )
+            elif tag.startswith("</") and stack and tag[2:-1] == stack[-1][0]:
+                _, span = stack.pop()
+            elif sprite_tag:
+                inline = style.get("inline", {}).get(sprite_tag[1])
+                if not inline:
+                    warnings.append(f"{path}: unresolved inline sprite at {part_start}")
+                part = "\ufffc"
             elif tag in ("<br>", "<br/>", "<br />"):
                 part = "\n"
             elif re.fullmatch(r"<alpha=#[a-f0-9]{2}>", tag):
                 rgba = (*rgba[:3], min(base[3], int(tag[-3:-1], 16)))
             else:
-                warnings.append(path + ": ignored rich text tag")
-            if part != "\n":
+                warnings.append(f"{path}: ignored rich text tag at {part_start}")
+            if part not in ("\n", "\ufffc"):
                 continue
         for c in clusters(part):
             if c == "\n":
                 lines.append([])
                 lengths.append(0.0)
                 continue
-            if c not in widths:
-                widths[c] = select_glyph(c, px, bold, font, metrics, style, custom)
-            glyph, advance = widths[c]
+            size, heavy, shift, spacing = span
+            key = c, span, inline
+            if key not in widths:
+                if inline:
+                    glyph = Glyph(c, size=size, source=inline, sprite=inline)
+                    advance = size
+                else:
+                    run_font = font
+                    if round(size) != font.size or heavy != bold:
+                        run_font = font_for(
+                            round(size),
+                            heavy,
+                            custom
+                            or (
+                                source
+                                if getattr(font, "path", None) == source
+                                else None
+                            ),
+                        )
+                    design = run_font if metrics is font else metrics
+                    glyph, advance = select_glyph(
+                        c, size, heavy, run_font, design, style, custom
+                    )
+                glyph.shift = shift
+                glyph.heavy = heavy and not bold
+                widths[key] = glyph, advance + spacing
+            glyph, advance = widths[key]
             missing |= getattr(glyph, "missing", False)
             advance = (
                 advance
@@ -202,7 +283,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
                     data.get("m_characterSpacing", 0)
                     + (data.get("m_wordSpacing", 0) if c.isspace() else 0)
                 )
-                * px
+                * size
                 / 100
             )
             if c in ("\u200b", "\u2060", "\ufeff"):
@@ -217,6 +298,15 @@ def measure_lines(data, w, scale, custom, warnings, path):
     if not legacy and len(lines) > 1 and not lines[-1]:
         lines.pop()
         lengths.pop()
+    for i, line in enumerate(lines):
+        shaped = shaped_line(line, warnings, path)
+        if shaped and lengths[i] > 0:
+            text, face, _ = shaped
+            width = face.getlength(text)
+            lines[i] = [
+                (g, fill, advance * width / lengths[i]) for g, fill, advance in line
+            ]
+            lengths[i] = width
     return font, px, lines, lengths
 
 
@@ -471,6 +561,7 @@ def paint_text(
     ascent, descent = (
         font.getmetrics() if hasattr(font, "getmetrics") else (px * 0.8, px * 0.2)
     )
+    sprites = {}
     for line, length in zip(lines, lengths):
         x = (l + (w - length) * ax) / ratio
         if detail and len(records) < 64:
@@ -484,38 +575,62 @@ def paint_text(
                     advance=round(length, 3),
                 )
             )
+        shaped = shaped_line(line)
+        if shaped:
+            run, face, fill = shaped
+            line = [(Glyph(run, font=face, size=px), fill, length)]
         for c, fill, advance in line:
             if c in ("\u200b", "\u2060", "\ufeff"):
+                x += advance / ratio
+                continue
+            actual = getattr(c, "size", px)
+            baseline_y = y + getattr(c, "shift", 0)
+            sprite = getattr(c, "sprite", None)
+            if sprite:
+                side = round(actual)
+                if (sprite, side) not in sprites:
+                    with Image.open(sprite) as raw:
+                        if (
+                            raw.width * raw.height > 32_000_000
+                            or sum(k[1] ** 2 for k in sprites) + side**2 > 4_000_000
+                        ):
+                            raise ValueError("Inline sprites exceed pixel budget")
+                        sprites[sprite, side] = raw.convert("RGBA").resize((side, side))
+                top = baseline_y - (0.8 if baseline is not None else 0.5) * side
+                image.alpha_composite(sprites[sprite, side], (round(x), round(top)))
                 x += advance / ratio
                 continue
             face = getattr(c, "font", font)
             atlas = getattr(c, "atlas", None)
             display = getattr(c, "display", str(c))
+            stroke = max(
+                weight, round(actual * 0.035) if getattr(c, "heavy", False) else 0
+            )
             if (
                 atlas
                 and not shadow
-                and not weight
-                and atlas.paint(image, c, x, y, px, fill)
+                and not stroke
+                and atlas.paint(image, c, x, baseline_y, actual, fill)
             ):
                 x += advance / ratio
                 continue
             if shadow:
                 color, width, sx, sy = shadow
                 draw.text(
-                    (x + sx * px, y + sy * px),
+                    (x + sx * actual, baseline_y + sy * actual),
                     display,
                     font=face,
                     fill=color,
-                    stroke_width=round(width * px),
+                    stroke_width=round(width * actual),
                     anchor=anchor_mode,
                 )
             draw.text(
-                (x, y),
+                (x, baseline_y),
                 display,
                 font=face,
                 fill=fill,
                 anchor=anchor_mode,
-                stroke_width=weight,
+                stroke_width=stroke,
             )
             x += advance / ratio
         y += step
