@@ -28,3 +28,21 @@ class Truncation(unittest.TestCase):
                 self.assertEqual(result["overflow"], bool(text))
                 self.assertEqual(result["firstLostCluster"] is not None, bool(text))
                 self.assertEqual(len(result["lineMetrics"]), int(bool(text)))
+
+    def test_line_coordinates_and_terminator(self):
+        data = dict(
+            m_text="ABCDEFGHIJ",
+            m_fontSize=20,
+            m_enableWordWrapping=False,
+            m_overflowMode=3,
+            m_VerticalAlignment=512,
+        )
+        for height in (38, 40):
+            node = {}
+            paint_text(
+                data, (42, height), 1, None, [], "", diagnostics=node, layout_height=39
+            )
+            row = node["tmp"]["lineMetrics"][0]
+            self.assertAlmostEqual(row["baseline"], 25.5)
+            self.assertEqual(row["lastCharacter"], row["lastSourceCharacter"] + 1)
+            self.assertTrue(row["terminalMarker"])

@@ -855,6 +855,13 @@ def paint_text(
     draw = ImageDraw.Draw(image)
     ax, ay = alignment(data)
     text_top = t + (h - total) * ay
+    # Native line baselines are relative to the floating RectTransform.
+    # Preserve raster alignment when its independently rounded edges disagree.
+    baseline_delta = 0.0
+    if layout_height is not None and not legacy:
+        margin_top = scale * margin.get("y", 0)
+        inner_height = layout_height - margin_top - scale * margin.get("w", 0)
+        baseline_delta = margin_top - round(margin_top) + (inner_height - h) * ay
     style = data.get("_preview_style", {})
     baseline = style.get("baseline")
     anchor_mode = "lm" if baseline is None else "ls"
@@ -883,7 +890,8 @@ def paint_text(
                     + line.trailing
                     - 1,
                     x=round(x * ratio - dx, 3),
-                    baseline=round(base - dy, 3),
+                    baseline=round(base - dy + baseline_delta, 3),
+                    pixelBaseline=round(base - dy, 3),
                     ascent=round(ascent, 3),
                     descent=round(descent, 3),
                     advance=round(length, 3),
@@ -1070,6 +1078,20 @@ def paint_text(
                 if bounds
                 else None
             )
+        if (
+            records
+            and len(lines) == len(records)
+            and detail["truncated"]
+            and detail["overflowMode"] in (1, 3)
+        ):
+            # TMP inserts an end-of-text marker following a truncated run.
+            # Keep original glyph positions separate from the native line index.
+            final = records[-1]
+            final["lastSourceCharacter"] = final["lastCharacter"] - int(
+                detail["ellipsis"]
+            )
+            final["lastCharacter"] += 1
+            final["terminalMarker"] = True
         detail["lineMetrics"] = records
         detail["paintEffects"] = [
             k
