@@ -17,18 +17,23 @@ def read(path):
     return json.loads(path.read_text("utf-8-sig"))
 
 
-def encode_frame(image, folder, compare):
+def encode_frame(image, folder, compare, original=None):
     image.save(folder / "offline.png")
     if compare:
-        return compare_frame(folder, image.height, image)
+        return compare_frame(folder, image.height, image, original)
 
 
-def compare_frame(folder, height, image=None):
+def compare_frame(folder, height, image=None, original=None):
+    def source(name):
+        if original and not (folder / name).exists():
+            return original / name
+        return folder / name
+
     with (
         (
-            Image.open(folder / "offline.png") if image is None else nullcontext(image)
+            Image.open(source("offline.png")) if image is None else nullcontext(image)
         ) as off,
-        Image.open(folder / "unity.png") as live,
+        Image.open(source("unity.png")) as live,
     ):
         diff, metrics = delta_stats(
             live if live.mode == "RGB" else live.convert("RGB"), off.convert("RGB")
@@ -36,8 +41,8 @@ def compare_frame(folder, height, image=None):
         diff.point(lambda v: min(255, v * 4)).save(folder / "diff.png")
     metrics.update(
         layout_stats(
-            read(folder / "unity.json"),
-            read(folder / "offline.json")["nodes"],
+            read(source("unity.json")),
+            read(source("offline.json"))["nodes"],
             height,
         )
     )
@@ -70,11 +75,13 @@ def agreement(rows):
 
 
 def execute(root, manifest, output, backend="both", chunk=12, force=False):
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        return _run(root, manifest, output, backend, chunk, force, pool)
+    from atlas_transaction import transaction
+
+    with transaction(root, output) as tx, ThreadPoolExecutor(max_workers=2) as pool:
+        return _run(root, manifest, output, backend, chunk, force, pool, tx)
 
 
-def _run(root, manifest, output, backend, chunk, force, pool):
+def _run(root, manifest, output, backend, chunk, force, pool, tx):
     start = time.monotonic()
     pending = deque()
     compared = {}
@@ -84,14 +91,16 @@ def _run(root, manifest, output, backend, chunk, force, pool):
         metrics = future.result()
         if metrics is not None:
             compared[directory] = metrics
-        cache.store(directory, "offline", signature, inputs)
+        cache.store(
+            tx.changed[directory], "offline", signature, inputs, owner=directory
+        )
 
     if not 1 <= chunk <= 128:
         raise ValueError("batch size must be 1..128")
     root = root.resolve()
-    from atlas_guard import protect, budget
+    from atlas_guard import budget
 
-    output = protect(root, output, tree=True)
+    output = tx.output
     if any(output.is_relative_to(root / d) for d in ("Assets", "Packages")):
         raise ValueError("Use an output folder outside project assets")
     config = read(manifest)
@@ -150,7 +159,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
             folder = output / name / f"{w}x{h}"
             if not folder.resolve().is_relative_to(output):
                 raise ValueError("Invalid output")
-            folder.mkdir(parents=True, exist_ok=True)
+
             row = dict(case=name, width=w, height=h, folder=str(folder))
             rows.append(row)
             signature = key(
@@ -194,11 +203,12 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 row["quality"] = cache.quality[folder] = confidence(nodes, warnings)
                 if len(pending) >= 2:
                     commit()
-                (folder / "offline.json").write_text(
+                stage = tx.stage(folder)
+                (stage / "offline.json").write_text(
                     json.dumps(dict(warnings=warnings, nodes=nodes)), encoding="utf8"
                 )
                 inline = backend == "both" and not need_live and w * h <= 8000000
-                future = pool.submit(encode_frame, im, folder, inline)
+                future = pool.submit(encode_frame, im, stage, inline, folder)
                 pending.append((future, folder, signature, index.dependencies.copy()))
             elif backend != "unity":
                 row["quality"] = cache.quality[folder]
@@ -212,6 +222,10 @@ def _run(root, manifest, output, backend, chunk, force, pool):
 
     save(output / "failures.json", failures)
     if failures:
+        # A first run can expose successful frames for diagnosis. Never replace
+        # any previously published frame with a failed run.
+        if not (output / "suite.json").exists():
+            tx.publish(rows, partial=True)
         save(output / "partial.json", rows)
         raise ValueError(
             f"{len(failures)} failed, {len(rows)} completed. "
@@ -232,10 +246,11 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                     ):
                         raise ValueError(f"Invalid native frame {folder}")
                 read(boxes)
-                shutil.copyfile(png, folder / "unity.png")
-                shutil.copyfile(boxes, folder / "unity.json")
+                stage = tx.stage(folder)
+                shutil.copyfile(png, stage / "unity.png")
+                shutil.copyfile(boxes, stage / "unity.json")
                 cache.store(
-                    folder,
+                    stage,
                     "unity",
                     signatures[folder],
                     deps[folder],
@@ -247,7 +262,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
         def finish_comparison():
             row, folder, signature, future = comparisons.popleft()
             metrics = future.result()
-            cache.store(folder, "compare", signature)
+            cache.store(tx.changed[folder], "compare", signature)
             row.update({k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")})
 
         for row in rows:
@@ -256,7 +271,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                 [
                     signatures[folder],
                     *[
-                        cache.digest(p)
+                        cache.digest(tx.source(folder, p.name))
                         for kind in ("offline", "unity")
                         for p in cache.files(folder, kind)
                     ],
@@ -264,7 +279,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
             )
             if folder in compared:
                 metrics = compared.pop(folder)
-                cache.store(folder, "compare", diff_key)
+                cache.store(tx.changed[folder], "compare", diff_key)
                 row.update(
                     {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
                 )
@@ -278,8 +293,10 @@ def _run(root, manifest, output, backend, chunk, force, pool):
             if row["width"] * row["height"] > 8000000:
                 while comparisons:
                     finish_comparison()
-                metrics = compare_frame(folder, row["height"])
-                cache.store(folder, "compare", diff_key)
+                metrics = compare_frame(
+                    tx.stage(folder), row["height"], original=folder
+                )
+                cache.store(tx.changed[folder], "compare", diff_key)
                 row.update(
                     {k: metrics[k] for k in ("mae", "matched", "total", "maxEdge")}
                 )
@@ -291,11 +308,14 @@ def _run(root, manifest, output, backend, chunk, force, pool):
                         row,
                         folder,
                         diff_key,
-                        pool.submit(compare_frame, folder, row["height"]),
+                        pool.submit(
+                            compare_frame, tx.stage(folder), row["height"], None, folder
+                        ),
                     )
                 )
         while comparisons:
             finish_comparison()
+    tx.publish(rows)
     from output_retention import retain
 
     kinds = {
@@ -310,7 +330,7 @@ def _run(root, manifest, output, backend, chunk, force, pool):
             (Path(row["folder"]) / (kind + ".png") for row in rows),
         )
     report = output / "suite.json"
-    report.write_text(json.dumps(rows, indent=2), encoding="utf8")
+
     return dict(
         frames=len(rows),
         offlineRendered=drawn,

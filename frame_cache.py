@@ -89,6 +89,9 @@ class FrameCache:
             if stamp["key"] != signature:
                 return False
             for rel, digest in stamp["inputs"].items():
+                # A negative lookup has no file whose digest would change on import.
+                if rel.startswith(".viewportatlas-unresolved-guid/"):
+                    return False
                 if rel not in self.resolved:
                     self.resolved[rel] = (self.root / rel).resolve()
                 p = self.resolved[rel]
@@ -108,7 +111,7 @@ class FrameCache:
         self.hits[kind] += 1
         return True
 
-    def store(self, folder, kind, signature, paths=(), native=None):
+    def store(self, folder, kind, signature, paths=(), native=None, owner=None):
         deps = set(paths)
         if native and native.is_file():
             for line in native.read_text("utf-8-sig").splitlines():
@@ -138,7 +141,7 @@ class FrameCache:
             self.hashes.pop(p, None)
             outputs.append(self.digest(p))
         stamp = dict(key=signature, inputs=resolved, outputs=outputs)
-        if kind == "offline" and folder in self.quality:
-            quality = self.quality[folder]
+        if kind == "offline" and (owner or folder) in self.quality:
+            quality = self.quality[owner or folder]
             stamp.update(quality=quality, qualityKey=key([outputs, quality]))
         save(folder / (kind + ".stamp"), stamp)
