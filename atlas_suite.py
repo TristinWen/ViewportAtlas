@@ -377,6 +377,8 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                         owner=folder,
                     )
                     continue
+                if hasattr(trusted, "remember"):
+                    trusted.remember((name, folder.name), im, nodes)
                 inline = backend == "both" and not need_live and w * h <= 8000000
                 future = pool.submit(encode_timed, im, stage, inline, folder)
                 pending.append(

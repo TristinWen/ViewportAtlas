@@ -20,9 +20,9 @@ from atlas_report import save_report
 
 def classify(item):
     kind = item["kind"]
-    if item.get("interactive") and kind in ("bounds","safe-area","display-occlusion"):
-        if item.get("visibleRatio",1) <= .5 or item.get("fraction",0)>=.5:
-            return "high","geometry"
+    if item.get("interactive") and kind in ("bounds", "safe-area", "display-occlusion"):
+        if item.get("visibleRatio", 1) <= 0.5 or item.get("fraction", 0) >= 0.5:
+            return "high", "geometry"
     if kind == "assertion":
         return "high", "assertion"
     if item.get("critical") and kind in (
@@ -86,12 +86,19 @@ def detect(frame, w, h, options):
     if not isinstance(tolerance, (int, float)) or tolerance < 0:
         raise ValueError("Invalid tolerance")
     warnings = defaultdict(set)
-    diagnostics = frame.get("diagnostics") or quality.diagnostics(frame["nodes"],frame["warnings"])
+    diagnostics = frame.get("diagnostics") or quality.diagnostics(
+        frame["nodes"], frame["warnings"]
+    )
     for warning in diagnostics:
         if warning.get("ambiguous"):
             continue
         code = warning.get("code")
-        if code in ("text-overflow","texture-unresolved","missing-glyph","mask-unresolved"):
+        if code in (
+            "text-overflow",
+            "texture-unresolved",
+            "missing-glyph",
+            "mask-unresolved",
+        ):
             target = warning.get("node") or warning.get("path")
             if target:
                 warnings[target].add(code)
@@ -139,9 +146,9 @@ def detect(frame, w, h, options):
             add("collapsed")
             continue
         important = n.get("interactive") or n.get("graphic") == "text"
-        warning_codes = warnings[path] | warnings.get(n.get("stableId"),set())
+        warning_codes = warnings[path] | warnings.get(n.get("stableId"), set())
         if n["graphic"] == "text":
-            for finding in constraints.font_issues(n,options):
+            for finding in constraints.font_issues(n, options):
                 issues.append(finding)
                 warning_codes.discard(finding["kind"])
         if important and safe != screen and not sx and not sy:
@@ -182,7 +189,11 @@ def detect(frame, w, h, options):
                 add("text-clipped", clip=n["clip"], **losses)
         tmp = n.get("tmp")
         if tmp and tmp.get("overflowFlag"):
-            add("text-overflow", excess=tmp["excess"],**constraints.font_metrics(n,options))
+            add(
+                "text-overflow",
+                excess=tmp["excess"],
+                **constraints.font_metrics(n, options),
+            )
         visible = (max(l, x), max(t, y), min(r, x + a), min(cb, y + b))
         if n.get("interactive"):
             losses = [
@@ -277,7 +288,11 @@ def detect(frame, w, h, options):
             and not tmp.get("overflowFlag")
             and tmp["excess"][0] > tolerance
         ):
-            add("text-width", excess=tmp["excess"],**constraints.font_metrics(n,options))
+            add(
+                "text-width",
+                excess=tmp["excess"],
+                **constraints.font_metrics(n, options),
+            )
         for kind in sorted(warning_codes):
             if kind != "text-overflow" or not tmp:
                 add(kind)
@@ -300,7 +315,7 @@ def detect(frame, w, h, options):
                     )
     issues.extend(constraints.assertion_issues(frame["nodes"], options, w, h))
     issues.extend(constraints.interaction(frame["nodes"], screen, options))
-    constraints.trace_ancestors(issues,paths,screen,tolerance)
+    constraints.trace_ancestors(issues, paths, screen, tolerance)
     for item in issues:
         if any(fnmatchcase(item["path"], p) for p in options.get("critical", [])):
             item["critical"] = True
@@ -343,32 +358,66 @@ def _diagram(im, item):
     return canvas
 
 
-def evidence(folder, items):
+def _box(rect, width, height):
+    x, y, w, h = rect
+    l, t, r, b = (
+        max(x, 0),
+        max(y, 0),
+        min(x + max(1, w), width),
+        min(y + max(1, h), height),
+    )
+    if r <= l or b <= t:
+        return None
+    return (max(0, l - 32), max(0, t - 32), min(width, r + 32), min(height, b + 32))
+
+
+class ReviewFrames(dict):
+    """Keep small edge crops while this verification owns the frame buffers."""
+
+    def __init__(self):
+        super().__init__()
+        self.crops = {}
+        self.remaining = 12 * 1024 * 1024
+        self.count = 0
+
+    def remember(self, frame, image, nodes):
+        width, height = image.size
+        if width * height < 262144:
+            return
+        for node in nodes:
+            if self.count >= 1024 or self.remaining <= 0:
+                return
+            if node.get("hidden") or not node.get("rect"):
+                continue
+            x, y, w, h = node["rect"]
+            if x >= 0 and y >= 0 and x + w <= width and y + h <= height:
+                continue
+            box = _box(node["rect"], width, height)
+            if not box or box in self.crops.get(frame, {}):
+                continue
+            l, t, r, b = box
+            cost = (r - l) * (b - t) * 4
+            if cost <= min(self.remaining, 256 * 1024):
+                self.crops.setdefault(frame, {})[box] = image.crop(box)
+                self.remaining -= cost
+                self.count += 1
+
+
+def evidence(folder, items, crops=None):
     if not items:
         return
     with Image.open(folder / "offline.png") as im:
         for index, item in enumerate(items):
-            x, y, w, h = item["rect"]
-            l, t, r, b = (
-                max(x, 0),
-                max(y, 0),
-                min(x + max(1, w), im.width),
-                min(y + max(1, h), im.height),
-            )
-            if r <= l or b <= t:
+            box = _box(item["rect"], im.width, im.height)
+            if box is None:
                 if item.get("kind") != "offscreen":
                     continue
                 image = _diagram(im, item)
             else:
                 if item.get("actual") == "missing":
                     continue
-                box = (
-                    max(0, l - 32),
-                    max(0, t - 32),
-                    min(im.width, r + 32),
-                    min(im.height, b + 32),
-                )
-                image = im.crop(box)
+                saved = (crops or {}).get(box)
+                image = saved.copy() if saved is not None else im.crop(box)
                 image.thumbnail((512, 512))
                 item.update(cropBox=box, evidenceType="crop")
             path = folder / f"issue-{index}.png"
@@ -420,7 +469,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
     samples = {}
     coverage = []
     exemptions = []
-    audit=constraints.Exemptions(options)
+    audit = constraints.Exemptions(options)
     rows = read(output / "suite.json")
     from atlas_records import Records
 
@@ -516,7 +565,12 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
             items = detect(frame, row["width"], row["height"], local) + drift
             baseline.identify(items, frame["nodes"])
             if not row.get("geometryOnly"):
-                evidence(folder, items)
+                crops = (
+                    trusted.crops.get((row["case"], size))
+                    if isinstance(trusted, ReviewFrames)
+                    else None
+                )
+                evidence(folder, items, crops)
             for item in items:
                 if "crop" in item:
                     item["sha256"] = digest(folder / item["crop"])
@@ -550,11 +604,11 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
             )
         current = []
         waived = []
-        audit.observe(row,size)
+        audit.observe(row, size)
         for item in items:
             item["priority"], item["basis"] = classify(item)
             issue = dict(case=row["case"], size=size, **item)
-            waived_by = audit.match(issue,row)
+            waived_by = audit.match(issue, row)
             if waived_by:
                 waived.append(item["issueId"])
                 exemptions.append(dict(issue=issue, **waived_by))
@@ -675,8 +729,8 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
     save_report(output / "groups.json", list(groups.values()))
     save_report(report, issues)
     save_report(output / "exemptions.json", exemptions)
-    audit_report=audit.report()
-    save_report(output/"exemption-audit.json",audit_report)
+    audit_report = audit.report()
+    save_report(output / "exemption-audit.json", audit_report)
     retain(
         output,
         "checks",
@@ -703,7 +757,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
         causes=len({(g["case"], g["firstAffectedAncestor"]) for g in groups.values()}),
         unknown=unknown,
         exempted=len(exemptions),
-        expiredExemptions=audit_report["counts"].get("expired",0),
+        expiredExemptions=audit_report["counts"].get("expired", 0),
         checked=checked,
         frames=len(rows),
         groups=len(groups),

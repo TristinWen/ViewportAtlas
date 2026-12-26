@@ -340,7 +340,9 @@ def _run(a):
         from atlas_checks import review
 
         stats = {}
-        trusted = {}
+        from atlas_checks import ReviewFrames
+
+        trusted = ReviewFrames()
         if a.command == "verify":
             result = execute(
                 root,

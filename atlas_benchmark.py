@@ -22,7 +22,9 @@ def measure(root, manifest, checks, repeat=1, extended=False):
 
     def one(name, path, force=False, fixture=None):
         project, output, options = (root, out, checks) if fixture is None else fixture
-        trusted = {}
+        from atlas_checks import ReviewFrames
+
+        trusted = ReviewFrames()
         with RssSampler() as sampler:
             t = perf_counter()
             render = execute(
