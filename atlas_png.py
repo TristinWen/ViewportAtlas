@@ -39,7 +39,7 @@ def _add(adler, part, n):
 def encode(image, destination):
     """Use bounded independent bands on sparse frames, Pillow on continuous imagery."""
     spans = image.info.get("_atlas_bands")
-    if not spans or image.mode != "RGBA":
+    if not spans or image.mode != "RGBA" or image.width * image.height < 8192:
         image.save(destination, compress_level=2)
         return "standard"
     w, h = image.size
