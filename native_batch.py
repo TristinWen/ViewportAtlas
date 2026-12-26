@@ -13,10 +13,10 @@ def encode(values):
 
 
 def source(folder):
-    scale = "var scale = Mathf.Min(size.x / float.Parse(job[3]), size.y / float.Parse(job[4]));"
+    scale = "var scale = float.Parse(job[8], System.Globalization.CultureInfo.InvariantCulture);"
     code = assemble("ugui", scale)
-    start = code.index("var windowAsset =")
-    end = code.index("    var scene =")
+    start = code.index("//BEGIN_INPUT")
+    end = code.index("//END_INPUT")
     code = (
         code[:start]
         + """
@@ -43,7 +43,7 @@ for (int i = 0; i < jobs.Length; ++i)
         "__CONTENT__",
         Path(__file__).with_name("composition.cs.txt").read_text(encoding="utf8"),
     )
-    return "\n".join(line for line in code.splitlines() if "__BODY__" not in line)
+    return code.replace("__BODY__", '""')
 
 
 def capture_batch(root, frames, folder):
@@ -65,8 +65,28 @@ def capture_batch(root, frames, folder):
         lines = [op[0] + "\t" + encode(op[1:]) for op in ops]
         plan.write_text("\n".join(lines), encoding="ascii")
         rw, rh = ref[::-1] if w >= h else ref
+        from atlas_devices import scaling
+
+        device = extra[0] if extra else {}
+        if device.get("scaleMode") == "prefab":
+            raise ValueError(
+                "Specify an explicit canvas scale mode for editor comparisons"
+            )
+        scale, _ = scaling({}, w, h, (rw, rh), int(h / rh < w / rw), device)
         jobs.append(
-            encode([path, w, h, rw, rh, plan.as_posix(), folder.as_posix(), int(fill)])
+            encode(
+                [
+                    path,
+                    w,
+                    h,
+                    rw,
+                    rh,
+                    plan.as_posix(),
+                    folder.as_posix(),
+                    int(fill),
+                    scale,
+                ]
+            )
         )
     (folder / "jobs").write_text("\n".join(jobs), encoding="ascii")
     script = folder / "preview.cs"

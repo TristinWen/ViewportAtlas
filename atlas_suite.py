@@ -230,6 +230,14 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     device=device,
                 ),
             )
+            if backend != "offline":
+                from composition_plan import capabilities, snapshot
+
+                row["context"] = "isolated-editor"
+                row["plan"] = snapshot(data, w, h, device)["digest"]
+                row["capabilities"] = capabilities(
+                    data, strict=bool(config.get("strictComparison"))
+                )
             signatures[folder] = signature
             need_off = backend != "unity" and not cache.hit(
                 folder, "offline", signature

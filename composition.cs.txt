@@ -91,6 +91,50 @@
                 else if (val == "pivot") target.pivot = vector;
                 else throw new System.Exception(val);
             }
+            else if (cmd == "isOn")
+                target.GetComponent<Toggle>().SetIsOnWithoutNotify(val == "1");
+            else if (cmd == "value")
+            {
+                var slider = target.GetComponent<Slider>();
+                var bar = target.GetComponent<Scrollbar>();
+                if (slider) slider.SetValueWithoutNotify(Number(val));
+                else if (bar) bar.SetValueWithoutNotify(Number(val));
+                else target.GetComponent<Image>().fillAmount = Number(val);
+            }
+            else if (cmd == "inputText")
+            {
+                var field = target.GetComponent<InputField>();
+                if (field) field.SetTextWithoutNotify(val);
+                else
+                {
+                    var tmpInput = target.GetComponent("TMP_InputField");
+                    tmpInput.GetType().GetMethod("SetTextWithoutNotify").Invoke(tmpInput,new object[] { val });
+                }
+            }
+            else if (cmd == "fontSize")
+            {
+                var label = target.GetComponent<Text>();
+                if (label) label.fontSize = Mathf.RoundToInt(Number(val));
+                else
+                {
+                    var tmpLabel = target.GetComponent("TextMeshProUGUI");
+                    tmpLabel.GetType().GetProperty("fontSize").SetValue(tmpLabel, Number(val));
+                }
+            }
+            else if (cmd == "spacing")
+                target.GetComponent<HorizontalOrVerticalLayoutGroup>().spacing = Number(val);
+            else if (cmd == "padding")
+                target.GetComponent<LayoutGroup>().padding = new RectOffset(Mathf.RoundToInt(Number(val)), Mathf.RoundToInt(Number(argsUI[4])), Mathf.RoundToInt(Number(argsUI[3])), Mathf.RoundToInt(Number(argsUI[5])));
+            else if (cmd == "interactable") target.GetComponent<Selectable>().interactable = val == "1";
+            else if (cmd == "state")
+            {
+                var selectable = target.GetComponent<Selectable>();
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var method = typeof(Selectable).GetMethod("DoStateTransition", flags);
+                var stateType = method.GetParameters()[0].ParameterType;
+                var next = System.Enum.Parse(stateType, val, true);
+                method.Invoke(selectable, new object[] { next, true });
+            }
             else if (cmd == "text")
             {
                 var graphic = target.GetComponent<Graphic>();
@@ -118,7 +162,8 @@
                 if (!alpha) alpha = target.gameObject.AddComponent<CanvasGroup>();
                 alpha.enabled = true;
                 if (cmd == "groupAlpha") alpha.alpha = Number(val);
-                else alpha.ignoreParentGroups = val == "1";
+                else if (cmd == "ignoreParentGroups") alpha.ignoreParentGroups = val == "1";
+                else throw new System.Exception("Unsupported operation " + cmd);
             }
         }
         Canvas.ForceUpdateCanvases();
