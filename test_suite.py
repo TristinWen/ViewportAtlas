@@ -29,12 +29,20 @@ class SuiteTests(unittest.TestCase):
         )
 
     def fake(self, root, frames, folder):
-        for i, (_, _, w, h, *_) in enumerate(frames):
+        for i, (_, _, w, h, ref, fill, *_) in enumerate(frames):
             p = folder / f"{i}.png"
             im = Image.new("RGB", (w, h))
             im.putpixel((1, 1), (255, 0, 0))
             im.save(p)
-            p.with_suffix(".json").write_text('{"boxes":[]}')
+            reference = ref[::-1] if w >= h else ref
+            editor = dict(
+                context="isolated-preview",
+                reference=reference,
+                fillRoot=fill,
+                scale=min(w / reference[0], h / reference[1]),
+                rootSize=[w, h],
+            )
+            p.with_suffix(".json").write_text(json.dumps(dict(boxes=[], editor=editor)))
             yield p, p.with_suffix(".json")
 
     def test_batches(self):
