@@ -8,11 +8,11 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from offline_geometry import Layout, effective_visibility, measure_only
+from offline_geometry import Layout, effective_visibility, measure_only, sorting_layers
 from offline_blend import linear_project, over
 from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
-from offline_assets import AssetIndex, documents
+from offline_assets import AssetIndex, documents, IMAGE_SUFFIXES
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import sampled_texture, fill_image
 from offline_measure import GroupMeasure, preferred_text as preferred_text
@@ -250,7 +250,7 @@ class Preview:
         if (
             not self.images.get(obj)
             or not self.project_asset(path)
-            or path.suffix.lower() not in (".png", ".jpg", ".jpeg")
+            or path.suffix.lower() not in IMAGE_SUFFIXES
         ):
             raise ValueError(
                 "Expected an image node and local texture under Assets or Packages"
@@ -366,13 +366,29 @@ class Preview:
 
         instances_by_host = {}
         prepare(self, w, h, instances_by_host, device)
+        views = (
+            [self]
+            + [v for entries in instances_by_host.values() for _, v in entries]
+            + [row for row, _ in self.repeaters.values()]
+        )
+        canvases = [c for view in views for c in view.canvases.values()]
+        layers = (
+            sorting_layers(self.project, self.index)
+            if any(c.get("m_SortingLayerID") for c in canvases)
+            else {0: 0}
+        )
+
+        def canvas_order(c):
+            return layers.get(
+                c.get("m_SortingLayerID", 0) & 0xFFFFFFFF, layers[0]
+            ), c.get("m_SortingOrder", 0)
+
+        root_order = canvas_order(
+            self.canvases.get(self.root["m_GameObject"]["fileID"], {})
+        )
         has_lower = any(
-            c.get("m_OverrideSorting")
-            and c.get("m_SortingOrder", 0)
-            < self.canvases.get(self.root["m_GameObject"]["fileID"], {}).get(
-                "m_SortingOrder", 0
-            )
-            for c in self.canvases.values()
+            c.get("m_OverrideSorting") and canvas_order(c) < root_order
+            for c in canvases
         )
         canvas = (
             None
@@ -383,9 +399,7 @@ class Preview:
         bounds_info = device_bounds(device or {}, w, h)
         warnings, nodes = self.warnings.copy(), []
 
-        root_order = self.canvases.get(self.root["m_GameObject"]["fileID"], {}).get(
-            "m_SortingOrder", 0
-        )
+        draw_order = []
         pending = []
         queued_pixels = 0
 
@@ -451,6 +465,7 @@ class Preview:
             scroll=(False, False),
             blocked=(False, False),
             stencil_bounds=None,
+            canvas_enabled=True,
         ):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
@@ -462,12 +477,13 @@ class Preview:
             path = prefix + str(go["m_Name"])
             if obj in self.canvases:
                 component = self.canvases[obj]
+                canvas_enabled = canvas_enabled and bool(component.get("m_Enabled", 1))
                 if prefix and component.get("m_OverrideSorting"):
-                    order = component.get("m_SortingOrder", 0)
+                    order = canvas_order(component)
                     masks = ()
                     stencil_bounds = None
                     clip = (0, 0, w, h)
-                if component.get("m_SortingLayerID"):
+                if (component.get("m_SortingLayerID", 0) & 0xFFFFFFFF) not in layers:
                     warnings.append(
                         path + ": custom sorting layer requires manual verification"
                     )
@@ -538,6 +554,13 @@ class Preview:
             if trace:
                 node["trace"] = layout.trace(rect, parent, assigned, (w, h))
             nodes.append(node)
+            draw_order.append((order, node))
+            if obj in self.canvases:
+                node.update(
+                    canvasEnabled=canvas_enabled,
+                    sortingLayer=order[0],
+                    sortingOrder=order[1],
+                )
             if not prefix:
                 node.update(bounds_info, canvasScale=scale, scaleInfo=scale_info)
                 if geometry_only:
@@ -606,12 +629,17 @@ class Preview:
                 region,
                 alpha,
                 not self.elements.get(obj, {}).get("m_IgnoreLayout"),
-                self.stencils.get(obj, True),
+                canvas_enabled and self.stencils.get(obj, True),
                 not blocked[0],
                 not blocked[1],
                 self.controls.get(obj),
             )
-            node.update(visibility.fields(), alpha=alpha)
+            node.update(
+                visibility.fields(),
+                alpha=alpha,
+                blocksRaycasts=not blocked[1],
+                interactable=not blocked[0],
+            )
             if graphics and not visibility.drawn:
                 node["hidden"] = True
             stencil = None
@@ -635,13 +663,26 @@ class Preview:
                     )
                 if alpha != 1:
                     layer.putalpha(layer.getchannel("A").point(lambda a: a * alpha))
+                if node.get("graphic") == "image" and not node.get("passiveLeaf"):
+                    channel = layer.getchannel("A")
+                    node["alphaCoverage"] = round(
+                        channel.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+                        / 255,
+                        4,
+                    )
                 if obj in self.stencils:
                     # UGUI tests non-zero alpha before writing its stencil.
                     stencil = layer.getchannel("A").point([0] + [255] * 255), x, y
+                    node.update(stencil="binary", showMaskGraphic=self.stencils[obj])
                     if not self.stencils[obj]:
                         return
                 for effect in self.effects.get(obj, ()):
-                    for shadow, dx, dy in effect_layers(layer, effect, scale):
+                    for shadow, dx, dy in effect_layers(
+                        layer,
+                        effect,
+                        scale,
+                        (matrix[0], matrix[1], matrix[3], matrix[4]),
+                    ):
                         composite(
                             shadow,
                             x + dx,
@@ -653,7 +694,9 @@ class Preview:
                         )
                 composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1), order)
 
-            for graphic in () if geometry_only else self.images[obj]:
+            for graphic in (
+                () if geometry_only or not canvas_enabled else self.images[obj]
+            ):
                 if not graphic.get("_visible", True) or min(rw, rh) <= 0:
                     continue
                 if rw * rh > 32000000:
@@ -693,6 +736,10 @@ class Preview:
                                 sizes[asset] = source.size
                         node["sourceSize"] = sizes[asset]
                     pixels = sample(asset)
+                    if trace:
+                        node["trace"]["texture"] = getattr(
+                            self.index, "texture_info", {}
+                        ).get(asset, {})
                     if color == (255, 255, 255, 255):
                         return pixels
                     return ImageChops.multiply(
@@ -736,7 +783,12 @@ class Preview:
                 if graphic.get("m_Type") == 3:
                     layer = fill_image(layer, graphic)
                 emit(layer, left, top, graphic)
-            if obj in self.texts and label.get("_visible", True) and min(rw, rh) > 0:
+            if (
+                canvas_enabled
+                and obj in self.texts
+                and label.get("_visible", True)
+                and min(rw, rh) > 0
+            ):
                 if geometry_only:
                     measure_only(
                         label, (rw, rh), scale, self.font, warnings, path, node, height
@@ -814,6 +866,7 @@ class Preview:
                         scroll,
                         blocked,
                         stencil_bounds,
+                        canvas_enabled,
                     )
                 else:
                     warnings.append(path + ": unresolved child")
@@ -836,6 +889,7 @@ class Preview:
                         scroll,
                         blocked,
                         stencil_bounds,
+                        canvas_enabled,
                     )
 
             for slot, instance in instances:
@@ -855,6 +909,7 @@ class Preview:
                     scroll,
                     blocked,
                     stencil_bounds,
+                    canvas_enabled,
                 )
 
         visit(
@@ -871,6 +926,8 @@ class Preview:
             IDENTITY,
             root_order,
         )
+        for rank, (_, node) in enumerate(sorted(draw_order, key=lambda item: item[0])):
+            node["drawOrder"] = rank
         warnings.extend(getattr(self.index, "warnings", []))
         if geometry_only:
             return None, list(dict.fromkeys(warnings)), nodes

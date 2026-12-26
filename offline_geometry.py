@@ -123,3 +123,24 @@ def measure_only(label, size, scale, font, warnings, path, node, height):
             node,
             height - scale * (margin.get("y", 0) + margin.get("w", 0)),
         )
+
+
+def sorting_layers(project, index):
+    """Resolve sorting IDs by authoring order, never by the serialized ID number."""
+    path = project / "ProjectSettings/TagManager.asset"
+    if not path.is_file() or not path.resolve().is_relative_to(project):
+        return {0: 0}
+    index.dependencies.add(path)
+    layers = {}
+    active = False
+    for line in path.read_text("utf-8-sig", errors="replace").splitlines():
+        if line.lstrip().startswith("m_SortingLayers:"):
+            active = True
+        elif active and line.startswith("  m_"):
+            break
+        elif active and line.strip().startswith("uniqueID:"):
+            key = line.split(":", 1)[1].strip()
+            if key.lstrip("-").isdigit():
+                layers[int(key) & 0xFFFFFFFF] = len(layers)
+    layers.setdefault(0, 0)
+    return layers

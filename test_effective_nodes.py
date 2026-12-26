@@ -95,3 +95,21 @@ MonoBehaviour:
         trace = nodes[1]["trace"]
         self.assertEqual(trace["worldCorners"][0], (57.25, 17.0))
         self.assertEqual(trace["worldCorners"][1], (47.25, 17.0))
+
+    def test_disabled_canvas_keeps_layout_but_never_draws(self):
+        yaml = (
+            PARENT
+            + CHILD
+            + """--- !u!223 &60
+Canvas:
+  m_GameObject: {fileID: 11}
+  m_Enabled: 0
+  m_OverrideSorting: 1
+  m_SortingOrder: -1
+"""
+        )
+        image, nodes, _ = self.draw(yaml)
+        self.assertEqual(image.getpixel((52, 25)), (255, 0, 0, 255))
+        self.assertTrue(nodes[1]["hidden"])
+        self.assertFalse(nodes[1]["canvasEnabled"])
+        self.assertGreater(nodes[0]["drawOrder"], nodes[1]["drawOrder"])
