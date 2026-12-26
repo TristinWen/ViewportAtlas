@@ -113,3 +113,12 @@ Canvas:
         self.assertTrue(nodes[1]["hidden"])
         self.assertFalse(nodes[1]["canvasEnabled"])
         self.assertGreater(nodes[0]["drawOrder"], nodes[1]["drawOrder"])
+
+    def test_unresolved_image_uses_clipped_area(self):
+        yaml = (
+            PARENT
+            + CHILD
+            + "  m_Sprite: {fileID: 21300000, guid: abcdefabcdefabcdefabcdefabcdefab}\n"
+        )
+        _, nodes, _ = self.draw(yaml)
+        self.assertEqual(nodes[1]["unknownTextureArea"], 200)

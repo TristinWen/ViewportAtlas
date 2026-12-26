@@ -834,9 +834,21 @@ class Preview:
                     max(0, min(255, round(graphic["m_Color"][c] * 255))) for c in "rgba"
                 )
 
+                def unresolved():
+                    visible = node["visibleRect"]
+                    node["unknownTextureArea"] = visible[2] * visible[3]
+
                 def tinted(asset):
-                    if (
-                        "m_Sprite" in graphic
+                    pixels = sample(asset)
+                    info = getattr(self.index, "texture_info", {}).get(asset, {})
+                    if info:
+                        node["texture"] = info
+                    if info.get("unresolved"):
+                        unresolved()
+                    elif (
+                        "sourceSize" in info
+                        and info.get("geometry") != "rectangle approximation"
+                        and "m_Sprite" in graphic
                         and ref.get("fileID", 0) in (0, 21300000)
                         and not graphic.get("m_Type")
                         and not graphic.get("m_PreserveAspect")
@@ -844,15 +856,7 @@ class Preview:
                         and not matrix[1]
                         and not matrix[3]
                     ):
-                        sizes = self.index.texture_sizes
-                        if asset not in sizes:
-                            with Image.open(asset) as source:
-                                sizes[asset] = source.size
-                        node["sourceSize"] = sizes[asset]
-                    pixels = sample(asset)
-                    info = getattr(self.index, "texture_info", {}).get(asset)
-                    if info:
-                        node["texture"] = info
+                        node["sourceSize"] = info["sourceSize"]
                     if color == (255, 255, 255, 255):
                         return pixels
                     return ImageChops.multiply(
@@ -878,6 +882,7 @@ class Preview:
                         else None
                     )
                     if not png:
+                        unresolved()
                         warnings.append(
                             warning(
                                 path + ": missing or multi-sprite texture",
