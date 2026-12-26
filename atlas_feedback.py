@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+import atlas_privacy as privacy
 import argparse
 import json
 import re
@@ -49,13 +49,15 @@ def _target(root, destination, suffix):
     return file
 
 
-def _evidence(root, destination, images=False):
+def _evidence(root, destination, images=False, mask_file=None):
     groups = _read(root / "groups.json")
     rows = _read(root / "suite.json")
     lookup = {(row["case"], f"{row['width']}x{row['height']}"): row for row in rows}
     entries = []
     frames = {}
-    with ZipFile(destination, "x", compression=ZIP_DEFLATED) as archive:
+    masks = privacy.masks(mask_file,rows)
+    exported = 0
+    with privacy.safe_archive(destination) as archive:
         for i, group in enumerate(groups):
             sample = group.get("worstSize", group["sizes"][0])
             case = group["case"]
@@ -69,15 +71,15 @@ def _evidence(root, destination, images=False):
                 frames[folder] = (
                     frame["nodes"],
                     key(stamp.get("inputs", {})),
-                    stamp.get("key"),
+                    key(stamp.get("key")),
                 )
             nodes, inputs, version = frames[folder]
             wanted = {group["path"], group.get("other")}
             subset = [
                 dict(
                     id=key([n["path"], n["fileID"]])[:16],
-                    rect=n["rect"],
-                    graphic=n.get("graphic"),
+                    rect=privacy.rectangle(n["rect"]),
+                    graphic=n.get("graphic") if n.get("graphic") in ("text","image") else None,
                     hidden=bool(n.get("hidden")),
                 )
                 for n in nodes
@@ -86,33 +88,30 @@ def _evidence(root, destination, images=False):
             ]
             entry = dict(
                 id=key([case, group.get("groupId", i)])[:20],
-                kind=group["kind"],
-                priority=group["priority"],
+                kind=privacy.rule_name(group["kind"]),
+                priority=privacy.rule_name(group["priority"]),
                 scenario=key([case, row.get("state"), row.get("locale")])[:16],
-                size=sample,
-                sizes=group["sizes"],
+                size=privacy.screen(sample),
+                sizes=[privacy.screen(s) for s in group["sizes"]],
                 dependencies=inputs,
                 configuration=key(row.get("conditions")),
                 version=version,
                 nodes=subset,
             )
-            if images and group.get("example"):
-                source = root / group["example"]
-                if (
-                    source.resolve() != source
-                    or source.parent != folder
-                    or not re.fullmatch(r"issue-[0-9]+[.]png", source.name)
-                ):
-                    raise ValueError("Invalid group evidence")
-                entry["evidence"] = f"evidence/{i:04}.png"
-                entry["evidenceType"] = group.get("evidenceType", "crop")
-                archive.write(source, entry["evidence"])
+            # Never copy an existing crop or annotated diagram with embedded names.
+            if images and group.get("rect") and group.get("evidenceType") != "diagram":
+                pixels = privacy.image_crop(folder,row,group["rect"],nodes,masks)
+                if pixels:
+                    entry["evidence"] = f"evidence/{i:04}.png"
+                    entry["evidenceType"] = "crop"
+                    archive.writestr(entry["evidence"],pixels)
+                    exported+=1
             entries.append(entry)
         archive.writestr(
             "review.json",
             json.dumps(dict(schema=1, groups=entries), separators=(",", ":")),
         )
-    return dict(groups=len(entries), images=bool(images), path=str(destination))
+    return dict(groups=len(entries), images=bool(images), exported=exported, masks=len(masks), path=str(destination))
 
 
 def run(
@@ -124,6 +123,7 @@ def run(
     reason=None,
     destination=None,
     images=False,
+    mask_file=None,
     holdout=None,
     case=None,
     size=None,
@@ -132,6 +132,8 @@ def run(
     redaction="geometry",
 ):
     root = Path(output).resolve()
+    if mask_file is not None and (not images or action not in ("package","blind")):
+        raise ValueError("Masks require an image package or blind review")
     if action in ("fixture", "replay"):
         import atlas_fixture
 
@@ -142,7 +144,7 @@ def run(
     path = root / "feedback.json"
     labels = _read(path) if path.exists() else {}
     if action == "package":
-        return _evidence(root, _target(root, destination, ".zip"), images)
+        return _evidence(root, _target(root, destination, ".zip"), images, mask_file)
     if action == "label":
         if verdict not in VERDICTS or not reason or not reason.strip():
             raise ValueError("Feedback requires a verdict and reason")
@@ -221,6 +223,7 @@ if __name__ == "__main__":
         "action", choices=["label", "export", "score", "package", "fixture", "replay"]
     )
     parser.add_argument("--verdict", choices=VERDICTS)
+    parser.add_argument("--mask-file",type=Path)
     parser.add_argument(
         "--redaction", choices=["geometry", "lengths"], default="geometry"
     )
