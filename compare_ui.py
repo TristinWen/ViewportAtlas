@@ -155,6 +155,10 @@ def layout_stats(sample, nodes, h):
                     unityFontSize=observed_size,
                     offlineFontSize=tmp.get("fontSize"),
                     nativeCharacterRanges=[line[:2] for line in native_lines],
+                    offlineCharacterRanges=[
+                        [line.get("firstCharacter"), line.get("lastCharacter")]
+                        for line in actual_lines
+                    ],
                     offlineClusterRanges=[
                         [line.get("firstCluster"), line.get("lastCluster")]
                         for line in actual_lines

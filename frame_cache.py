@@ -99,11 +99,32 @@ class FrameCache:
             describe(getattr(font_for(16, bold, None), "path", None))
             for bold in (False, True)
         ]
+        # Read the editor's own descriptor. Never follow an executable path
+        # supplied by an untrusted checkout or start Unity to populate it.
+        self.editor = dict(
+            system=platform.system(),
+            override=os.getenv("VIEWPORTATLAS_EDITOR_SIGNATURE", ""),
+        )
+        instance = self.root / "Library/EditorInstance.json"
+        try:
+            if (
+                instance.resolve().is_relative_to(self.root)
+                and instance.stat().st_size < 16384
+            ):
+                info = json.loads(instance.read_bytes())
+                self.editor.update(
+                    version=info.get("version"), installation=key(info.get("app_path"))
+                )
+        except (OSError, ValueError, AttributeError):
+            pass
+        self.editor["projectVersion"] = self.digest(
+            self.root / "ProjectSettings/ProjectVersion.txt"
+        )
         self.engines = dict(
             offline=fingerprint(common + offline, self.environment),
             unity=fingerprint(
                 common + live,
-                [platform.system(), os.getenv("VIEWPORTATLAS_EDITOR_SIGNATURE", "")],
+                self.editor,
             ),
             compare=fingerprint(
                 [here / "compare_ui.py", here / "atlas_reference.py"],
