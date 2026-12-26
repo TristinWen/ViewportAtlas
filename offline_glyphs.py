@@ -196,5 +196,7 @@ def shaped_line(line, warnings=None, path=""):
             + ": complex text shaping unavailable (RAQM or homogeneous font run required)"
         )
         if note not in warnings:
-            warnings.append(note)
+            from atlas_quality import warning
+
+            warnings.append(warning(note, "unsupported", path, "Text"))
     return None

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
+from atlas_quality import warning
 from offline_glyphs import (
     Glyph,
     break_strength,
@@ -191,9 +192,9 @@ def measure_lines(data, w, scale, custom, warnings, path):
     (font, px, lines, lengths), notes = hit
     for note in notes:
         if note.startswith(":"):
-            warnings.append(path + note)
+            warnings.append(warning(path + note, note.details["code"], path, "Text"))
         elif note not in warnings:
-            warnings.append(note)
+            warnings.append(warning(note, note.details["code"], path, "Text"))
     # Truncation and ellipsis may modify lists during layout.
     return font, px, [line.copy() for line in lines], list(lengths)
 
@@ -212,14 +213,16 @@ def _measure(data, w, scale, custom, warnings, path):
     except ValueError:
         if custom:
             raise
-        warnings.append(path + ": project font unavailable")
+        warnings.append(
+            warning(path + ": project font unavailable", "font-fallback", path, "Text")
+        )
         font = font_for(px, bold, None)
     font_name = getattr(font, "path", None)
     fallback = "Approximate text using " + (
         Path(font_name).name if isinstance(font_name, (Path, str)) else "Pillow default"
     )
     if fallback not in warnings:
-        warnings.append(fallback)
+        warnings.append(warning(fallback, "font-fallback", path, "Text"))
     value = data.get("m_text", data.get("m_Text", ""))
     value = "" if value is None else str(value)
     value = value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
@@ -319,14 +322,28 @@ def _measure(data, w, scale, custom, warnings, path):
             elif sprite_tag:
                 inline = style.get("inline", {}).get(sprite_tag[1])
                 if not inline:
-                    warnings.append(f"{path}: unresolved inline sprite at {part_start}")
+                    warnings.append(
+                        warning(
+                            f"{path}: unresolved inline sprite at {part_start}",
+                            "texture-unresolved",
+                            path,
+                            "Text",
+                        )
+                    )
                 part = "\ufffc"
             elif tag in ("<br>", "<br/>", "<br />"):
                 part = "\n"
             elif re.fullmatch(r"<alpha=#[a-f0-9]{2}>", tag):
                 rgba = (*rgba[:3], min(base[3], int(tag[-3:-1], 16)))
             else:
-                warnings.append(f"{path}: ignored rich text tag at {part_start}")
+                warnings.append(
+                    warning(
+                        f"{path}: ignored rich text tag at {part_start}",
+                        "unsupported",
+                        path,
+                        "Text",
+                    )
+                )
             if part not in ("\n", "\ufffc"):
                 continue
         for c in clusters(part):
@@ -416,7 +433,14 @@ def _measure(data, w, scale, custom, warnings, path):
             lines[-1].append((glyph, rgba, advance))
             lengths[-1] += advance
     if missing:
-        warnings.append(path + ": missing glyphs, using replacement")
+        warnings.append(
+            warning(
+                path + ": missing glyphs, using replacement",
+                "missing-glyph",
+                path,
+                "Text",
+            )
+        )
     # A terminal TMP line feed finishes the current line without another line box.
     if not legacy and len(lines) > 1 and not lines[-1]:
         lines.pop()
@@ -611,7 +635,11 @@ def layout_text(
             excess=[round(over_x, 3), round(over_y, 3)],
         )
     if overflow:
-        warnings.append(path + ": approximate text exceeds rect")
+        warnings.append(
+            warning(
+                path + ": approximate text exceeds rect", "text-overflow", path, "Text"
+            )
+        )
         if mode in (1, 3):
             boxes = line_boxes(data, px, lines)
             count = max(
@@ -695,7 +723,14 @@ def paint_text(
         line_height = sum(font.getmetrics())
         visible = max(0, 1 + (h - line_height) // step)
         if visible < len(lines):
-            warnings.append(path + ": legacy vertical overflow truncated text")
+            warnings.append(
+                warning(
+                    path + ": legacy vertical overflow truncated text",
+                    "text-overflow",
+                    path,
+                    "Text",
+                )
+            )
             lines, lengths = lines[:visible], lengths[:visible]
     boxes = line_boxes(data, px, lines)
     total = sum(boxes[-1]) if boxes else 0.0
@@ -781,7 +816,14 @@ def paint_text(
                         if rect:
                             rx, ry, rw, rh = rect
                             if rx + rw > raw.width or ry + rh > raw.height:
-                                warnings.append(f"{path}: inline sprite outside sheet")
+                                warnings.append(
+                                    warning(
+                                        f"{path}: inline sprite outside sheet",
+                                        "texture-unresolved",
+                                        path,
+                                        "Text",
+                                    )
+                                )
                                 x += advance / ratio
                                 continue
                             raw = raw.crop(
