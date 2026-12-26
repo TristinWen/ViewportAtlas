@@ -3,7 +3,26 @@
 from html import escape
 from urllib.parse import quote
 import os
+import json
 import tempfile
+
+
+def _publish_if_changed(path, text):
+    if path.is_symlink():
+        raise ValueError("Unsafe report path")
+    try:
+        if path.read_text(encoding="utf8") == text:
+            return False
+    except (FileNotFoundError, UnicodeDecodeError):
+        pass
+    with tempfile.NamedTemporaryFile("w", encoding="utf8", dir=path.parent, delete=False) as temp:
+        temp.write(text)
+    os.replace(temp.name, path)
+    return True
+
+
+def save_report(path, data):
+    return _publish_if_changed(path, json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def _viewer(row, groups, base, size):
@@ -105,9 +124,5 @@ figure:has(details[open]){grid-column:1/-1}details{margin-top:12px}
             preview += _viewer(row, groups, base, size)
         content.append(f'<figure>{label} · {size}{preview}<a href="{base}.json">Nodes</a> {detail}</figure>')
     content.append("</section>")
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf8", dir=root, delete=False
-    ) as temp:
-        temp.write("\n".join(content))
-    os.replace(temp.name, page)
+    _publish_if_changed(page, "\n".join(content))
     return str(page)

@@ -14,6 +14,7 @@ import atlas_constraints as constraints
 from frame_cache import key
 from output_retention import retain
 from project_rules import save
+from atlas_report import save_report
 
 
 def classify(item):
@@ -499,9 +500,9 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
         group["sizes"].append(item["size"])
         if "crop" in item and "example" not in group:
             group["example"] = "/".join([item["case"], item["size"], item["crop"]])
-    save(output / "groups.json", list(groups.values()))
-    save(report, issues)
-    save(output / "exemptions.json", exemptions)
+    save_report(output / "groups.json", list(groups.values()))
+    save_report(report, issues)
+    save_report(output / "exemptions.json", exemptions)
     retain(
         output,
         "checks",
@@ -512,7 +513,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
     html = publish(output, rows, list(groups.values()))
     counts = Counter(r["result"] for r in coverage)
     unknown = sum(r["blocking"] for r in coverage)
-    save(output / "coverage.json", dict(planned=len(rows), rendered=counts["rendered"],
+    save_report(output / "coverage.json", dict(planned=len(rows), rendered=counts["rendered"],
          reused=counts["reused"], skipped=0, failed=0, unknown=unknown, cases=coverage))
     changes = baseline.compare(output, samples, mode, options.get("visual", True)) if verify else {}
     return dict(

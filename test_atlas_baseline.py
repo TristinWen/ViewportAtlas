@@ -102,3 +102,14 @@ class Baseline(TestCase):
         page = (self.root/"index.html").read_text(encoding="utf8")
         self.assertIn("pixels pending",page)
         self.assertNotIn("offline.png",page)
+
+    def test_warm_report_preserves_artifact_inodes(self):
+        self.verify()
+        files = ["index.html", "issues.json", "groups.json", "verified.json",
+                 "A/50x50/checks.json", "A/50x50/issue-0.png"]
+        def stamps():
+            return [(f.stat().st_ino, f.stat().st_mtime_ns)
+                    for f in (self.root / name for name in files)]
+        before = stamps()
+        self.assertEqual(self.verify()["checked"], 0)
+        self.assertEqual(before, stamps())

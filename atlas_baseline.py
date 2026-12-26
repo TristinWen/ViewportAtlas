@@ -10,6 +10,7 @@ import tempfile
 
 from frame_cache import key
 from project_rules import save
+from atlas_report import save_report
 
 
 SCHEMA = 2
@@ -22,15 +23,20 @@ def _load(path):
     data = json.loads(path.read_text(encoding="utf8"))
     if data.get("schema") != SCHEMA:
         raise ValueError("Unknown verification schema")
+    for token in data.pop("latestRefs", []):
+        data["latest"][token] = data["approved"][token]
     return data
 
 
 def _write(root, store):
     # v1 readers expect a flat list. v2 readers only use the scoped index.
-    save(root / "verified.json", [
+    save_report(root / "verified.json", [
         item for frame in store["approved"].values() for item in frame["issues"]
     ])
-    save(root / "baseline.json", store)
+    # Avoid duplicating the entire approved node set in rolling mode.
+    refs = [k for k,v in store["latest"].items() if v is store["approved"].get(k)]
+    remaining = {k:v for k,v in store["latest"].items() if v is not store["approved"].get(k)}
+    save(root / "baseline.json", dict(store, latest=remaining, latestRefs=refs))
 
 
 def _pin(root, store):
@@ -99,7 +105,7 @@ def _business(node):
 
 
 def _base(node):
-    return (_business(node), str(node.get("fileID") or node["path"]))
+    return (_business(node), str(node.get("stableId") or node.get("fileID") or node["path"]))
 
 
 def snapshot(nodes, options):
@@ -218,7 +224,7 @@ def compare(output, samples, mode="auto", visual=True):
     store["latest"] = samples
     if not store["frozen"] and mode == "auto":
         approved.update(samples)
-    save(output / "changes.json", delta)
+    save_report(output / "changes.json", delta)
     _write(output, store)
     return dict(baseline=first, frozen=store["frozen"], newHigh=sum(
         i.get("priority") == "high" for i in delta["added"]),
