@@ -45,3 +45,25 @@ class Sharing(TestCase):
         with self.assertRaises(ValueError):
             run(self.out,"package",mask_file=mask,images=True,destination=target)
         self.assertFalse(target.exists())
+
+    def test_blind_review_with_unflagged_miss_and_no_leaked_decisions(self):
+        result=run(self.out,"blind")
+        self.assertEqual(result["count"],2)
+        with ZipFile(result["path"]) as archive:
+            text=archive.read("review.json")
+            self.assertNotIn(b"detected",text)
+            self.assertNotIn(b"confidential",text)
+            sheet=json.loads(text)
+        answered=self.out/"answers.json"
+        save(answered,sheet)
+        with self.assertRaisesRegex(ValueError,"Identify"):
+            run(self.out,"grade",destination=answered)
+        for item in sheet["items"]:
+            item.update(verdict="confirmed",reason="synthetic review")
+        sheet["reviewerType"]="assisted"
+        save(answered,sheet)
+        grade=run(self.out,"grade",destination=answered,holdout=result["project"])
+        self.assertEqual(grade["rules"]["bounds"]["recall"],.5)
+        self.assertFalse(grade["independentReviewVerified"])
+        with self.assertRaisesRegex(ValueError,"holdout"):
+            run(self.out,"grade",destination=answered,holdout="another-project")

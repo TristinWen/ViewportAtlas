@@ -134,6 +134,11 @@ def run(
     root = Path(output).resolve()
     if mask_file is not None and (not images or action not in ("package","blind")):
         raise ValueError("Masks require an image package or blind review")
+    if action in ("blind","grade"):
+        from atlas_blind import blind, grade
+        if action=="grade":
+            return grade(root,destination,holdout)
+        return blind(root,_target(root,destination,".zip"),holdout,images,mask_file)
     if action in ("fixture", "replay"):
         import atlas_fixture
 
@@ -220,7 +225,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument(
-        "action", choices=["label", "export", "score", "package", "fixture", "replay"]
+        "action", choices=["label", "export", "score", "package", "fixture", "replay", "blind", "grade"]
     )
     parser.add_argument("--verdict", choices=VERDICTS)
     parser.add_argument("--mask-file",type=Path)
