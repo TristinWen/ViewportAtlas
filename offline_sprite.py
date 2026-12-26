@@ -113,6 +113,9 @@ def sampled_texture(
                 packed,
                 window,
                 getattr(index, "raw_cache", None),
+                index.samples
+                if window and index.samples.enabled and cost >= 1024**2
+                else None,
             )
         except PackedSpriteError as error:
             info = {"unresolved": str(error)}
@@ -191,6 +194,7 @@ def sampled_texture(
     if (
         len(warnings) == count
         and index.samples.enabled
+        and not (window and cost >= 1024**2 and "wrap" in index.texture_info[png])
         and cost <= index.samples.budget // 2
     ):
         index.samples.put(key, (image.copy(), index.texture_info[png].copy()), cost)
@@ -319,7 +323,7 @@ def is_region(text, file_id):
     )
 
 
-def raw_uv(src, size, data, info, filter_mode, window):
+def raw_uv(src, size, data, info, filter_mode, window, cache=None, identity=None):
     uv = data["m_UVRect"]
     x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
     if "wrap" not in info and 0 <= x < x + w <= 1 and 0 <= y < y + h <= 1:
@@ -333,7 +337,40 @@ def raw_uv(src, size, data, info, filter_mode, window):
                 (1 - y) * src.height,
             ),
         )
-    return sample_uv(src, size, uv, info.get("wrap", (0, 0)), filter_mode, window)
+    wrap = info.get("wrap", (0, 0))
+    if (
+        cache is not None
+        and window
+        and "wrap" in info
+        and src.width * src.height <= 1024 * 1024
+    ):
+        return tiled_window(src, size, uv, wrap, filter_mode, window, cache, identity)
+    return sample_uv(src, size, uv, wrap, filter_mode, window)
+
+
+def tiled_window(src, size, uv, wrap, mode, window, cache, identity):
+    """A moving crop reuses the same texel centers across screen sizes."""
+    step = 384
+    l, t, r, b = window
+    out = Image.new("RGBA", (r - l, b - t))
+    base = (
+        "uv-tile",
+        identity,
+        size,
+        tuple(uv[k] for k in ("x", "y", "width", "height")),
+        tuple(wrap),
+        mode,
+    )
+    for y in range(t // step * step, b, step):
+        for x in range(l // step * step, r, step):
+            key = (base, x, y)
+            tile = cache.get(key)
+            if tile is None:
+                bounds = (x, y, min(x + step, size[0]), min(y + step, size[1]))
+                tile = sample_uv(src, size, uv, wrap, mode, bounds)
+                cache.put(key, tile, tile.width * tile.height * 4)
+            out.paste(tile, (x - l, y - t))
+    return out
 
 
 def texture(
@@ -350,6 +387,7 @@ def texture(
     packed=None,
     window=None,
     raw_cache=None,
+    tile_cache=None,
 ):
     info = {} if info is None else info
     reuse = (
@@ -364,7 +402,16 @@ def texture(
         if cached is not None:
             pixels, filter_mode, metadata = cached
             info.update(metadata)
-            return raw_uv(pixels, size, data, info, filter_mode, window)
+            return raw_uv(
+                pixels,
+                size,
+                data,
+                info,
+                filter_mode,
+                window,
+                tile_cache,
+                (png, platform),
+            )
     warning_count = len(warnings)
     with Image.open(png) as original:
         if original.width * original.height > 32000000:
@@ -448,7 +495,16 @@ def texture(
                 (src, filter_mode, info.copy()),
                 src.width * src.height * 4,
             )
-        return raw_uv(src, size, data, info, filter_mode, window)
+        return raw_uv(
+            src,
+            size,
+            data,
+            info,
+            filter_mode,
+            window,
+            tile_cache if reuse and len(warnings) == warning_count else None,
+            (png, platform),
+        )
     # Sprite rectangles reference the unscaled source. Apply the texture
     # limit after selecting the region and maintain logical border widths.
     before = src.size

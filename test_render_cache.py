@@ -38,6 +38,22 @@ class Cache(unittest.TestCase):
             self.assertEqual(idx.raw_cache.hits, 1)
             self.assertEqual(idx.raw_cache.misses, 2)
 
+    def test_moving_uv_window_reuses_taps_without_seams(self):
+        from offline_sprite import tiled_window, sample_uv
+        from offline_assets import ElementCache
+
+        cache = ElementCache(True, "bytes", 8 * 1024 * 1024)
+        source = Image.effect_noise((127, 67), 80).convert("RGBA")
+        size = (850, 600)
+        uv = dict(x=-1, y=0, width=3, height=1)
+        args = (source, size, uv, (0, 2), Image.Resampling.BILINEAR)
+        full = sample_uv(*args)
+        for box in ((51, 27, 610, 480), (83, 68, 850, 600)):
+            actual = tiled_window(*args, box, cache, "source")
+            self.assertEqual(actual.tobytes(), full.crop(box).tobytes())
+            actual.putalpha(0)
+        self.assertGreater(cache.hits, 0)
+
     def test_pixel_identity_and_reclamation(self):
         with tempfile.TemporaryDirectory() as tmp:
             idx = AssetIndex(tmp)
