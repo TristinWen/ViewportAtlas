@@ -34,3 +34,5 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/acceptance.yml
+
+!/constraints-3.14.txt

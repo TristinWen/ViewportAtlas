@@ -141,9 +141,13 @@ def _run(a):
                     for k in ("Assets", "Packages", "ProjectSettings")
                 ):
                     raise ValueError("Keep generated files outside project assets")
-            cases, fonts = discover(a.root, a.match, a.limit)
+            discovery = {}
+            cases, fonts = discover(a.root, a.match, a.limit, audit=discovery)
             budget(len(cases), list(map(size, dict.fromkeys(sizes))))
-            save(a.manifest, dict(sizes=sizes, cases=cases, fonts=fonts))
+            save(
+                a.manifest,
+                dict(sizes=sizes, cases=cases, fonts=fonts, discovery=discovery),
+            )
         config = dict(
             root=str(a.root.resolve()),
             output=str(a.output.resolve()),
@@ -205,7 +209,17 @@ def _run(a):
         )
         report = output / "prefabs.json"
         save(report, paths)
-        return dict(count=len(paths), report=str(report))
+        from atlas_setup import inventory
+
+        index = output / "inventory.json"
+        items = inventory(root, paths, read(index) if index.exists() else {})
+        save(index, items)
+        return dict(
+            count=len(paths),
+            suggested=sum(x["suggested"] for x in items.values()),
+            inventory=str(index),
+            report=str(report),
+        )
     if a.command in ("inspect", "check", "status", "focus", "compare") or (
         a.command == "baseline" and a.action == "accept"
     ):
@@ -242,6 +256,7 @@ def _run(a):
                     "holdout",
                     "destination",
                     "images",
+                    "redaction",
                 )
             },
         )
@@ -382,7 +397,10 @@ def main():
         if cmd == "compare":
             p.add_argument("--reference-dir", type=Path, required=True)
         if cmd == "feedback":
-            p.add_argument("action", choices=["label", "score", "export", "package"])
+            p.add_argument(
+                "action",
+                choices=["label", "score", "export", "package", "fixture", "replay"],
+            )
             for field in (
                 "group",
                 "verdict",
@@ -394,6 +412,9 @@ def main():
                 "holdout",
             ):
                 p.add_argument("--" + field)
+            p.add_argument(
+                "--redaction", choices=["geometry", "lengths"], default="geometry"
+            )
             p.add_argument("--destination", type=Path)
             p.add_argument("--images", action="store_true")
         if cmd == "watch":
