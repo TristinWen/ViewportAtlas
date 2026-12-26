@@ -5,7 +5,7 @@ from fnmatch import fnmatchcase
 from hashlib import sha256
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from atlas_suite import read
 import atlas_relations as relations
@@ -67,11 +67,11 @@ def detect(frame, w, h, options):
     if not isinstance(tolerance, (int, float)) or tolerance < 0:
         raise ValueError("Invalid tolerance")
     warnings = defaultdict(set)
-    for warning in frame["warnings"]:
+    for warning in frame.get("diagnostics") or frame["warnings"]:
         if isinstance(warning, dict):
             path = warning.get("path")
             reason = warning.get("message", "")
-            if warning.get("code") in ("text-overflow", "texture-unresolved"):
+            if warning.get("code") in ("text-overflow", "texture-unresolved", "missing-glyph"):
                 warnings[path].add(warning["code"])
         else:
             path, _, reason = warning.rpartition(": ")
@@ -196,8 +196,14 @@ def detect(frame, w, h, options):
         ):
             continue
         excess = max(0 if sx else max(-x, x + a - w), 0 if sy else max(-y, y + b - h))
+        # A padded text box can extend past the screen without losing any ink.
+        ink = n.get("inkRect")
+        ink_safe = (n["graphic"]=="text" and ink and not n.get("interactive")
+                    and constraints.area(constraints.edges(ink)) > 0
+                    and constraints.loss(dict(rect=ink), screen, "screen", (sx, sy))["pixels"] <= tolerance
+                    and not any(fnmatchcase(path, p) for p in options.get("critical", [])))
         if excess > tolerance and (
-            options.get("strictBounds") or not likely_bleed(n, w, h)
+            options.get("strictBounds") or (not ink_safe and not likely_bleed(n, w, h))
         ):
             add(
                 "offscreen"
@@ -235,6 +241,35 @@ def detect(frame, w, h, options):
     return issues
 
 
+def _diagram(im, item):
+    """Depict out-of-frame geometry without implying any offscreen pixels were captured."""
+    from math import hypot
+    x, y, w, h = item["rect"]
+    l, t = min(0, x), min(0, y)
+    r, b = max(im.width, x+w), max(im.height, y+h)
+    scale = min(464 / (r-l), 270 / (b-t))
+    canvas = Image.new("RGB", (512, 336), "#111928")
+    draw = ImageDraw.Draw(canvas)
+    def point(a, b):
+        return (round(24+(a-l)*scale), round(30+(b-t)*scale))
+    start, end = point(0,0), point(im.width,im.height)
+    draw.rectangle([start,end],outline="#62e8da",width=2)
+    draw.rectangle([point(x,y),point(x+w,y+h)],outline="#ff9e50",width=3)
+    a, b = point(im.width/2, im.height/2)
+    c, d = point(x+w/2, y+h/2)
+    draw.line((a,b,c,d),fill="#ff9e50",width=2)
+    length = max(1, hypot(c-a,d-b))
+    dx,dy = (c-a)/length,(d-b)/length
+    for sign in (1,-1):
+        draw.line((c,d,c-12*dx+sign*5*dy,d-12*dy-sign*5*dx),fill="#ff9e50",width=2)
+    gap = round(hypot(max(0,x-im.width,-x-w), max(0,y-im.height,-y-h)),2)
+    parent = item["path"].rpartition("/")[0] or "(root)"
+    draw.text((10,7),"DIAGRAM ONLY  |  Screen / offscreen node",fill="#62e8da")
+    draw.text((10,312),f"Gap {gap}px   Parent: {parent[-54:]}",fill="#ff9e50")
+    item.update(evidenceType="diagram", edgeDistance=gap, parent=parent)
+    return canvas
+
+
 def evidence(folder, items):
     if not items:
         return
@@ -248,20 +283,21 @@ def evidence(folder, items):
                 min(y + max(1, h), im.height),
             )
             if r <= l or b <= t:
-                continue
-            box = (
-                max(0, l - 32),
-                max(0, t - 32),
-                min(im.width, r + 32),
-                min(im.height, b + 32),
-            )
-            image = im.crop(box)
-            image.thumbnail((512, 512))
+                if item.get("kind") != "offscreen":
+                    continue
+                image = _diagram(im, item)
+            else:
+                if item.get("actual") == "missing":
+                    continue
+                box = (max(0, l-32), max(0, t-32), min(im.width, r+32), min(im.height, b+32))
+                image = im.crop(box)
+                image.thumbnail((512, 512))
+                item.update(cropBox=box, evidenceType="crop")
             path = folder / f"issue-{index}.png"
             if path.is_symlink():
                 raise ValueError("Invalid evidence path")
             image.save(path)
-            item.update(crop=path.name, cropBox=box)
+            item.update(crop=path.name)
 
 
 def digest(path):
@@ -407,15 +443,34 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
                              crops="unavailable" if row.get("geometryOnly") else "available",
                              relations="comparable" if comparable else "insufficient samples",
                              blocking=bool(row.get("quality", {}).get("blocking"))))
-    issues.sort(key=lambda i: ("high", "medium", "review").index(i["priority"]))
+    for item in issues:
+        item["riskReason"] = (
+            "explicit assertion" if item["kind"] == "assertion"
+            else "critical content" if item.get("critical")
+            else "interactive control" if item.get("interactive")
+            else "content loss" if item["kind"] in ("text-overflow","missing-glyph","text-clipped")
+            else "estimated layout risk"
+        )
+        item["groupId"] = key([item["case"], item["issueId"]])[:20]
+    def severity(item):
+        return (("high","medium","review").index(item["priority"]),
+                -int(item.get("critical", False)), -int(item.get("interactive", False)),
+                item.get("visibleRatio", 1), -item.get("fraction",0),
+                -item.get("pixels",0), -item.get("affectedDescendants", 0))
+    first = {}
+    for i in issues:
+        first.setdefault(i["groupId"], i["size"])
+    issues.sort(key=severity)
     report = output / "issues.json"
     groups = {}
     for item in issues:
-        ident = (item["case"], item["size"], item["issueId"])
         group = groups.setdefault(
-            ident[:1] + ident[2:],
+            item["groupId"],
             dict(
                 case=item["case"],
+                groupId=item["groupId"],
+                firstSize=first[item["groupId"]],
+                worstSize=item["size"],
                 kind=item["kind"],
                 path=item["path"],
                 fileID=item["fileID"],
@@ -423,7 +478,9 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
                 basis=item["basis"],
                 **{
                     k: item[k]
-                    for k in ("other", "otherID", "relation", "expected", "actual")
+                    for k in ("other", "otherID", "relation", "expected", "actual",
+                              "firstAffectedAncestor","affectedDescendants","riskReason","rect",
+                              "visibleRatio","pixels","sides","evidenceType","edgeDistance","node")
                     if k in item
                 },
                 sizes=[],
@@ -451,6 +508,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
     return dict(
         **changes,
         html=html,
+        causes=len({(g["case"],g["firstAffectedAncestor"]) for g in groups.values()}),
         unknown=unknown,
         exempted=len(exemptions),
         checked=checked,

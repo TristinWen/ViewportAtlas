@@ -39,7 +39,7 @@ def _legacy(text):
         ("missing-glyph", ("missing glyph",)),
         ("texture-unresolved", ("missing", "unresolved", "not found")),
         ("unsupported", ("unsupported", "not simulated", "unhandled")),
-        ("font-fallback", ("fallback", "substitut")),
+        ("font-fallback", ("fallback", "substitut", "approximate text using")),
         ("approximation", ("approximat", "shader")),
     ):
         if any(t in msg for t in fragments):
