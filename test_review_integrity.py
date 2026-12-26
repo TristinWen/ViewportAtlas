@@ -59,3 +59,18 @@ class Integrity(TestCase):
         self.assertIsNone(audit.match(item,dict(state="done")))
         self.assertTrue(audit.match(item,dict(state="intro")))
         self.assertEqual(audit.report()["counts"],{"expired":1,"expiring":1})
+
+    def test_structured_diagnostics_disambiguate_translated_node(self):
+        from atlas_quality import warning, diagnostics, confidence
+        nodes=[dict(path=p+"/label",fileID=p,stableId=p,graphic="text",
+                    rect=[0,0,50,20],visibleRect=[10,0,40,20]) for p in ("a","b")]
+        warnings=[warning("已截断","text-overflow","label","TMP",node="b"),
+                  warning("translated again","font-fallback","label")]
+        records=list(diagnostics(nodes,warnings))
+        self.assertEqual(records[0]["path"],"b/label")
+        self.assertEqual(records[0]["region"],[10,0,40,20])
+        self.assertTrue(records[1]["ambiguous"])
+        self.assertIsNone(records[1]["region"])
+        self.assertEqual(confidence(nodes,warnings)["warningSources"],{"structured":2})
+        found=detect(dict(nodes=nodes,warnings=warnings),200,200,{})
+        self.assertEqual([f["path"] for f in found],["b/label"])

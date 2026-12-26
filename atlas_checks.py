@@ -86,25 +86,15 @@ def detect(frame, w, h, options):
     if not isinstance(tolerance, (int, float)) or tolerance < 0:
         raise ValueError("Invalid tolerance")
     warnings = defaultdict(set)
-    for warning in frame.get("diagnostics") or frame["warnings"]:
-        if isinstance(warning, dict):
-            path = warning.get("path")
-            reason = warning.get("message", "")
-            if warning.get("code") in (
-                "text-overflow",
-                "texture-unresolved",
-                "missing-glyph",
-            ):
-                warnings[path].add(warning["code"])
-        else:
-            path, _, reason = warning.rpartition(": ")
-        if reason in (
-            "approximate text exceeds rect",
-            "legacy vertical overflow truncated text",
-        ):
-            warnings[path].add("text-overflow")
-        if reason.startswith("missing or multi-sprite"):
-            warnings[path].add("texture-unresolved")
+    diagnostics = frame.get("diagnostics") or quality.diagnostics(frame["nodes"],frame["warnings"])
+    for warning in diagnostics:
+        if warning.get("ambiguous"):
+            continue
+        code = warning.get("code")
+        if code in ("text-overflow","texture-unresolved","missing-glyph","mask-unresolved"):
+            target = warning.get("node") or warning.get("path")
+            if target:
+                warnings[target].add(code)
     issues = []
     groups = defaultdict(constraints.Neighbors)
     buttons = defaultdict(constraints.Neighbors)
@@ -149,10 +139,11 @@ def detect(frame, w, h, options):
             add("collapsed")
             continue
         important = n.get("interactive") or n.get("graphic") == "text"
+        warning_codes = warnings[path] | warnings.get(n.get("stableId"),set())
         if n["graphic"] == "text":
             for finding in constraints.font_issues(n,options):
                 issues.append(finding)
-                warnings[path].discard(finding["kind"])
+                warning_codes.discard(finding["kind"])
         if important and safe != screen and not sx and not sy:
             losses = constraints.loss(n, safe, "safeArea")
             if (
@@ -287,7 +278,7 @@ def detect(frame, w, h, options):
             and tmp["excess"][0] > tolerance
         ):
             add("text-width", excess=tmp["excess"],**constraints.font_metrics(n,options))
-        for kind in sorted(warnings[path]):
+        for kind in sorted(warning_codes):
             if kind != "text-overflow" or not tmp:
                 add(kind)
         if n["graphic"] == "text":
@@ -415,6 +406,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
             digest(Path(relations.__file__)),
             digest(Path(baseline.__file__)),
             digest(Path(constraints.__file__)),
+            digest(Path(quality.__file__)),
             options,
         ]
     )
