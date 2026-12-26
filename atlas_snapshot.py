@@ -1,5 +1,6 @@
 """Opt-in, local replay of a bounded allowlist of component state."""
 
+from base64 import b64decode
 from hashlib import sha256
 import math
 import re
@@ -41,17 +42,24 @@ def _copy_field(field, value, nodes, rect):
         raise ValueError("State property is not on the replay allowlist")
 
 
-def sanitize(properties, selection):
+def sanitize(properties, selection, encoding=None):
     """Selection maps source labels to reviewed targets, never copying source strings."""
     if not isinstance(properties, list) or len(properties) > 50000:
         raise ValueError("Expected a bounded properties array")
     if not isinstance(selection, dict) or not 1 <= len(selection) <= 500:
         raise ValueError("Provide a non-empty snapshot map with up to 500 entries")
+    if encoding not in (None, "plain", "base64"):
+        raise ValueError("Unknown snapshot path encoding")
     records = {}
     for record in properties:
         if not isinstance(record, dict) or not isinstance(record.get("path"), str):
             raise ValueError("Invalid component sample")
         key = record["path"]
+        if encoding == "base64":
+            try:
+                key = b64decode(key, validate=True).decode("utf-8")
+            except (ValueError, UnicodeError) as exc:
+                raise ValueError("Invalid encoded snapshot path") from exc
         if key in selection:
             if key in records:
                 raise ValueError("Ambiguous source path in component sample")
@@ -129,7 +137,7 @@ def run(args, root, config):
     if not isinstance(source, dict):
         raise ValueError("Expected JSON component snapshot")
     selection = load(args.map, {})
-    data, count = sanitize(source.get("properties"), selection)
+    data, count = sanitize(source.get("properties"), selection, source.get("encoding"))
     preview = Preview(root, root / case["host"])
     preview.configure(merge_state(case.get("data", {}), data))
     w, h = map(int, config["sizes"][0].split("x"))

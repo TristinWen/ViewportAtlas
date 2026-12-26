@@ -68,3 +68,14 @@ class SnapshotTests(unittest.TestCase):
         )
         self.assertEqual(data["nodes"]["Title"]["text"], "xxx")
         self.assertEqual(count, 1)
+
+    def test_encoded_editor_properties(self):
+        from base64 import b64encode
+
+        path = "Panel/Label"
+        sample = dict(path=b64encode(path.encode()).decode(), active=True)
+        selection = {path: dict(target="Caption", fields=["active"])}
+        data, _ = sanitize([sample], selection, "base64")
+        self.assertTrue(data["nodes"]["Caption"]["active"])
+        with self.assertRaisesRegex(ValueError, "encoded"):
+            sanitize([dict(path="%!@")], selection, "base64")
