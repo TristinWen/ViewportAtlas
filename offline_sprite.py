@@ -522,7 +522,11 @@ def triangle_geometry(sprite, size):
         # occurs with 16-bit indices. Reject ambiguous or malformed buffers.
         if len(raw) % 12 == 0:
             indices = [n for (n,) in struct.iter_unpack("<I", raw)]
-        elif len(raw) % 6 == 0:
+        # Two 16-bit triangles have the same byte count as one 32-bit
+        # triangle. A nonzero high word cannot index this vertex table.
+        if len(raw) % 6 == 0 and (
+            isinstance(indices, str) or any(n > 65535 for n in indices)
+        ):
             indices = [n for (n,) in struct.iter_unpack("<H", raw)]
     if (
         not isinstance(indices, list)

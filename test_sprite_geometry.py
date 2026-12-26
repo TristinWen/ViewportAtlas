@@ -50,6 +50,8 @@ class SpriteGeometry(unittest.TestCase):
             ),
             2,
         )
+        short = dict(vertices=vertices, indices="000001000200000002000300")
+        self.assertEqual(len(triangle_geometry(short, (10, 8))), 2)
         for indices in ([0, 1], [0, 1, -1], [2, 2, 2], None):
             self.assertIsNone(
                 triangle_geometry(dict(vertices=vertices, indices=indices), (10, 8))
