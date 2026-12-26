@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/header.png" width="100%" alt="ViewportAtlas · Offline Unity UI previews"></p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>  · <a href="https://github.com/TristinWen/ViewportAtlas/releases/tag/v1.0.0">v1.0.0</a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Skill.zip"><b>Skill + CLI ↓</b></a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Plugin-1.0.0.zip"><b>Plugin ↓</b></a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>  · <a href="https://github.com/TristinWen/ViewportAtlas/releases/tag/v1.0.0">1.0 release archives</a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Skill.zip"><b>Skill + CLI ↓</b></a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Plugin-1.0.0.zip"><b>Plugin ↓</b></a> · <a href="LICENSE">MIT</a></p>
 
 # Preview Unity UI without installing Unity
 
@@ -51,7 +51,39 @@ For a repeatable review, copy [suite.json](examples/orbit/suite.json). Set `refe
 | What happens with longer names or a full inventory? | Supply text overrides and nested items through the same composition manifest across all sizes. |
 | Did one layout drift? | Compare controls and text across three or more sizes in the same layout group. Separate tablet variants with `checks.layoutGroups`. |
 | What needs attention? | Start with `groups.json` and the cropped evidence. Inspect clipping, hit-area overlap, stretched icons and TMP overflow. |
-| What changed since my last fix? | `verify` writes added, changed and resolved findings to `changes.json`. Every successful run advances the baseline. |
+| What changed since my last fix? | `verify` writes added, changed and resolved findings to `changes.json`. Eligible scopes advance unless frozen or in comparison mode. |
+
+## What's new in the 2.0 source tree
+
+Try `python viewportatlas.py demo --repair` to move the Orbit button offscreen with a temporary override, restore it and compare the two images in `orbit-preview/repair.png`. The Prefab stays unchanged. The demo pins Pillow's font so the same text is rendered across operating systems. Other projects use their own fonts by default.
+
+After `init`, choose the smallest query that answers the question.
+
+| Task | Arguments after `python viewportatlas.py` |
+|---|---|
+| Show hosts, resolutions and output without rendering | `plan` |
+| Check geometry without writing PNGs | `verify --geometry-only --detail summary` |
+| Find the top three causes and representative frames | `verify --detail focus --limit 3 --evidence` |
+| Select evidence by group | `focus --id GROUP --detail full` |
+| Inspect a control and trace layout | `verify --trace` then `inspect --case ID --size 480x800 --match Launch --fields sourceId,rect,trace` |
+| Review a change against a stable baseline | `baseline freeze`, `verify --detail focus --delta`, then `baseline accept` only after review |
+| Check freshness or resume a session | `status` or `handoff` |
+| Plan edits or compare named data patches | `impact --since HEAD` or `trial --case ID --options trials.json` |
+| Check cached and forced output equality | `benchmark --extended --repeat 3` |
+| Gate a previously baselined suite in CI | `verify --fail-on new --fail-on unknown` |
+| Compare validated 2.0 editor evidence on another machine | `compare --reference-dir CAPTURE_OUTPUT` |
+
+Each command accepts `--config FILE`. Geometry checks use a separate `.layout` workspace and leave pixel checks pending. Verification keeps untested scopes, separates hidden and deleted nodes, and preserves frozen evidence. `--compare-only` leaves approvals unchanged. CI exits with 2 on a blocked policy, including missing baselines for the new-issue gate. A failed run exits with 1.
+
+<details><summary>Scenes, evidence and automation</summary>
+
+- Use `profiles` and `profile` to select named size sets. Per-size `devices` can specify `safeInsets` in left, top, right, bottom order, DPI and scale mode. `matrix` on a case can vary states, locales, counts and scroll positions. The separate `matrix --options FILE` command suggests pairwise combinations without changing the suite.
+- A trial file maps labels to temporary patches, for example `{"move":{"data":{"overrides":[{"path":"Orbit/Launch","anchoredPosition":[50,0]}]}}}`. A disappearing warning alone cannot establish that a fix is safe. Check the adjacent controls, unknown scopes and other languages.
+- `serve` accepts one JSON request per line for one configured offline project. `watch --interval 2` watches changes. Use `costs` for local text volume. Exact counts require an installed tokenizer and cached vocabulary. `--budget` uses a conservative UTF-8 byte bound and preserves required status fields even when they exceed it.
+- `feedback fixture --group ID` previews an anonymized reproduction. Specify a new `--destination FILE.json` to save it. Inspect all material before sharing. `feedback score` uses local labels, including non-alerting samples.
+- `setup --wheelhouse DIR` installs dependencies from a local wheel directory. `--locked` selects the Python 3.14 reference constraints. Set `VIEWPORTATLAS_STRICT_CACHE=1` to bypass the small-file metadata index. Frame image and node digests are checked in either mode.
+
+</details>
 
 ## How close is it to Unity?
 
@@ -75,7 +107,7 @@ Compare `unity.png`, `offline.png`, `diff.png` and `metrics.json` side by side. 
 - **Skill + CLI**. Extract the ZIP's `viewportatlas` folder into `~/.codex/skills/`. From that folder run `python -m pip install -r scripts/requirements.txt`, then start a new Codex session.
 - **Plugin**. For desktop hosts supporting local plugin execution, this ZIP bundles `plugin.json`, the same skill, scripts and demo. Choose one installation method.
 
-Read summaries first and open crops on demand. Across 36 frames in three projects, the full node JSON took 30,771 tokens and the three summaries took 422 (`o200k_base`). This measures text only, excluding images and other session costs.
+Read summaries first and open crops on demand. In the 1.0 benchmark across 36 frames in three projects, the full node JSON took 30,771 tokens and the three summaries took 422 (`o200k_base`). This measures text only, excluding images and other session costs.
 
 > $viewportatlas Check the shop and inventory offline using the configured sizes. Show only new issues, their node paths and one crop per issue.
 
@@ -89,7 +121,7 @@ The offline path reads text-serialized uGUI assets, nested Prefabs and supported
 
 ## Privacy
 
-The offline renderer reads local assets without uploading them. Installation contacts your configured Python package index. Local caches default to ``/.viewportatlas` and can be relocated with `VIEWPORTATLAS_HOME`. Reports can contain paths, UI text and images. Review them before sharing or sending to an external agent. Optional captures use local Unity and ULoop.
+The offline renderer reads local assets without uploading them. Installation contacts your configured Python package index. Local caches default to `~/.viewportatlas` and can be relocated with `VIEWPORTATLAS_HOME`. Reports can contain paths, UI text and images. Review them before sharing or sending to an external agent. Optional captures use local Unity and ULoop.
 
 ## License
 

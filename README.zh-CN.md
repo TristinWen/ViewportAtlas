@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/brand/header.png" width="100%" alt="ViewportAtlas · Offline Unity UI previews"></p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b>  · <a href="https://github.com/TristinWen/ViewportAtlas/releases/tag/v1.0.0">v1.0.0</a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Skill.zip"><b>Skill + CLI ↓</b></a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Plugin-1.0.0.zip"><b>Plugin ↓</b></a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b>  · <a href="https://github.com/TristinWen/ViewportAtlas/releases/tag/v1.0.0">1.0 已发布下载包</a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Skill.zip"><b>Skill + CLI ↓</b></a> · <a href="https://github.com/TristinWen/ViewportAtlas/releases/download/v1.0.0/ViewportAtlas-Plugin-1.0.0.zip"><b>Plugin ↓</b></a> · <a href="LICENSE">MIT</a></p>
 
 # 没装 Unity，也能预览 Unity UI
 
@@ -51,7 +51,39 @@ python viewportatlas.py render --root "/path/to/Game" --host Assets/UI/Home.pref
 | 长昵称、满背包会怎样？ | 通过组合清单覆盖文本、嵌套列表条目，各档共用模拟数据。 |
 | 只有一档按钮偏移？ | 在同一布局组内对比至少三种尺寸的控件和文字，用 `checks.layoutGroups` 单列平板等变体。 |
 | 先看哪些问题？ | 从 `groups.json` 和局部裁剪图开始，复核裁剪、点击区域重叠、图标拉伸和 TMP 溢出。 |
-| 修复后有没有引入新问题？ | `verify` 将新增、变化和已解决的提示写入 `changes.json`，每次成功后更新基准。 |
+| 修复后有没有引入新问题？ | `verify` 将新增、变化和已解决的提示写入 `changes.json`，成功后只更新可比较且未冻结的范围。 |
+
+## 2.0 源码版新增能力
+
+运行 `python viewportatlas.py demo --repair`，通过临时覆盖让 Orbit 按钮出屏、恢复，再查看 `orbit-preview/repair.png` 的前后对照。整个过程不改 Prefab。示例固定使用 Pillow 内置字体，便于跨系统比较。实际工程默认沿用自己的字体。
+
+完成 `init` 后，可以按任务选择命令。
+
+| 任务 | 追加到 `python viewportatlas.py` 后的参数 |
+|---|---|
+| 查看宿主、尺寸和输出计划 | `plan` |
+| 只验几何布局，跳过 PNG | `verify --geometry-only --detail summary` |
+| 查前三组问题及代表帧 | `verify --detail focus --limit 3 --evidence` |
+| 按组取证据 | `focus --id GROUP --detail full` |
+| 查看控件的布局计算过程 | `verify --trace` 后执行 `inspect --case ID --size 480x800 --match Launch --fields sourceId,rect,trace` |
+| 用固定基线验收修改 | `baseline freeze` 后执行 `verify --detail focus --delta`，审核通过才执行 `baseline accept` |
+| 检查结果是否过期、跨会话恢复 | `status` 或 `handoff` |
+| 查改动范围、比较多个临时方案 | `impact --since HEAD` 或 `trial --case ID --options trials.json` |
+| 比较增量和强制重算结果 | `benchmark --extended --repeat 3` |
+| CI 检查新增高风险或证据不足 | `verify --fail-on new --fail-on unknown` |
+| 用另一台机器导出的 2.0 编辑器参考图对照 | `compare --reference-dir CAPTURE_OUTPUT` |
+
+这些命令均可指定 `--config FILE`。几何预检使用独立的 `.layout` 工作区，像素检查标为待验。局部复验保留未测范围，并区分删除、隐藏和修复。冻结期间保留已批准证据。`--compare-only` 不更新已批准基线。CI 策略阻断时退出码为 2，检查新增问题时缺少基线也会阻断。运行失败退出码为 1。
+
+<details><summary>场景、证据与自动化</summary>
+
+- 通过 `profiles` 和 `profile` 选择命名尺寸组。`devices` 可按尺寸指定 DPI、缩放模式和左上右下顺序的 `safeInsets`。用例的 `matrix` 可组合状态、语言、条目数、滚动位置。独立命令 `matrix --options FILE` 提供两两覆盖建议，不改写套件。
+- 预演文件按方案名提供临时覆盖，例如 `{"move":{"data":{"overrides":[{"path":"Orbit/Launch","anchoredPosition":[50,0]}]}}}`。告警消失后仍需复核相邻控件、未验证范围和其他语言。
+- `serve` 接收单工程离线 JSONL 请求。`watch --interval 2` 监听变化。`costs` 统计文本体量。精确 Token 计量依赖已安装的分词器和本地词表。`--budget` 用 UTF-8 字节数作保守上界，必要状态字段即使超限也保留。
+- `feedback fixture --group ID` 可预览脱敏复现，指定新的 `--destination FILE.json` 后保存。分享前仍需检查。`feedback score` 可统计本地标注，包括无告警样本。
+- `setup --wheelhouse DIR` 用本地 wheel 安装，`--locked` 使用 Python 3.14 参考依赖。设置 `VIEWPORTATLAS_STRICT_CACHE=1` 可绕过小文件元数据索引。两种模式均校验图片和节点摘要。
+
+</details>
 
 ## 和 Unity 实拍有多接近？
 
@@ -75,7 +107,7 @@ python viewportatlas.py preview --backend both --force
 - **Skill + CLI**。将 ZIP 中的 `viewportatlas` 文件夹放入 `~/.codex/skills/`。进入该文件夹，执行 `python -m pip install -r scripts/requirements.txt`，然后新开 Codex 会话。
 - **Plugin**。面向支持本地执行的桌面插件宿主，包含 `plugin.json`、同一份 Skill、脚本和示例。使用一种安装方式即可。
 
-先读摘要，再按需打开裁剪图。一次跨三个工程的 36 帧抽查中，完整节点 JSON 为 30,771 tokens，三份摘要合计 422 tokens（`o200k_base`）。这里只比较文本，不含图像或整次会话开销。
+先读摘要，再按需打开裁剪图。1.0 版本跨三个工程的 36 帧抽查中，完整节点 JSON 为 30,771 tokens，三份摘要合计 422 tokens（`o200k_base`）。这里只比较文本，不含图像或整次会话开销。
 
 > $viewportatlas 按项目配置的分辨率离线检查商城和背包，只报告新增问题、节点路径和每组一张局部图。
 
@@ -89,6 +121,6 @@ python viewportatlas.py preview --backend both --force
 
 ## 隐私与许可
 
-离线渲染器在本机读取工程，不主动上传工程内容。依赖安装会访问配置的 Python 包源。缓存默认放在 ``/.viewportatlas`，可设置 `VIEWPORTATLAS_HOME`。预览图、路径和节点文字可能包含私有数据，分享报告或交给外部 Agent 前请检查。可选实拍使用本地 Unity 和 ULoop。
+离线渲染器在本机读取工程，不主动上传工程内容。依赖安装会访问配置的 Python 包源。缓存默认放在 `~/.viewportatlas`，可设置 `VIEWPORTATLAS_HOME`。预览图、路径和节点文字可能包含私有数据，分享报告或交给外部 Agent 前请检查。可选实拍使用本地 Unity 和 ULoop。
 
 [MIT 许可证](LICENSE) 适用于本项目。Pillow、PyYAML、NumPy 由用户环境单独安装，分别遵循各自许可。
