@@ -776,12 +776,17 @@ class Preview:
                     node.update(stencil="binary", showMaskGraphic=self.stencils[obj])
                     if not self.stencils[obj]:
                         return
-                for effect in self.effects.get(obj, ()):
+                if self.effects.get(obj):
                     for shadow, dx, dy in effect_layers(
                         layer,
-                        effect,
+                        self.effects[obj],
                         scale,
                         (matrix[0], matrix[1], matrix[3], matrix[4]),
+                        graphic.get("m_fontColor", graphic.get("m_Color", {})).get(
+                            "a", 1
+                        )
+                        * graphic.get("_tint", {}).get("a", 1),
+                        alpha,
                     ):
                         composite(
                             shadow,
