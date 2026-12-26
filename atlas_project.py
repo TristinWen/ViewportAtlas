@@ -436,8 +436,14 @@ def main():
         if cmd == "breakpoint":
             p.add_argument("--match", default="")
             p.add_argument("--kind", required=True)
-            p.add_argument("--width", nargs=2, type=int, required=True)
-            p.add_argument("--height", type=int, required=True)
+            axis = p.add_mutually_exclusive_group(required=True)
+            axis.add_argument("--width", nargs=2, type=int)
+            axis.add_argument(
+                "--options",
+                type=Path,
+                help="Text or item-count breakpoint specification",
+            )
+            p.add_argument("--height", type=int)
             p.add_argument("--samples", type=int, default=12)
         if cmd == "compare":
             p.add_argument("--reference-dir", type=Path, required=True)
@@ -532,6 +538,12 @@ def main():
         from atlas_focus import encode
 
         args = parser.parse_args()
+        if args.command == "breakpoint" and (args.width is None) != (
+            args.height is None
+        ):
+            raise ValueError(
+                "Pass either --width LOW HIGH with --height H or --options FILE"
+            )
         if args.command in ("serve", "watch"):
             import atlas_session
 
