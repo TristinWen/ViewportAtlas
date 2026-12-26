@@ -30,6 +30,8 @@ COMMANDS = (
     "sample",
     "impact",
     "matrix",
+    "watch",
+    "serve",
 )
 
 
@@ -394,6 +396,9 @@ def main():
                 p.add_argument("--" + field)
             p.add_argument("--destination", type=Path)
             p.add_argument("--images", action="store_true")
+        if cmd == "watch":
+            p.add_argument("--interval", type=float, default=2)
+            p.add_argument("--runs", type=int, default=0)
         if cmd == "demo":
             p.add_argument("--repair", action="store_true")
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))
@@ -456,6 +461,12 @@ def main():
         from atlas_focus import encode
 
         args = parser.parse_args()
+        if args.command in ("serve", "watch"):
+            import atlas_session
+
+            if args.command == "watch":
+                return atlas_session.watch(args)
+            return atlas_session.serve(args.config.resolve())
         if getattr(args, "fail_on", None):
             args.compare_only = True
         if getattr(args, "budget", None) is not None and not getattr(
