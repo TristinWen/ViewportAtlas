@@ -24,7 +24,15 @@ IMAGE_SUFFIXES = (
 FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
 META_SUFFIXES = tuple(
     f"{s}.meta"
-    for s in (*IMAGE_SUFFIXES, *FONT_SUFFIXES, ".mat", ".prefab", ".asset", ".txt")
+    for s in (
+        *IMAGE_SUFFIXES,
+        *FONT_SUFFIXES,
+        ".mat",
+        ".prefab",
+        ".asset",
+        ".txt",
+        ".spriteatlas",
+    )
 )
 
 HEADER = re.compile(r"^--- !u!\d+ &(-?\d+)( stripped)?[ \t\r]*$", re.MULTILINE)

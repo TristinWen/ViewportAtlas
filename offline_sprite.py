@@ -57,9 +57,11 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
             if (png, file_id) not in records:
                 if len(records) >= 128:
                     records.clear()
-                records[png, file_id] = serialized_sprite(png, file_id)
+                records[png, file_id] = serialized_sprite(png, file_id, index)
             packed = records[png, file_id]
             # Replay the underlying dependency even on a raster cache hit.
+            if packed.get("atlasGuid"):
+                index.get(packed["atlasGuid"])
             source = index.get(packed["guid"])
             if not source or source.suffix.lower() not in IMAGE_SUFFIXES:
                 raise PackedSpriteError("missing external atlas texture")
@@ -364,7 +366,84 @@ class PackedSpriteError(ValueError):
     pass
 
 
-def serialized_sprite(asset, file_id):
+def atlas_record(index, link, key):
+    from offline_assets import HEADER, LOADER
+
+    atlas = index.get(link["guid"]) if index else None
+    if not key or not atlas or atlas.suffix.lower() not in (".asset", ".spriteatlas"):
+        raise PackedSpriteError("missing SpriteAtlas render data")
+    if atlas.stat().st_size > 8_000_000:
+        raise PackedSpriteError("SpriteAtlas exceeds metadata budget")
+    parts = HEADER.split(atlas.read_text("utf-8-sig"))
+    for i in range(1, len(parts), 3):
+        if parts[i] != str(link["fileID"]):
+            continue
+        doc = yaml.load(parts[i + 2], Loader=LOADER).get("SpriteAtlas", {})
+        matches = [
+            pair["second"]
+            for pair in doc.get("m_RenderDataMap", [])
+            if pair.get("first") == key
+        ]
+        if len(matches) == 1:
+            return matches[0]
+    raise PackedSpriteError("absent or ambiguous SpriteAtlas render key")
+
+
+def packed_geometry(sprite, dims, ppu):
+    """Recover legacy positions or a single interleaved float32 position stream."""
+    rd = sprite.get("m_RD") or {}
+    pivot = sprite.get("m_Pivot") or {"x": 0.5, "y": 0.5}
+    points = rd.get("vertices")
+    indices = rd.get("indices")
+    if not points and rd.get("m_VertexData"):
+        data = rd["m_VertexData"]
+        channels = data.get("m_Channels")
+        count = data.get("m_VertexCount", 0)
+        if not channels or not 3 <= count <= 65536:
+            return None
+        position = channels[0]
+        if (
+            position.get("stream", 0) != 0
+            or position.get("format", 0) != 0
+            or position.get("dimension", 0) not in (2, 3, 4)
+        ):
+            return None
+        widths = (4, 2, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4)
+        stride = max(
+            c["offset"] + widths[c["format"]] * c["dimension"]
+            for c in channels
+            if c.get("stream", 0) == 0 and c.get("dimension")
+        )
+        offset = position["offset"]
+        buffer = bytes.fromhex(data["_typelessdata"])
+        if not 0 <= offset <= stride - 8 or not count * stride <= len(buffer):
+            return None
+        points = [
+            dict(x=x, y=y)
+            for x, y in (
+                struct.unpack_from("<ff", buffer, n * stride + offset)
+                for n in range(count)
+            )
+        ]
+        indices = rd.get("m_IndexBuffer")
+        sub = rd.get("m_SubMeshes") or []
+        if len(sub) > 1 or any(
+            s.get(k, 0) for s in sub for k in ("firstByte", "baseVertex", "topology")
+        ):
+            return None
+        if sub and isinstance(indices, str):
+            indices = indices[: 4 * sub[0]["indexCount"]]
+    if not points or len(points) > 65536 or not indices:
+        return None
+    coords = [v.get("pos", v) for v in points]
+    vertices = [
+        {axis: coord[axis] * ppu + dims[i] * pivot[axis] for i, axis in enumerate("xy")}
+        for coord in coords
+    ]
+    return {"vertices": vertices, "indices": indices}
+
+
+def serialized_sprite(asset, file_id, index=None):
     """A text-serialized Sprite may explicitly reference its external atlas.
 
     A TextureImporter source sheet is already upright. Never infer packing
@@ -382,8 +461,18 @@ def serialized_sprite(asset, file_id):
     if not text or not text.lstrip().startswith("Sprite:"):
         raise PackedSpriteError("no serialized Sprite for the requested fileID")
     try:
+        text = re.sub(
+            r"(?m)^( +(?:_typelessdata|indices|m_IndexBuffer): *)([0-9a-fA-F]+) *\r?$",
+            r"\1'\2'",
+            text,
+        )
         sprite = yaml.load(text, Loader=LOADER)["Sprite"]
-        rd = sprite["m_RD"]
+        link = sprite.get("m_SpriteAtlas") or {}
+        rd = (
+            atlas_record(index, link, sprite.get("m_RenderDataKey"))
+            if link.get("guid")
+            else sprite["m_RD"]
+        )
         guid = rd.get("texture", {}).get("guid")
         if not isinstance(guid, str) or not re.fullmatch("[0-9a-fA-F]{32}", guid):
             raise PackedSpriteError("embedded or indirect atlas texture unavailable")
@@ -395,8 +484,7 @@ def serialized_sprite(asset, file_id):
         rotation = (flags >> 2) & 15 if flags & 1 else 0
         if rotation not in (0, 1, 2, 3, 4):
             raise PackedSpriteError("unsupported atlas packing rotation")
-        if flags & 1 and not flags & 2:
-            raise PackedSpriteError("tight packed atlas requires its original mesh")
+        tight = bool(flags & 1 and not flags & 2)
         dims = tuple(round(sprite["m_Rect"][k]) for k in ("width", "height"))
         ppu = float(sprite.get("m_PixelsToUnits", 100))
         if (
@@ -415,7 +503,24 @@ def serialized_sprite(asset, file_id):
         border = [float(sprite.get("m_Border", {}).get(k, 0)) for k in "xyzw"]
         if any(not math.isfinite(n) or n < 0 for n in border):
             raise PackedSpriteError("invalid sprite border")
+        try:
+            geometry = packed_geometry(sprite, dims, ppu)
+        except (
+            TypeError,
+            IndexError,
+            KeyError,
+            ValueError,
+            AttributeError,
+            OverflowError,
+            struct.error,
+        ):
+            geometry = None
+        if tight and not triangle_geometry(geometry, dims):
+            raise PackedSpriteError("tight packed atlas requires its original mesh")
         return {
+            "atlasGuid": link.get("guid"),
+            "mesh": geometry,
+            "tight": tight,
             "guid": guid.lower(),
             "dims": dims,
             "rotation": rotation,
@@ -463,6 +568,10 @@ def unpack_sprite(atlas, packed, info):
         original = Image.new("RGBA", (width, height))
         original.paste(image, (left, height - bottom - image.height))
         image = original
+    if packed.get("tight"):
+        clip_triangles(image, triangle_geometry(packed["mesh"], image.size))
+        info["packingMode"] = "tight"
+    info["_sprite"] = packed.get("mesh")
     info.update(
         spriteRect=[x, y, w, h],
         packingRotation=packed["rotation"],
