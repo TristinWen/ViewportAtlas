@@ -32,7 +32,31 @@ jobs:
       - run: python -B -m unittest discover
       - run: python viewportatlas.py demo
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: orbit-${{ matrix.os }}-${{ matrix.python }}
-          path: orbit-preview/
+          retention-days: 5
+          path: |
+            orbit-preview/suite.json
+            orbit-preview/orbit/*/offline.png
+            orbit-preview/orbit/*/offline.json
+
+  parity:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: orbit-*
+          path: matrix
+      - run: python -m pip install -r requirements.txt
+      - run: python verify_parity.py matrix parity 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orbit-parity
+          path: parity/
+          retention-days: 5
