@@ -280,6 +280,9 @@ def _measure(data, w, scale, custom, warnings, path):
                 rgba = (r, g, b, min(a, base[3]))
             elif tag == "</color>":
                 rgba = palette.pop() if palette else base
+            elif re.fullmatch(r"<font-weight=[1-9]00>", tag):
+                stack.append(("font-weight", span))
+                span = (size, int(tag[-4:-1]) >= 600, shift, spacing)
             elif size_tag:
                 stack.append(("size", span))
                 raw, unit = size_tag.groups()
@@ -336,8 +339,13 @@ def _measure(data, w, scale, custom, warnings, path):
             key = c, span, inline
             if key not in widths:
                 if inline:
-                    glyph = Glyph(c, size=size, source=inline, sprite=inline)
-                    advance = size
+                    spec = (
+                        inline
+                        if isinstance(inline, tuple)
+                        else (inline, None, 1, 1, 1, 0, 0.8)
+                    )
+                    glyph = Glyph(c, size=size, source=spec[0], sprite=spec)
+                    advance = size * spec[2]
                 else:
                     run_font = font
                     if round(size) != font.size or heavy != bold:
@@ -758,17 +766,41 @@ def paint_text(
                 baseline_y -= 0.3 * actual
             sprite = getattr(c, "sprite", None)
             if sprite:
-                side = round(actual)
-                if (sprite, side) not in sprites:
-                    with Image.open(sprite) as raw:
+                source, rect, _, sw, sh, sx, sy = sprite
+                dims = max(1, round(actual * sw)), max(1, round(actual * sh))
+                key = (sprite, dims)
+                if key not in sprites:
+                    with Image.open(source) as raw:
                         if (
                             raw.width * raw.height > 32_000_000
-                            or sum(k[1] ** 2 for k in sprites) + side**2 > 4_000_000
+                            or sum(k[1][0] * k[1][1] for k in sprites)
+                            + dims[0] * dims[1]
+                            > 4_000_000
                         ):
                             raise ValueError("Inline sprites exceed pixel budget")
-                        sprites[sprite, side] = raw.convert("RGBA").resize((side, side))
-                top = baseline_y - (0.8 if baseline is not None else 0.5) * side
-                image.alpha_composite(sprites[sprite, side], (round(x), round(top)))
+                        if rect:
+                            rx, ry, rw, rh = rect
+                            if rx + rw > raw.width or ry + rh > raw.height:
+                                warnings.append(f"{path}: inline sprite outside sheet")
+                                x += advance / ratio
+                                continue
+                            raw = raw.crop(
+                                (rx, raw.height - ry - rh, rx + rw, raw.height - ry)
+                            )
+                        sprites[key] = raw.convert("RGBA").resize(dims)
+                tile = sprites[key]
+                if fill[3] < 255:
+                    tile = tile.copy()
+                    tile.putalpha(
+                        tile.getchannel("A").point(lambda v: v * fill[3] / 255)
+                    )
+                image.alpha_composite(
+                    tile,
+                    (
+                        round(x + sx * actual),
+                        round(y + (getattr(c, "shift", 0) - sy * actual)),
+                    ),
+                )
                 x += advance / ratio
                 continue
             face = getattr(c, "font", font)

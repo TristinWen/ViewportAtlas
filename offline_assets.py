@@ -260,6 +260,75 @@ class AssetIndex:
             self._tmp_settings = settings, tables
         return self._tmp_settings
 
+    def inline_sprites(self, guid):
+        source = self.get(guid)
+        if (
+            not source
+            or source.suffix.lower() != ".asset"
+            or source.stat().st_size > 8_000_000
+        ):
+            return {}
+        try:
+            parts = HEADER.split(source.read_text("utf-8-sig"))
+            block = next(
+                (
+                    parts[i]
+                    for i in range(3, len(parts), 3)
+                    if "m_SpriteGlyphTable:" in parts[i]
+                ),
+                None,
+            )
+            if not block:
+                return {}
+            data = yaml.load(block, Loader=LOADER)["MonoBehaviour"]
+            ref = data.get("spriteSheet") or data.get("m_SpriteSheet") or {}
+            sheet = self.get(ref.get("guid"))
+            if not sheet or sheet.suffix.lower() not in IMAGE_SUFFIXES:
+                return {}
+            glyphs = {g["m_Index"]: g for g in data["m_SpriteGlyphTable"][:4096]}
+            records = {}
+            for n, character in enumerate(data["m_SpriteCharacterTable"][:4096]):
+                g = glyphs.get(character["m_GlyphIndex"])
+                if not g or g.get("m_AtlasIndex", 0):
+                    continue
+                rect = g["m_GlyphRect"]
+                bounds = tuple(
+                    int(rect["m_" + k]) for k in ("X", "Y", "Width", "Height")
+                )
+                x, y, w, h = bounds
+                if min(x, y) < 0 or min(w, h) < 1 or w * h > 4_000_000:
+                    continue
+                metrics = g.get("m_Metrics", {})
+                height = max(1, metrics.get("m_Height", h))
+                factor = (
+                    min(4, max(0.01, g.get("m_Scale", 1) * character.get("m_Scale", 1)))
+                    / height
+                )
+                spec = (
+                    sheet,
+                    bounds,
+                    metrics.get("m_HorizontalAdvance", w) * factor,
+                    metrics.get("m_Width", w) * factor,
+                    height * factor,
+                    metrics.get("m_HorizontalBearingX", 0) * factor,
+                    metrics.get("m_HorizontalBearingY", height * 0.8) * factor,
+                )
+                records[str(n)] = spec
+                if character.get("m_Name"):
+                    records[str(character["m_Name"])] = spec
+            return records
+        except (
+            yaml.YAMLError,
+            OSError,
+            TypeError,
+            ValueError,
+            KeyError,
+            AttributeError,
+            RecursionError,
+        ):
+            self.warnings.append("Unsupported TMP sprite asset")
+            return {}
+
     def text_style(self, data):
         guid = data.get("m_fontAsset", {}).get("guid")
         legacy = data.get("m_FontData", {}).get("m_Font", {}).get("guid")
@@ -270,7 +339,10 @@ class AssetIndex:
         if not guid and isinstance(default, dict):
             guid = default.get("guid")
         material = data.get("m_sharedMaterial", {}).get("guid", guid)
-        key = guid or legacy, material, "m_FontData" in data
+        sprite_guid = (data.get("m_spriteAsset") or {}).get("guid") or (
+            settings.get("m_defaultSpriteAsset") or {}
+        ).get("guid")
+        key = guid or legacy, material, "m_FontData" in data, sprite_guid
         if key not in self.styles:
             with self.capture(("font", key)):
                 fallbacks = []
@@ -318,9 +390,9 @@ class AssetIndex:
                         self.warnings.append(
                             f"Unresolved fallback font: {Path(entry).name}"
                         )
-                inline = {}
+                inline = self.inline_sprites(sprite_guid) if sprite_guid else {}
                 for key_name in self.policy.aliases:
-                    if key_name.startswith("sprite:") and len(inline) < 64:
+                    if key_name.startswith("sprite:") and len(inline) < 8256:
                         texture = self.get(key_name)
                         if texture and texture.suffix.lower() in IMAGE_SUFFIXES:
                             inline[key_name[7:]] = texture
