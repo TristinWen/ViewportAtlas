@@ -2,7 +2,7 @@
 
 from offline_layout import arrange, fit_group
 from offline_sprite import preferred_image
-from offline_text import measure_lines, line_step
+from offline_text import measure_lines, block_height
 
 
 def preferred_text(
@@ -43,9 +43,7 @@ def preferred_text(
     if 0 in missing:
         result["m_PreferredWidth"] = natural / scale
     if 1 in missing:
-        result["m_PreferredHeight"] = (
-            dy + px + line_step(label, px) * (len(lines) - 1)
-        ) / scale
+        result["m_PreferredHeight"] = (dy + block_height(label, px, lines)) / scale
     return result
 
 

@@ -396,6 +396,41 @@ def line_step(data, px):
     return max(1, round(stride) if "m_FontData" in data else stride)
 
 
+def line_boxes(data, px, lines):
+    """Vertical metrics in local pixels. Each tuple is top, ascent and descent."""
+    style = data.get("_preview_style", {})
+    fraction = max(0, min(1, 0.5 + style.get("baseline", 0.3)))
+    stride = line_step(data, px)
+    top = 0.0
+    rows = []
+    rich = "<" in str(data.get("m_text", data.get("m_Text", "")))
+    for line in lines:
+        if rich and line:
+            above = below = largest = 0
+            for glyph, _, _ in line:
+                size = getattr(glyph, "size", px)
+                shift = getattr(glyph, "shift", 0)
+                above = max(above, size * fraction - shift)
+                below = max(below, size * (1 - fraction) + shift)
+                largest = max(largest, size)
+            lead = line_step(data, largest) - largest
+        else:
+            above = px * fraction
+            below = px - above
+            lead = stride - px
+        rows.append((top, above, below))
+        top += max(1, above + below + lead)
+    return rows
+
+
+def block_height(data, px, lines):
+    if not lines:
+        return 0
+    if "<" not in str(data.get("m_text", data.get("m_Text", ""))):
+        return px + (len(lines) - 1) * line_step(data, px)
+    return sum(line_boxes(data, px, lines)[-1])
+
+
 def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
     x, y, w, h = box
     horizontal = fitter.get("m_HorizontalFit") == 2
@@ -418,7 +453,7 @@ def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
             x += (w - width) * pivot["x"]
             w = width
         if vertical:
-            height = my + px + (len(lines) - 1) * line_step(data, px)
+            height = my + block_height(data, px, lines)
             y += (h - height) * pivot["y"]
             h = height
     return x, y, w, h
@@ -466,7 +501,7 @@ def layout_text(
             )
             return (
                 max(widths) * compression <= w
-                and candidate + line_step(data, candidate) * (len(trial) - 1) <= h
+                and block_height(data, candidate, trial) <= h
             )
 
         while low <= high:
@@ -503,7 +538,7 @@ def layout_text(
     stride = line_step(data, px)
     over_x = max(lengths) - w
     exact_height = layout_height is not None and not legacy
-    over_y = px + (len(lines) - 1) * stride - (layout_height if exact_height else h)
+    over_y = block_height(data, px, lines) - (layout_height if exact_height else h)
     vertical_overflow = over_y > (0.001 if exact_height else (0 if legacy else 1))
     # Rounded RectTransform edges carry up to one pixel of uncertainty.
     overflow = vertical_overflow or over_x > (0 if legacy else 1)
@@ -533,7 +568,14 @@ def layout_text(
     if overflow:
         warnings.append(path + ": approximate text exceeds rect")
         if mode in (1, 3):
-            count = max(1, 1 + int((h - px) // stride))
+            boxes = line_boxes(data, px, lines)
+            count = max(
+                1,
+                next(
+                    (i for i, row in enumerate(boxes) if sum(row) > h + 1e-6),
+                    len(boxes),
+                ),
+            )
             count = min(
                 count, next((i + 1 for i, n in enumerate(lengths) if n > w), len(lines))
             )
@@ -548,7 +590,7 @@ def layout_text(
             fill = last[-1][1] if last else (255, 255, 255, 255)
             while last and lengths[-1] + extra > w:
                 lengths[-1] -= last.pop()[2]
-            if h < px:
+            if h + 1e-6 < sum(boxes[0]):
                 lines, lengths = [], []
             elif mode == 1 and extra <= w:
                 ellipsis = True
@@ -609,11 +651,13 @@ def paint_text(
         if visible < len(lines):
             warnings.append(path + ": legacy vertical overflow truncated text")
             lines, lengths = lines[:visible], lengths[:visible]
+    boxes = line_boxes(data, px, lines)
+    total = sum(boxes[-1]) if boxes else 0.0
     # TMP Overflow expands glyph geometry without resizing the layout rect.
     dx = dy = 0
     if positioned and not legacy and data.get("m_overflowMode", 0) == 0:
         dx = math.ceil(max(0, max(lengths, default=0) - w))
-        dy = math.ceil(max(0, px + step * (len(lines) - 1) - h))
+        dy = math.ceil(max(0, total - h))
         size = size[0] + 2 * dx, size[1] + 2 * dy
         if size[0] * size[1] > 32000000:
             raise ValueError("Text overflow exceeds pixel budget")
@@ -627,38 +671,33 @@ def paint_text(
     image = Image.new("RGBA", surface)
     draw = ImageDraw.Draw(image)
     ax, ay = alignment(data)
-    total = px + (len(lines) - 1) * step
-    y = t + (h - total) * ay + px / 2
+    text_top = t + (h - total) * ay
     style = data.get("_preview_style", {})
     baseline = style.get("baseline")
     anchor_mode = "lm" if baseline is None else "ls"
-    if baseline is not None:
-        y += px * baseline
     flags = data.get("m_fontStyle", legacy.get("m_FontStyle", 0))
     weight = round(px * style.get("bold", 0)) if flags & 1 else 0
     outline = style.get("outline")
     shadow = style.get("shadow")
     records = []
-    ascent, descent = (
-        font.getmetrics() if hasattr(font, "getmetrics") else (px * 0.8, px * 0.2)
-    )
     sprites = {}
     line_baselines = []
     cluster_offset = 0
-    for line, length in zip(lines, lengths):
+    for line, length, (top, ascent, descent) in zip(lines, lengths, boxes):
+        y = text_top + top + ascent
         x = (l + (w - length) * ax) / ratio
         line_start = x
-        line_baselines.append(y if baseline is not None else y + ascent / 2)
+        line_baselines.append(y)
         if detail and len(records) < 64:
-            base = y if baseline is not None else y + ascent / 2
+            base = y
             records.append(
                 dict(
                     firstCluster=cluster_offset,
                     lastCluster=cluster_offset + len(line) - 1,
                     x=round(x * ratio - dx, 3),
                     baseline=round(base - dy, 3),
-                    ascent=ascent,
-                    descent=descent,
+                    ascent=round(ascent, 3),
+                    descent=round(descent, 3),
                     advance=round(length, 3),
                 )
             )
@@ -673,6 +712,9 @@ def paint_text(
                 continue
             actual = getattr(c, "size", px)
             baseline_y = y + getattr(c, "shift", 0)
+            if baseline is None:
+                # Pillow middle-anchor compensation for fonts without TMP face data.
+                baseline_y -= 0.3 * actual
             sprite = getattr(c, "sprite", None)
             if sprite:
                 side = round(actual)
@@ -767,7 +809,6 @@ def paint_text(
                     ),
                     (a, b),
                 )
-        y += step
     if surface != size:
         image = image.resize(size, Image.Resampling.BILINEAR)
     if "face" in style:
@@ -782,9 +823,12 @@ def paint_text(
             else None
         )
         for i, record in enumerate(records):
-            base = line_baselines[i]
-            top = max(0, round(base - 0.8 * step))
-            bottom = min(size[1], round(base + 0.2 * step))
+            row_top = boxes[i][0]
+            top = max(0, round(text_top + row_top) if i else 0)
+            bottom = min(
+                size[1],
+                round(text_top + boxes[i + 1][0]) if i + 1 < len(boxes) else size[1],
+            )
             bounds = (
                 image.crop((0, top, size[0], bottom)).getbbox()
                 if top < bottom
