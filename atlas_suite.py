@@ -106,6 +106,7 @@ def execute(
     geometry=False,
     trace=False,
     workers=2,
+    locked=False,
 ):
     from atlas_transaction import transaction
 
@@ -114,7 +115,7 @@ def execute(
     if not 1 <= workers <= 4:
         raise ValueError("workers must be 1..4")
     with (
-        transaction(root, output) as tx,
+        transaction(root, output, locked) as tx,
         ThreadPoolExecutor(max_workers=workers) as pool,
     ):
         tx.geometry = geometry
@@ -266,6 +267,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             need_live = backend != "offline" and not cache.hit(
                 folder, "unity", signature
             )
+            if need_off and tx.recover(cache, folder, "offline", signature):
+                need_off = False
+            if need_live and tx.recover(cache, folder, "unity", signature):
+                need_live = False
             row.update(offlineRendered=need_off, unityCaptured=need_live)
             try:
                 if need_off and preview is None:
@@ -347,6 +352,15 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
         if not (output / "suite.json").exists():
             tx.publish(rows, partial=True)
         save(output / "partial.json", rows)
+        save(
+            output / "failed-coverage.json",
+            dict(
+                planned=len(rows) + len(failures),
+                completed=len(rows),
+                failed=len(failures),
+                runId=run_id,
+            ),
+        )
         raise ValueError(
             f"{len(failures)} failed, {len(rows)} completed. "
             f"Baseline unchanged. See {output / 'failures.json'}. First: {failures[0]}"
@@ -438,6 +452,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     if trusted is not None:
         trusted.update(cache.proofs)
     tx.publish(rows)
+    tx.retire(rows)
     save(
         output / "dependencies.json",
         {k: sorted(v) for k, v in cache.dependents.items()},
@@ -445,6 +460,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     save(
         output / "performance.json",
         dict(
+            resumed=tx.resumed,
+            renderCache=index.render_cache_stats()
+            if hasattr(index, "render_cache_stats")
+            else {},
             hashSeconds=round(cache.hash_seconds, 5),
             hashBytes=cache.bytes_read,
             hashFiles=len(cache.hashes),
@@ -475,6 +494,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             row.get("quality", {}).get("needsReview", False) for row in rows
         ),
         unityCaptured=len(native),
+        resumed=tx.resumed,
         cacheHits=cache.hits,
         editorBatches=batches,
         seconds=round(time.monotonic() - start, 2),

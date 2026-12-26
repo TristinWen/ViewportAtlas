@@ -1,6 +1,7 @@
 """Stage frame replacements next to the destination, under an OS process lock."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+import shutil, json
 from pathlib import Path
 import os
 import tempfile
@@ -38,6 +39,8 @@ class Frames:
         self.output = output
         self.changed = {}
         self.tmp = None
+        self.resumed = 0
+        self.retry = output / ".atlas-resume"
 
     def stage(self, folder):
         if self.tmp is None:
@@ -52,6 +55,54 @@ class Frames:
         if staged and (staged / name).is_file():
             return staged / name
         return folder / name
+
+    def checkpoint(self):
+        for folder, stage in self.changed.items():
+            retry = self.retry / folder.relative_to(self.output)
+            for kind in ("offline", "unity"):
+                if not (stage / (kind + ".stamp")).is_file():
+                    continue
+                retry.mkdir(exist_ok=True, parents=True)
+                for ext in ("png", "json", "stamp"):
+                    file = stage / (kind + "." + ext)
+                    if file.is_file():
+                        os.replace(file, retry / file.name)
+
+    def recover(self, cache, folder, kind, signature):
+        retry = self.retry / folder.relative_to(self.output)
+        if cache.force or not retry.is_dir() or not cache.hit(retry, kind, signature):
+            return False
+        dest = self.stage(folder)
+        for src in [*cache.files(retry, kind), retry / (kind + ".stamp")]:
+            shutil.copy2(src, dest / src.name)
+        if kind == "offline":
+            cache.quality[folder] = cache.quality[retry]
+        self.resumed += 1
+        return True
+
+    def retire(self, rows):
+        if not self.retry.is_dir():
+            return
+        from project_rules import digest
+
+        for row in rows:
+            folder = self.retry / row["case"] / f"{row['width']}x{row['height']}"
+            for kind in ("offline", "unity"):
+                stamp = folder / (kind + ".stamp")
+                if not stamp.is_file():
+                    continue
+                try:
+                    outputs = json.loads(stamp.read_bytes())["outputs"]
+                    files = [folder / (kind + "." + ext) for ext in ("png", "json")][
+                        -len(outputs) :
+                    ]
+                    if [digest(p) for p in files] != outputs:
+                        continue
+                    for p in files:
+                        p.unlink()
+                    stamp.unlink()
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
 
     def publish(self, rows, partial=False):
         records = []
@@ -87,11 +138,14 @@ class Frames:
 
 
 @contextmanager
-def transaction(root, output):
-    output = protect(root, output, tree=True)
-    with exclusive(output):
+def transaction(root, output, locked=False):
+    output = protect(root, output, tree=not locked)
+    with nullcontext() if locked else exclusive(output):
         frames = Frames(output)
         try:
             yield frames
+        except BaseException:
+            frames.checkpoint()
+            raise
         finally:
             frames.close()

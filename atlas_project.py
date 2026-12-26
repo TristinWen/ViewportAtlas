@@ -61,6 +61,34 @@ def validate(root, output, manifest):
 
 
 def run(a):
+    # Lock across validation, review, report publication and baseline promotion.
+    if a.command in (
+        "verify",
+        "check",
+        "baseline",
+        "feedback",
+        "compare",
+        "focus",
+        "inspect",
+        "status",
+    ):
+        from atlas_guard import protect
+        from atlas_transaction import exclusive
+
+        cfg = a.config.resolve()
+        config = read(cfg)
+        root = (cfg.parent / config["root"]).resolve()
+        output = (cfg.parent / config["output"]).resolve()
+        if getattr(a, "geometry_only", False):
+            output = output / ".layout"
+        if not (root / "Assets").is_dir():
+            raise ValueError("Missing Unity Assets folder")
+        with exclusive(protect(root, output, tree=True)):
+            return _run(a)
+    return _run(a)
+
+
+def _run(a):
     file = a.config.resolve()
     if a.command == "demo":
         from atlas_checks import review
@@ -190,6 +218,8 @@ def run(a):
         import atlas_feedback
 
         protect(root, output, tree=True)
+        if a.destination:
+            protect(root, a.destination)
         return atlas_feedback.run(
             output,
             a.action,
@@ -247,6 +277,7 @@ def run(a):
                 "offline",
                 force=a.force,
                 trusted=trusted,
+                locked=True,
                 geometry=getattr(a, "geometry_only", False),
                 trace=getattr(a, "trace", False),
                 workers=getattr(a, "workers", 2),

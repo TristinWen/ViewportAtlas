@@ -16,16 +16,25 @@ def protect(root, target, tree=False):
     if target.is_symlink() or (target.is_file() and target.stat().st_nlink > 1):
         raise ValueError("Linked output refused")
     if tree and dest.exists():
-        for base, dirs, files in os.walk(dest):
-            files = set(files)
-            for name in [*dirs, *files]:
-                child = Path(base) / name
-                if (
-                    child.is_symlink()
-                    or child.resolve() != child
-                    or (name in files and child.stat().st_nlink > 1)
-                ):
-                    raise ValueError("Linked artifact refused")
+        # A DirEntry stat avoids resolving every full pathname. On Windows
+        # reparse points include junctions, and lstat is needed for link counts.
+        stack = [dest]
+        while stack:
+            with os.scandir(stack.pop()) as entries:
+                for child in entries:
+                    if child.is_symlink():
+                        raise ValueError("Linked artifact refused")
+                    st = (
+                        os.lstat(child.path)
+                        if os.name == "nt"
+                        else child.stat(follow_symlinks=False)
+                    )
+                    if getattr(st, "st_file_attributes", 0) & 0x400:
+                        raise ValueError("Linked artifact refused")
+                    if child.is_dir(follow_symlinks=False):
+                        stack.append(child.path)
+                    elif st.st_nlink > 1:
+                        raise ValueError("Linked artifact refused")
     return dest
 
 
