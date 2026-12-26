@@ -38,7 +38,7 @@ def limit_rows(data, field, start, limit, budget=None):
     return data
 
 
-def inspect_nodes(output, a, state):
+def inspect_nodes(output, a, state, root=None):
     frame = output / a.case / a.size / "offline.json"
     items = read(frame)["nodes"]
     field = getattr(a, "fields", None)
@@ -77,8 +77,17 @@ def inspect_nodes(output, a, state):
             return part.startswith(path + "/")
 
         selected = [n for n in items if include(n)]
+    locate = None
+    if fields and "sourceChain" in fields and root and not state.get("stale"):
+        from atlas_locations import locator
+
+        locate = locator(
+            root, read(output / "dependencies.json", {}), f"{a.case}/{a.size}"
+        )
     nodes = []
     for n in selected:
+        if fields and "sourceChain" in fields:
+            n["sourceChain"] = locate(n.get("sourceId", "")) if locate else []
         n["nodeId"] = identity(n)
         nodes.append({k: n[k] for k in fields if k in n} if fields else n)
     return limit_rows(

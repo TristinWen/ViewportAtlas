@@ -325,7 +325,7 @@ def _run(a):
             raise ValueError("Unknown case or size")
         from atlas_focus import inspect_nodes
 
-        return inspect_nodes(output, a, state)
+        return inspect_nodes(output, a, state, root)
     if a.command == "focus":
         from atlas_focus import focus
 

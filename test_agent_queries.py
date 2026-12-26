@@ -35,6 +35,11 @@ class TestQueries(unittest.TestCase):
             a.size = "480x800"
             a.match = "Panorama"
             self.assertEqual(set(run(a)["nodes"][0]), {"path", "fileID"})
+            a.fields = "sourceChain"
+            self.assertEqual(
+                run(a)["nodes"][0]["sourceChain"],
+                [dict(fileID="20", prefab="Assets/Orbit.prefab", line=18, classID=1)],
+            )
             data = json.loads(manifest.read_bytes())
             data["cases"][0]["fillRoot"] = False
             manifest.write_text(json.dumps(data))
