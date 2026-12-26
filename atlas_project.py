@@ -13,6 +13,7 @@ COMMANDS = (
     "init",
     "doctor",
     "scan",
+    "snapshot",
     "inspect",
     "preview",
     "check",
@@ -189,6 +190,10 @@ def _run(a):
 
         protect(root, output, tree=True)
         return experiment(a, root, manifest, output, config.get("checks", {}))
+    if a.command == "snapshot":
+        from atlas_snapshot import run as snapshot
+
+        return snapshot(a, root, load_manifest(manifest, root))
     if a.command == "plan":
         suite = load_manifest(manifest, root)
         budget(summary["cases"], list(map(size, summary["sizes"])))
@@ -497,6 +502,12 @@ def main():
             p.add_argument("--match", default="")
             p.add_argument("--limit", type=int, default=100)
             p.add_argument("--size", action="append")
+        if cmd == "snapshot":
+            p.add_argument("--source", type=Path, required=True)
+            p.add_argument("--map", type=Path, required=True)
+            p.add_argument("--case", required=True)
+            p.add_argument("--name", required=True)
+            p.add_argument("--apply", action="store_true")
         if cmd == "scan":
             p.add_argument("--limit", type=int)
             p.add_argument(

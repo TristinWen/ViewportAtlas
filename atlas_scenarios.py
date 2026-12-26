@@ -357,6 +357,18 @@ def _counts(matrix, model):
     return values
 
 
+def merge_state(data, state):
+    """Layer known state over a scene without deleting its existing overrides."""
+    original = data.get("nodes", {})
+    values = {
+        k: (v if isinstance(v, dict) else dict(text=v)) for k, v in original.items()
+    }
+    result = _merge(dict(data, nodes=values), state)
+    if "overrides" in state:
+        result["overrides"] = [*data.get("overrides", []), *state["overrides"]]
+    return result
+
+
 def expand_suite(config, root=None):
     """Expand each explicit state, locale and window once. Ordinary cases pass through."""
     cases = []
@@ -371,6 +383,7 @@ def expand_suite(config, root=None):
                 "sceneStack",
                 "sceneFocus",
                 "snapshot",
+                "runtimeSnapshot",
                 "pseudo",
                 "keyframe",
             )
@@ -411,6 +424,11 @@ def expand_suite(config, root=None):
             data = _merge(recipe.get("data", {}), case.get("data", {}))
             data = _merge(data, recipe.get("states", {}).get(state, {}))
             data = _merge(data, case.get("snapshot", {}))
+            if "runtimeSnapshot" in case:
+                from atlas_snapshot import replay
+
+                data = merge_state(data, replay(root, case))
+                compiler.audit["runtimeSnapshot"] = case["runtimeSnapshot"]
             frame = case.get("keyframe")
             if frame is not None:
                 if frame in recipe.get("keyframes", {}):
@@ -475,6 +493,7 @@ def expand_suite(config, root=None):
                     "sceneFocus",
                 )
             }
+            row.pop("runtimeSnapshot", None)
             row.update(
                 id=name,
                 data=result,
