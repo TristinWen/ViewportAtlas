@@ -73,9 +73,10 @@ class Checks(unittest.TestCase):
             crop = folder / "issue-0.png"
             crop.unlink()
             self.assertEqual(review(root, {}, True)["checked"], 1)
-            self.assertEqual(review(root, dict(tolerance=5), True)["resolved"], 1)
+            result = review(root, dict(tolerance=5), True)
+            self.assertEqual((result["resolved"], result["rebaseline"]), (0, 1))
             self.assertFalse(crop.exists())
-            self.assertEqual(review(root, {}, True)["added"], 1)
+            self.assertEqual(review(root, {}, True)["rebaseline"], 1)
 
     def test_masked_overflow_and_width_risk(self):
         node = dict(

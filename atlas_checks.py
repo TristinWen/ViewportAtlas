@@ -9,6 +9,7 @@ from PIL import Image
 
 from atlas_suite import read
 import atlas_relations as relations
+import atlas_baseline as baseline
 from frame_cache import key
 from output_retention import retain
 from project_rules import save
@@ -98,6 +99,7 @@ def detect(frame, w, h, options):
                     path=path,
                     fileID=n["fileID"],
                     rect=n["rect"],
+                    node=n.get("_token"),
                     interactive=bool(n.get("interactive")),
                     **extra,
                 )
@@ -135,7 +137,7 @@ def detect(frame, w, h, options):
                         add(
                             "control-overlap",
                             other=other["path"],
-                            otherID=other["fileID"],
+                            otherID=other["fileID"], peer=other.get("_token"),
                             fraction=round(dx * dy / min(area, oa), 3),
                         )
                 peers.append((n, visible, area))
@@ -186,7 +188,7 @@ def detect(frame, w, h, options):
                 dx = min(l + c, x + a) - max(l, x)
                 dy = min(t + d, y + b) - max(t, y)
                 if min(dx, dy) > tolerance and dx * dy >= 0.2 * min(a * b, c * d):
-                    add("text-overlap", other=other["path"], otherID=other["fileID"])
+                    add("text-overlap", other=other["path"], otherID=other["fileID"], peer=other.get("_token"))
             siblings.append(n)
     return issues
 
@@ -240,9 +242,10 @@ def identity(item):
     )
 
 
-def review(output, options, verify=False, force=False):
+def review(output, options, verify=False, force=False, *, mode='auto', trusted=None):
     output = output.resolve()
-    version = key([digest(Path(__file__)), digest(Path(relations.__file__)), options])
+    version = key([digest(Path(__file__)), digest(Path(relations.__file__)),
+                   digest(Path(baseline.__file__)), options])
     for field, default in (("driftTolerance", 3), ("stretchRatio", 1.25)):
         value = options.get(field, default)
         if type(value) not in (float, int) or not value >= (
@@ -250,8 +253,8 @@ def review(output, options, verify=False, force=False):
         ):
             raise ValueError("Invalid " + field)
     checked = 0
-    baseline = output / "verified.json"
-    prior = read(baseline) if verify and baseline.exists() else None
+    samples = {}
+    coverage = []
     rows = read(output / "suite.json")
     issues = []
     prepared = []
@@ -259,14 +262,19 @@ def review(output, options, verify=False, force=False):
     for row in rows:
         size = f"{row['width']}x{row['height']}"
         folder = output / row["case"] / size
-        if (
-            not folder.resolve().is_relative_to(output.resolve())
-            or not (folder / "offline.png").is_file()
-        ):
-            raise ValueError("Run offline preview first")
-        outputs = [digest(folder / ("offline." + ext)) for ext in ("png", "json")]
-        if outputs != read(folder / "offline.stamp")["outputs"]:
-            raise ValueError("Invalid preview, run verify")
+        geometry_only = bool(row.get("geometryOnly"))
+        if not folder.resolve().is_relative_to(output):
+            raise ValueError("Invalid preview folder")
+        outputs = (trusted or {}).get((row["case"], size))
+        if outputs is None:
+            outputs = read(folder / "offline.stamp")["outputs"]
+            expected = [digest(folder / "offline.json")]
+            if not geometry_only:
+                expected.insert(0, digest(folder / "offline.png"))
+            if outputs != expected and not (geometry_only and outputs == [None] + expected):
+                raise ValueError("Invalid preview, run verify")
+        if geometry_only:
+            outputs = [None, outputs[-1]]
         layout = options.get("layoutGroups", {}).get(
             size, "landscape" if row["width"] >= row["height"] else "portrait"
         )
@@ -299,9 +307,10 @@ def review(output, options, verify=False, force=False):
         try:
             record = read(cache)
             items = record["items"]
+            nodes = record["nodes"]
             valid = (
                 record["signature"] == signature
-                and record["checksum"] == key(items)
+                and record["checksum"] == key([items, nodes])
                 and all(
                     "crop" not in item
                     or (
@@ -316,20 +325,36 @@ def review(output, options, verify=False, force=False):
         if force or not valid:
             checked += 1
             frame = read(folder / "offline.json")
+            nodes = baseline.snapshot(frame["nodes"], options)
             items = detect(frame, row["width"], row["height"], options) + drift
-            evidence(folder, items)
+            baseline.identify(items, frame["nodes"])
+            if not row.get("geometryOnly"):
+                evidence(folder, items)
             for item in items:
                 if "crop" in item:
                     item["sha256"] = digest(folder / item["crop"])
-            save(cache, dict(signature=signature, items=items, checksum=key(items)))
+            save(cache, dict(signature=signature, items=items, nodes=nodes, checksum=key([items, nodes])))
+        current = []
         for item in items:
             item["priority"], item["basis"] = classify(item)
-            issues.append(dict(case=row["case"], size=size, **item))
+            current.append(dict(case=row["case"], size=size, **item))
+        issues.extend(current)
+        comparable = len(batches.get(batch, {})) >= 3
+        token, sample = baseline.sample(row, size, nodes, current, version, outputs, batch[1], comparable)
+        if token in samples:
+            raise ValueError("Duplicate verification scope")
+        samples[token] = sample
+        coverage.append(dict(scope=sample["scope"], fingerprint=sample["fingerprint"],
+                             result="rendered" if row.get("offlineRendered", True) else "reused",
+                             pixels="pending" if row.get("geometryOnly") else "available",
+                             crops="unavailable" if row.get("geometryOnly") else "available",
+                             relations="comparable" if comparable else "insufficient samples",
+                             blocking=bool(row.get("quality", {}).get("blocking"))))
     issues.sort(key=lambda i: ("high", "medium", "review").index(i["priority"]))
     report = output / "issues.json"
     groups = {}
     for item in issues:
-        ident = identity(item)
+        ident = (item["case"], item["size"], item["issueId"])
         group = groups.setdefault(
             ident[:1] + ident[2:],
             dict(
@@ -360,47 +385,15 @@ def review(output, options, verify=False, force=False):
     from atlas_report import publish
 
     html = publish(output, rows, list(groups.values()))
-    changes = {}
-    if verify:
-        current = {identity(i): i for i in issues}
-        previous = {identity(i): i for i in prior or []}
-        scope = {(r["case"], f"{r['width']}x{r['height']}") for r in rows}
-        delta = dict(added=[], resolved=[], changed=[])
-        if prior is not None:
-            for k, item in current.items():
-                if k not in previous:
-                    delta["added"].append(item)
-                elif any(
-                    item.get(f) != previous[k].get(f)
-                    for f in (
-                        "rect",
-                        "pixels",
-                        "sha256",
-                        "priority",
-                        "fraction",
-                        "clip",
-                        "expected",
-                        "actual",
-                        "excess",
-                        "factor",
-                    )
-                ):
-                    delta["changed"].append(item)
-            for k, item in previous.items():
-                if k not in current and k[:2] in scope:
-                    delta["resolved"].append(
-                        {
-                            f: v
-                            for f, v in item.items()
-                            if f not in ("crop", "sha256", "cropBox")
-                        }
-                    )
-        changes = dict(baseline=prior is None, **{k: len(v) for k, v in delta.items()})
-        save(output / "changes.json", delta)
-        save(baseline, issues)
+    counts = Counter(r["result"] for r in coverage)
+    unknown = sum(r["blocking"] for r in coverage)
+    save(output / "coverage.json", dict(planned=len(rows), rendered=counts["rendered"],
+         reused=counts["reused"], skipped=0, failed=0, unknown=unknown, cases=coverage))
+    changes = baseline.compare(output, samples, mode, options.get("visual", True)) if verify else {}
     return dict(
         **changes,
         html=html,
+        unknown=unknown,
         checked=checked,
         frames=len(rows),
         groups=len(groups),
