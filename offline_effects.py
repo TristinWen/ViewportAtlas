@@ -6,17 +6,27 @@ OUTLINE = "e19747de3f5aca642ab2be37e372fb86"
 SHADOW = "cfabb0440166ab443bba8876756fdfa9"
 
 
-def effect_layers(image, effect, scale):
+def effect_layers(image, effect, scale, matrix=None):
     dist = effect["m_EffectDistance"]
     color = effect["m_EffectColor"]
-    dx, dy = round(dist["x"] * scale), -round(dist["y"] * scale)
+    dx, dy = dist["x"] * scale, -dist["y"] * scale
     shadow = Image.new("RGBA", image.size, tuple(round(color[k] * 255) for k in "rgba"))
-    shadow.putalpha(image.getchannel("A").point(lambda a: a * color["a"]))
+    alpha = image.getchannel("A")
+    if not effect.get("m_UseGraphicAlpha", 1):
+        # A flattened layer no longer separates texture alpha from vertex alpha.
+        alpha = alpha.point(lambda a: 255 if a else 0)
+    shadow.putalpha(alpha.point(lambda a: a * color["a"]))
     offsets = [(dx, dy)]
     if effect["m_Script"]["guid"] == OUTLINE:
         offsets.extend([(dx, -dy), (-dx, dy), (-dx, -dy)])
     for x, y in offsets:
-        yield shadow, x, y
+        a, b, c, d = matrix if matrix is not None else (1, 0, 0, 1)
+        # A downstream soft mask mutates alpha. Never reuse a masked offset.
+        yield (
+            shadow.copy() if len(offsets) > 1 else shadow,
+            round(a * x + b * y),
+            round(c * x + d * y),
+        )
 
 
 def rect_clip(region, clip, mask, scale):
