@@ -117,7 +117,9 @@ class Preview:
                         bool(data.get("m_IgnoreParentGroups", 0)),
                     )
             elif kind != "CanvasRenderer":
-                self.warnings.append("Not simulated: " + kind)
+                self.warnings.append(
+                    warning("Not simulated: " + kind, "unsupported", component=kind)
+                )
         roots = [r for r in self.rects.values() if not r["m_Father"]["fileID"]]
         if len(roots) != 1:
             raise ValueError("Expected one standalone RectTransform root")
@@ -184,7 +186,14 @@ class Preview:
                         f"{name}: {note}" for note in material.warnings
                     )
                 if data.get("m_Type", 0) not in (0, 1, 2, 3):
-                    self.warnings.append(f"{name}: approximate simple Image")
+                    self.warnings.append(
+                        warning(
+                            f"{name}: approximate simple Image",
+                            "approximation",
+                            name,
+                            "Image",
+                        )
+                    )
             elif script == SCALER and obj == self.root["m_GameObject"]["fileID"]:
                 self.scaler = data
             else:
@@ -1002,7 +1011,14 @@ class Preview:
                     )
                 )
             elif obj in self.stencils:
-                warnings.append(path + ": no drawable Mask graphic")
+                warnings.append(
+                    warning(
+                        path + ": no drawable Mask graphic",
+                        "mask-unresolved",
+                        path,
+                        "Mask",
+                    )
+                )
             if obj in self.masks:
                 mask_data = self.masks[obj]
                 if geometry_only:
