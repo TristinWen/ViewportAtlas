@@ -30,6 +30,41 @@ class TextMetrics(unittest.TestCase):
             self.assertEqual(details["ellipsis"], mode == 1)
             self.assertEqual(details["firstLostCluster"], {0: None, 1: 1, 3: 2}[mode])
 
+    def test_mono_width_iteration_is_opt_in_and_depends_on_precision(self):
+        atlas = Mock()
+        atlas.advance.side_effect = lambda c, px: px / 2
+        data = dict(
+            m_text="1234",
+            m_fontSize=20,
+            m_enableAutoSizing=True,
+            m_fontSizeMin=8,
+            m_fontSizeMax=20,
+            m_enableWordWrapping=True,
+        )
+        for mono, adj, width, height, stall in [
+            (True, 8, 32, 24, True),
+            (True, 6, 32, 24, True),
+            (False, 8, 32, 24, False),
+            (True, 5, 32, 24, False),
+            (True, 8, 40, 12, False),
+            (True, 8, 39, 24, False),
+        ]:
+            case = dict(
+                data,
+                m_charWidthMaxAdj=adj,
+                _preview_style=dict(atlas=atlas, shaping=dict(monoAutoSize=mono)),
+            )
+            node = {}
+            layout_text(case, width, height, 1, None, [], "", node)
+            self.assertEqual(
+                node["tmp"]["sizeReason"] == "width-iteration-limit", stall
+            )
+            if stall:
+                self.assertEqual(node["fontSize"], 20)
+                self.assertEqual(node["tmp"]["lines"], 2)
+            if adj == 5:
+                self.assertAlmostEqual(node["fontSize"], 16.8)
+
     def test_paint_and_preferred_use_margins(self):
         data = dict(
             m_text="AB\nC",

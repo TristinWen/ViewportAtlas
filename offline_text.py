@@ -1,6 +1,7 @@
 """Approximate static TMP and legacy Text using installed or user-supplied fonts."""
 
 import math
+import struct
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -638,6 +639,16 @@ def alignment(data):
     )
 
 
+def mono_width_stalls(limit):
+    """A Mono float field can round below the extended-precision quotient."""
+
+    def single(value):
+        return struct.unpack("f", struct.pack("f", value))[0]
+
+    quotient = single(limit) / 100
+    return single(quotient) < quotient
+
+
 def layout_text(
     data, w, h, scale, custom, warnings, path, diagnostics=None, layout_height=None
 ):
@@ -658,9 +669,15 @@ def layout_text(
         best = low
         limit = min(50, max(0, data.get("m_charWidthMaxAdj", 0)))
 
+        mono = not legacy and shape_policy(data).get("monoAutoSize") is True
+        # TMP first tries to shrink an unbreakable word. Character wrapping
+        # is its fallback after it has exhausted the available size range.
+        word = mono and re.fullmatch(r"[A-Za-z0-9_]+", str(data.get("m_text") or ""))
+        fitting = dict(data, m_enableWordWrapping=False) if word else data
+
         def fits(candidate, compression):
             _, _, trial, widths = measure_lines(
-                dict(data, m_fontSize=candidate / scale),
+                dict(fitting, m_fontSize=candidate / scale),
                 w / compression,
                 scale,
                 custom,
@@ -686,6 +703,40 @@ def layout_text(
             if best == initial[0]
             else "fit"
         )
+        if mono and best < initial[1]:
+            style = data.get("_preview_style", {})
+            # Reproduce a saturated width iteration only for horizontal
+            # pressure. Never suppress a normal height-driven reduction.
+            cap = initial[1]
+            _, _, _, natural = measure_lines(
+                dict(data, m_fontSize=cap / scale, m_enableWordWrapping=False),
+                math.inf,
+                scale,
+                custom,
+                [],
+                path,
+            )
+            if (
+                (word or not data.get("m_enableWordWrapping", True))
+                and mono_width_stalls(limit)
+                and max(natural, default=0) * (1 - limit / 100) > w
+                and cap <= h
+            ):
+                best = cap
+                reason = "width-iteration-limit"
+            elif style.get("atlas") or style.get("units"):
+                # TMP advances in 0.05 point steps, independent of Canvas scale.
+                lo = math.ceil(best * 20 / scale)
+                hi = math.floor(min(initial[1], best + 1) * 20 / scale)
+                while lo <= hi:
+                    step = (lo + hi) // 2
+                    candidate = step * scale / 20
+                    if fits(candidate, 1 - limit / 100):
+                        best = candidate
+                        reason = "fit"
+                        lo = step + 1
+                    else:
+                        hi = step - 1
         if limit > 0 and not fits(best, 1):
             # TMP applies delta compression in percentage steps before reducing size.
             lo, hi = 1, math.ceil(limit)

@@ -62,6 +62,8 @@ class SourcePolicy:
             raise ValueError("Invalid assets.local.json textShaping")
         if not isinstance(self.shaping.get("language", ""), str):
             raise ValueError("Invalid text shaping language")
+        if not isinstance(self.shaping.get("monoAutoSize", False), bool):
+            raise ValueError("Invalid monoAutoSize setting")
         self.effect_evidence = settings.get("textEffectEvidence", False) is True
         self.fonts = settings.get("fonts", [])
         self.tmp_settings = settings.get("tmpSettings")
