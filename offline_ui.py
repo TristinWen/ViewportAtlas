@@ -619,10 +619,10 @@ class Preview:
                     scale,
                 )
             if obj in self.scroll_positions:
-                scroll, xy = self.scroll_positions[obj]
+                scroll_rect, xy = self.scroll_positions[obj]
                 box = list(box)
                 for axis, field in enumerate(("m_Horizontal", "m_Vertical")):
-                    if scroll.get(field) and box[axis + 2] > parent[axis + 2]:
+                    if scroll_rect.get(field, 1) and box[axis + 2] > parent[axis + 2]:
                         box[axis] = (
                             parent[axis] - (box[axis + 2] - parent[axis + 2]) * xy[axis]
                         )
