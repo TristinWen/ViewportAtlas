@@ -44,9 +44,11 @@ class Profile:
         )
 
 
-def read_profile(profile=None, guide=None, *, root=None):
+def read_profile(profile=None, guide=None, *, root=None, file=None, include_guide=True):
     folder = Path(root) if root else ROOT
-    config = json.loads((folder / "settings.json").read_text(encoding="utf-8-sig"))
+    config = json.loads(
+        (file or folder / "settings.json").read_text(encoding="utf-8-sig")
+    )
     name = profile or config["profile"]
     screens = config["profiles"].get(name)
     if not screens:
@@ -68,7 +70,7 @@ def read_profile(profile=None, guide=None, *, root=None):
         ):
             raise ValueError(f"分辨率或布局无效 {label} {w}x{h} {mode}")
     doc = folder / (guide or config.get("guide") or "")
-    available = doc.suffix.lower() == ".md" and doc.is_file()
+    available = include_guide and doc.suffix.lower() == ".md" and doc.is_file()
     if guide and not available:
         raise ValueError(f"执行文档不存在 {doc}")
     return Profile(

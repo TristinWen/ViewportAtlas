@@ -115,26 +115,30 @@ def run(args, index=None):
         folder = Path(tmp)
         if args.command == "capture":
             from unity_capture import execute, wait_editor
-            from duo import PROJECTS
+            from duo import ProjectContext
+            from settings import read_profile
 
+            profile = read_profile(
+                args.profile,
+                file=args.config if args.profile else None,
+                include_guide=False,
+            )
             key = str(root)
-            PROJECTS[key] = root
-            try:
-                error = wait_editor(key)
-                if error:
-                    raise RuntimeError(error)
-                execute(
-                    dict(
-                        project=key,
-                        adapter="ugui",
-                        prefab=prefab.relative_to(root).as_posix(),
-                        options={"fillRoot": args.fill_root},
-                    ),
-                    folder,
-                    sizes,
-                )
-            finally:
-                PROJECTS.pop(key, None)
+            context = ProjectContext.from_projects({key: root}, profile)
+            error = wait_editor(key, context=context)
+            if error:
+                raise RuntimeError(error)
+            execute(
+                dict(
+                    project=key,
+                    adapter="ugui",
+                    prefab=prefab.relative_to(root).as_posix(),
+                    options={"fillRoot": args.fill_root},
+                ),
+                folder,
+                sizes,
+                context=context,
+            )
         else:
             from offline_ui import Preview
 

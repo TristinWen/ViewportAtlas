@@ -5,11 +5,14 @@ import tempfile
 from pathlib import Path
 from adapters import adapter_for
 from duo import call
-from settings import SIZES, ACTIVE
+from settings import current
 
 
-def source(row, folder, sizes=None):
-    sizes = sizes or list(SIZES.values())
+def source(row, folder, sizes=None, *, context=None):
+    profile = context.profile if context else current()
+    active = profile.active
+    defaults = list(profile.sizes.values())
+    sizes = sizes or defaults
     code = adapter_for(row).source(row, folder)
     code = code.replace(
         "__RESOLUTIONS__", ",".join(f"new Vector2Int({w},{h})" for w, h in sizes)
@@ -19,25 +22,25 @@ def source(row, folder, sizes=None):
         ",".join(
             map(
                 str,
-                ACTIVE["variants"]
-                if list(SIZES.values()) == sizes
+                active["variants"]
+                if defaults == sizes
                 else [int(w > h) for w, h in sizes],
             )
         ),
     )
-    code = code.replace("__RW__", str(ACTIVE["ref"][0])).replace(
-        "__RH__", str(ACTIVE["ref"][1])
+    code = code.replace("__RW__", str(active["ref"][0])).replace(
+        "__RH__", str(active["ref"][1])
     )
     return code
 
 
-def wait_editor(project, timeout=60):
+def wait_editor(project, timeout=60, *, context=None):
     import time
 
     deadline = time.monotonic() + timeout
     while True:
         try:
-            status = call(project, "status")
+            status = call(project, "status", context=context)
         except RuntimeError as exc:
             try:
                 status = json.loads(str(exc))
@@ -45,11 +48,12 @@ def wait_editor(project, timeout=60):
                 raise exc
         from duo import PROJECTS
 
+        projects = dict(context.projects) if context else PROJECTS
         actual = status.get("ProjectPath")
         if (
             actual
-            and project in PROJECTS
-            and Path(actual).resolve() != Path(PROJECTS[project]).resolve()
+            and project in projects
+            and Path(actual).resolve() != Path(projects[project]).resolve()
         ):
             return "Editor project mismatch"
         if status.get("IsPlaying") or status.get("UnityProcessRunning") is False:
@@ -68,8 +72,10 @@ def wait_editor(project, timeout=60):
         time.sleep(3)
 
 
-def execute(row, folder, sizes=None):
+def execute(row, folder, sizes=None, *, context=None):
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp) / "preview.cs"
-        file.write_text(source(row, folder, sizes), encoding="utf8")
-        call(row["project"], "execute-dynamic-code", "--code-file", file)
+        file.write_text(source(row, folder, sizes, context=context), encoding="utf8")
+        call(
+            row["project"], "execute-dynamic-code", "--code-file", file, context=context
+        )
