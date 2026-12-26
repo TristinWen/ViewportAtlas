@@ -17,7 +17,14 @@ from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
 from offline_assets import AssetIndex, documents, IMAGE_SUFFIXES
 from offline_overrides import PROPERTIES, set_property
-from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
+from offline_layout import (
+    HORIZONTAL,
+    VERTICAL,
+    arrange,
+    fit_group,
+    aspect_box,
+    merge_element,
+)
 from offline_sprite import sampled_texture, fill_image
 from offline_measure import GroupMeasure, preferred_text as preferred_text
 from offline_text import alignment, fit_text, paint_text
@@ -149,7 +156,7 @@ class Preview:
             elif "m_ShowMaskGraphic" in data:
                 self.stencils[obj] = bool(data["m_ShowMaskGraphic"])
             elif "m_PreferredWidth" in data and "m_IgnoreLayout" in data:
-                self.elements[obj] = data
+                self.elements[obj] = merge_element(self.elements.get(obj, {}), data)
             elif (
                 "m_text" in data
                 and "m_fontSize" in data
@@ -941,7 +948,12 @@ class Preview:
                     masks = (*masks, fade)
             positions = {}
             if obj in self.groups:
-                positions = arrange(self.groups[obj], entries, box, scale)
+                allocations = {} if trace else None
+                positions = arrange(self.groups[obj], entries, box, scale, allocations)
+                if trace:
+                    node["trace"]["allocations"] = {
+                        str(k): v for k, v in allocations.items()
+                    }
             for child in children:
                 target = self.rects.get(child["fileID"])
                 if target:

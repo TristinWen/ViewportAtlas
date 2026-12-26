@@ -4,13 +4,59 @@ HORIZONTAL = "30649d3a9faa99c48a7b1166b86bf2a0"
 VERTICAL = "59f8146938fff824cb5fd77236b75775"
 
 
+def merge_element(previous, component):
+    """Resolve each supplied LayoutElement property independently by priority."""
+    result = dict(previous)
+    sources = dict(previous.get("_priorities", {}))
+    priority = component.get("m_LayoutPriority", 1)
+    for kind in ("Min", "Preferred", "Flexible"):
+        for axis in ("Width", "Height"):
+            field = "m_" + kind + axis
+            value = component.get(field, -1)
+            if value < 0:
+                continue
+            if (
+                field not in sources
+                or priority > sources[field]
+                or (priority == sources[field] and value > result[field])
+            ):
+                result[field] = value
+                sources[field] = priority
+    result["_priorities"] = sources
+    result["m_IgnoreLayout"] = bool(
+        component.get("m_IgnoreLayout", 0) and previous.get("m_IgnoreLayout", 1)
+    )
+    return result
+
+
+def constraints(group, rect, element, axis):
+    label = ("Width", "Height")[axis]
+    natural = max(0, rect["m_SizeDelta"]["xy"[axis]])
+    if not group.get("m_ChildControl" + label, True):
+        return natural, natural, 0, "sizeDelta"
+    minimum = max(0, element.get("m_Min" + label, 0))
+    pref = element.get("m_Preferred" + label, -1)
+    preferred = max(minimum, natural if pref < 0 else pref)
+    flex = max(0, element.get("m_Flexible" + label, 0))
+    source = (
+        "minimum"
+        if preferred == minimum and pref < minimum
+        else "sizeDelta"
+        if pref < 0
+        else "LayoutElement"
+        if "m_Preferred" + label in element.get("_priorities", {})
+        else "measured"
+    )
+    return minimum, preferred, flex, source
+
+
 def child_scale(group, rect, axis):
     if not group.get(("m_ChildScaleWidth", "m_ChildScaleHeight")[axis]):
         return 1
     return abs(rect.get("m_LocalScale", {}).get("xy"[axis], 1))
 
 
-def arrange(group, children, parent, scale):
+def arrange(group, children, parent, scale, trace=None):
     """Return child rectangles in screen pixels, using Unity's bottom-left origin."""
     if not children:
         return {}
@@ -34,15 +80,15 @@ def arrange(group, children, parent, scale):
         specs = []
         transforms = {}
         for key, rect, element in children:
-            natural = rect["m_SizeDelta"]["xy"[axis]]
-            if control:
-                minimum = max(0, element.get("m_Min" + label, 0))
-                pref = element.get("m_Preferred" + label, -1)
-                preferred = max(minimum, natural if pref < 0 else pref)
-                flex = element.get("m_Flexible" + label, 0)
-            else:
-                minimum = preferred = max(0, natural)
-                flex = 0
+            minimum, preferred, flex, source = constraints(group, rect, element, axis)
+            if trace is not None:
+                trace.setdefault(key, {})[label.lower()] = dict(
+                    minimum=minimum,
+                    preferred=preferred,
+                    flexible=flex,
+                    source=source,
+                    forceExpand=bool(expand),
+                )
             factor = child_scale(group, rect, axis)
             pivot = rect.get("m_Pivot", {}).get("xy"[axis], 0.5)
             transforms[key] = (factor, 1 - pivot if axis else pivot)
@@ -83,6 +129,8 @@ def arrange(group, children, parent, scale):
             size = raw
             result[key][axis] = parent[axis] + (parent[3] - pos - size if axis else pos)
             result[key][axis + 2] = size
+            if trace is not None:
+                trace[key][label.lower()]["allocated"] = size / scale
     return result
 
 
@@ -98,15 +146,8 @@ def fit_group(group, children, box, pivot, fitter, scale):
             continue
         sizes = []
         for _, rect, element in children:
-            natural = rect["m_SizeDelta"]["xy"[axis]]
-            if group.get("m_ChildControl" + label, True):
-                minimum = max(0, element.get("m_Min" + label, 0))
-                preferred = element.get("m_Preferred" + label, -1)
-                natural = (
-                    minimum
-                    if mode == 1
-                    else max(minimum, natural if preferred < 0 else preferred)
-                )
+            minimum, preferred, _, _ = constraints(group, rect, element, axis)
+            natural = minimum if mode == 1 else preferred
             sizes.append(max(0, natural) * child_scale(group, rect, axis))
         sides = (("Left", "Right"), ("Top", "Bottom"))[axis]
         total = sum(padding.get("m_" + side, 0) for side in sides)

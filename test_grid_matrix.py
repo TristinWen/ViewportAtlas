@@ -43,3 +43,33 @@ class GridMatrixTests(unittest.TestCase):
                     self.assertEqual(y0 == box[3] - 13, not corner & 2)
                     self.assertEqual(slots[1][0] == x0, bool(axis))
 
+    def test_layout_priorities_and_room_matrix(self):
+        from offline_layout import merge_element, HORIZONTAL
+
+        def resolve(pref, priority, minimum=-1):
+            return dict(
+                m_LayoutPriority=priority,
+                m_PreferredWidth=pref,
+                m_MinWidth=minimum,
+                m_FlexibleWidth=-1,
+            )
+
+        first = merge_element({}, resolve(42, 1, 20))
+        for component in (resolve(32, 3), resolve(36, 3), resolve(24, 1)):
+            first = merge_element(first, component)
+        self.assertEqual(first["m_PreferredWidth"], 36)
+        self.assertEqual(first["m_MinWidth"], 20)
+        group = dict(m_Script=dict(guid=HORIZONTAL), m_ChildForceExpandWidth=0)
+        rect = dict(m_SizeDelta=dict(x=0, y=0))
+        children = [(0, rect, first), (1, rect, dict(first, m_FlexibleWidth=2))]
+        for width, expected in [
+            (30, (20, 20)),
+            (52, (26, 26)),
+            (72, (36, 36)),
+            (100, (36, 64)),
+        ]:
+            trace = {}
+            slots = arrange(group, children, (0, 0, width, 10), 1, trace)
+            self.assertEqual(tuple(v[2] for v in slots.values()), expected)
+            self.assertEqual(trace[0]["width"]["source"], "LayoutElement")
+            self.assertEqual(trace[1]["width"]["allocated"], expected[1])
