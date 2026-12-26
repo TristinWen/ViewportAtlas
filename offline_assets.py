@@ -7,6 +7,22 @@ from pathlib import Path
 
 import yaml
 
+IMAGE_SUFFIXES = (
+    ".png",
+    ".jpeg",
+    ".jpg",
+    ".bmp",
+    ".psd",
+    ".tga",
+    ".webp",
+    ".tif",
+    ".tiff",
+)
+FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
+META_SUFFIXES = tuple(
+    f"{s}.meta" for s in (*IMAGE_SUFFIXES, *FONT_SUFFIXES, ".mat", ".prefab", ".asset")
+)
+
 HEADER = re.compile(r"^--- !u!\d+ &(-?\d+)( stripped)?[ \t\r]*$", re.MULTILINE)
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -46,18 +62,7 @@ class AssetIndex:
     def _scan(self):
         for base in (self.root / "Assets", self.root / "Packages"):
             for meta in base.rglob("*.meta"):
-                if not meta.name.lower().endswith(
-                    (
-                        ".prefab.meta",
-                        ".png.meta",
-                        ".jpg.meta",
-                        ".jpeg.meta",
-                        ".asset.meta",
-                        ".ttf.meta",
-                        ".otf.meta",
-                        ".mat.meta",
-                    )
-                ):
+                if not meta.name.lower().endswith(META_SUFFIXES):
                     continue
                 if not meta.resolve().is_relative_to(self.root):
                     continue
@@ -86,7 +91,7 @@ class AssetIndex:
             font = self.get(legacy) if legacy else None
             return (
                 {"font": str(font)}
-                if font and font.suffix.lower() in (".ttf", ".otf")
+                if font and font.suffix.lower() in FONT_SUFFIXES
                 else {}
             )
         material = data.get("m_sharedMaterial", {}).get("guid", guid)
@@ -153,6 +158,11 @@ class AssetIndex:
                     break
         if self.paths.get(guid):
             self.dependencies.add(self.paths[guid])
+        elif guid:
+            from hashlib import sha256
+
+            key = sha256(str(guid).encode()).hexdigest()
+            self.dependencies.add(self.root / ".viewportatlas-unresolved-guid" / key)
         return self.paths.get(guid)
 
 
@@ -230,6 +240,17 @@ def documents(path, index, warnings, chain=(), budget=None):
         raise ValueError("Cyclic or excessively deep prefab hierarchy")
     if budget is None:
         budget = [50000]
+    meta = path.with_name(path.name + ".meta")
+    source = (
+        path.relative_to(index.root).as_posix()
+        if path.is_relative_to(index.root)
+        else path.name
+    )
+    if meta.is_file() and not meta.is_symlink():
+        with meta.open("rb") as handle:
+            match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", handle.read(512))
+        if match:
+            source = match[1].decode()
     parts = HEADER.split(path.read_text(encoding="utf-8-sig"))
     plain, instances, aliases = {}, {}, {}
     for i in range(1, len(parts), 3):
@@ -245,6 +266,8 @@ def documents(path, index, warnings, chain=(), budget=None):
         elif kind == "PrefabInstance":
             instances[key] = data
         else:
+            if kind == "GameObject":
+                data["_origin"] = f"{source}#{key}"
             plain[key] = (kind, data)
     for instance, spec in instances.items():
         src = index.get(spec["m_SourcePrefab"].get("guid"))
@@ -273,6 +296,8 @@ def documents(path, index, warnings, chain=(), budget=None):
             for key in children
         }
         for key, (kind, data) in children.items():
+            if kind == "GameObject":
+                data["_origin"] = f"{source}#{instance}/" + data["_origin"]
             # Only rewrite internal hierarchy links. Sprite and script IDs are external.
             for field in (
                 "m_FillRect",
