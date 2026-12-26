@@ -11,6 +11,7 @@ from atlas_suite import read
 import atlas_relations as relations
 import atlas_baseline as baseline
 import atlas_constraints as constraints
+import atlas_quality as quality
 from frame_cache import key
 from output_retention import retain
 from project_rules import save
@@ -453,12 +454,11 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
         samples[token] = sample
         if (output / "approved" / (token + ".png")).is_file():
             row["approvedImage"] = "approved/" + token + ".png"
-        coverage.append(dict(scope=sample["scope"], fingerprint=sample["fingerprint"],
-                             result="rendered" if row.get("offlineRendered", True) else "reused",
-                             pixels="pending" if row.get("geometryOnly") else "available",
-                             crops="unavailable" if row.get("geometryOnly") else "available",
-                             relations="comparable" if comparable else "insufficient samples",
-                             blocking=bool(row.get("quality", {}).get("blocking"))))
+        entry = quality.coverage(row, sample, options)
+        sample["unavailable"] = {axis:status["reasons"] for axis,status in entry["dimensions"].items()
+                                 if not status["comparable"]}
+        sample["unknown"] = entry["reasons"]
+        coverage.append(entry)
     for item in issues:
         item["riskReason"] = (
             "explicit assertion" if item["kind"] == "assertion"
@@ -516,10 +516,9 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
     from atlas_report import publish
 
     html = publish(output, rows, list(groups.values()))
-    counts = Counter(r["result"] for r in coverage)
-    unknown = sum(r["blocking"] for r in coverage)
-    save_report(output / "coverage.json", dict(planned=len(rows), rendered=counts["rendered"],
-         reused=counts["reused"], skipped=0, failed=0, unknown=unknown, cases=coverage))
+    coverage_summary = quality.summarize_coverage(coverage)
+    unknown = coverage_summary["unknown"]
+    save_report(output / "coverage.json", coverage_summary)
     changes = baseline.compare(output, samples, mode, options.get("visual", True)) if verify else {}
     return dict(
         **changes,

@@ -134,3 +134,18 @@ class Baseline(TestCase):
             fixture["frames"][0]["nodes"][0]["rect"][0] = 0
             save(output,fixture)
             self.assertFalse(run(self.root,"replay",destination=output)["reproduced"])
+
+    def test_expected_nodes_and_required_dimensions(self):
+        options = dict(expectedNodes=["required", dict(path="optional",case="B")],
+                       requiredDimensions=["appearance"],requireRelations=True)
+        stats = self.verify(geometry=True, options=options)
+        self.assertEqual(stats["unknown"],1)
+        report = read(self.root / "coverage.json")
+        self.assertEqual(report["planned"],sum(report[k] for k in
+                         ("rendered","reused","skipped","unknown","failed")))
+        self.assertEqual(set(report["cases"][0]["reasons"]),
+                         {"required-node-unavailable","insufficient-relation-samples",
+                          "incomparable-appearance"})
+        self.assertEqual(manage(self.root,"status")["approved"],0)
+        with self.assertRaisesRegex(ValueError,"missing verification"):
+            manage(self.root,"accept")
