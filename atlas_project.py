@@ -20,6 +20,9 @@ COMMANDS = (
     "benchmark",
     "baseline",
     "status",
+    "focus",
+    "costs",
+    "plan",
 )
 
 
@@ -123,6 +126,23 @@ def run(a):
         return dict(
             config=str(file), manifest=str(manifest), **environment(), **summary
         )
+    if a.command == "plan":
+        suite = load_manifest(manifest)
+        budget(summary["cases"], list(map(size, summary["sizes"])))
+        return dict(
+            schemaVersion=2,
+            backend="offline",
+            output=str(output),
+            **summary,
+            reference=suite.get("reference", "1125x2436"),
+            source="manifest" if "reference" in suite else "default",
+            profiles=suite.get("profile"),
+            hosts=[c["id"] for c in suite["cases"]],
+        )
+    if a.command == "costs":
+        from atlas_focus import costs
+
+        return costs(output)
     if a.command == "benchmark":
         from atlas_benchmark import measure
 
@@ -138,7 +158,7 @@ def run(a):
         report = output / "prefabs.json"
         save(report, paths)
         return dict(count=len(paths), report=str(report))
-    if a.command in ("inspect", "check", "status") or (
+    if a.command in ("inspect", "check", "status", "focus") or (
         a.command == "baseline" and a.action == "accept"
     ):
         state = freshness(
@@ -162,11 +182,13 @@ def run(a):
             or a.size not in summary["sizes"]
         ):
             raise ValueError("Unknown case or size")
-        path = output / a.case / a.size / "offline.json"
-        nodes = [
-            n for n in read(path)["nodes"] if a.match.casefold() in n["path"].casefold()
-        ]
-        return dict(**state, count=len(nodes), nodes=nodes[: a.limit], report=str(path))
+        from atlas_focus import inspect_nodes
+
+        return inspect_nodes(output, a, state)
+    if a.command == "focus":
+        from atlas_focus import focus
+
+        return focus(output, a)
     if a.command in ("check", "verify"):
         from atlas_checks import review
 
@@ -181,7 +203,7 @@ def run(a):
                 renderSeconds=result["seconds"],
                 reviewFrames=result["reviewFrames"],
             )
-        return dict(
+        answer = dict(
             **stats,
             **review(
                 output,
@@ -192,6 +214,34 @@ def run(a):
                 mode="compare" if getattr(a, "compare_only", False) else "auto",
             ),
         )
+        if a.command == "verify":
+            rows = read(output / "suite.json")
+            save(output / "review-run.json", dict(runId=rows[0]["runId"], stats=answer))
+            policy = getattr(a, "fail_on", None)
+            if policy:
+                blocked = []
+                for name in policy:
+                    if name == "high" and answer["priority"].get("high"):
+                        blocked.append(name)
+                    if name == "new" and (
+                        answer.get("newHigh")
+                        or answer.get("baseline")
+                        or answer.get("newScopes")
+                    ):
+                        blocked.append(name)
+                    if name == "unknown" and (
+                        answer.get("unknown")
+                        or answer.get("unverified")
+                        or answer.get("rebaseline")
+                        or answer.get("untested")
+                    ):
+                        blocked.append(name)
+                a.blocked = blocked
+            if getattr(a, "detail", None):
+                from atlas_focus import focus
+
+                answer = focus(output, a, answer)
+        return answer
     return execute(root, manifest, output, a.backend, force=a.force)
 
 
@@ -212,17 +262,46 @@ def main():
             p.add_argument("--size", action="append")
         if cmd in ("scan", "inspect"):
             p.add_argument("--match", default="")
+        if cmd in ("verify", "focus", "inspect"):
+            p.add_argument("--limit", type=int, default=3)
+            p.add_argument("--offset", type=int, default=0)
+            p.add_argument(
+                "--budget",
+                type=int,
+                help="Conservative text budget using UTF-8 bytes as an upper bound",
+            )
+        if cmd in ("focus", "verify"):
+            p.add_argument(
+                "--detail",
+                choices=["summary", "focus", "full"],
+                default="focus" if cmd == "focus" else None,
+            )
+            p.add_argument("--delta", action="store_true")
+            p.add_argument("--priority", choices=["high", "medium", "review"])
+            p.add_argument("--id")
+            p.add_argument("--evidence", action="store_true")
+            p.add_argument("--max-pixels", type=int, default=12000000)
         if cmd == "inspect":
+            p.add_argument("--node-id")
+            p.add_argument("--fields")
+            p.add_argument(
+                "--relation",
+                choices=["self", "parent", "ancestors", "siblings", "descendants"],
+                default="self",
+            )
             p.add_argument("--history", action="store_true")
             p.add_argument("--case", required=True)
             p.add_argument("--size", required=True)
-            p.add_argument("--limit", type=int, default=3)
+
         if cmd == "baseline":
             p.add_argument(
                 "action", choices=["status", "freeze", "accept", "unfreeze", "reset"]
             )
         if cmd == "verify":
             p.add_argument("--compare-only", action="store_true")
+            p.add_argument(
+                "--fail-on", choices=["new", "high", "unknown"], action="append"
+            )
             p.add_argument("--force", action="store_true")
         if cmd == "preview":
             p.add_argument(
@@ -230,6 +309,20 @@ def main():
             )
             p.add_argument("--force", action="store_true")
     try:
-        print(json.dumps(run(parser.parse_args()), ensure_ascii=False))
+        from atlas_focus import encode
+
+        args = parser.parse_args()
+        if getattr(args, "fail_on", None):
+            args.compare_only = True
+        if getattr(args, "budget", None) is not None and not getattr(
+            args, "detail", None
+        ):
+            args.detail = "focus"
+        answer = run(args)
+        if getattr(args, "blocked", None):
+            answer["blocked"] = args.blocked
+        print(encode(answer))
+        if getattr(args, "blocked", None):
+            raise SystemExit(2)
     except Exception as e:
         parser.exit(1, json.dumps(dict(error=str(e)[:900])) + "\n")

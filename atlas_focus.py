@@ -1,0 +1,295 @@
+"""Bounded local queries and evidence selection. Never fetch tokenizers."""
+
+import json
+
+from frame_cache import key
+
+
+def read(p, default=None):
+    return json.loads(p.read_bytes()) if p.is_file() else default
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def limit_rows(data, field, start, limit, budget=None):
+    if not 1 <= limit <= 500 or start < 0:
+        raise ValueError("Expected limit 1..500 and offset >=0")
+    if budget is not None and not 96 <= budget <= 100000:
+        raise ValueError("Expected budget 96..100000")
+    rows = data[field]
+    data[field] = rows[start : start + limit]
+    while True:
+        end = start + len(data[field])
+        data["remaining"] = max(0, len(rows) - end)
+        if data["remaining"]:
+            data["next"] = end
+        else:
+            data.pop("next", None)
+        if not budget or len(encode(data).encode()) <= budget:
+            break
+        if not data[field]:
+            data["budgetExceeded"] = True
+            break
+        data[field].pop()
+        if not data[field]:
+            data["requiresLargerBudget"] = True
+    return data
+
+
+def inspect_nodes(output, a, state):
+    frame = output / a.case / a.size / "offline.json"
+    items = read(frame)["nodes"]
+    field = getattr(a, "fields", None)
+    fields = field.split(",") if field else None
+    uid = getattr(a, "node_id", None)
+    relation = getattr(a, "relation", "self")
+
+    def identity(n):
+        return str(
+            n.get("nodeId")
+            or key([a.case, n.get("fileID"), n.get("instanceKey"), n["path"]])[:12]
+        )
+
+    selected = [
+        n
+        for n in items
+        if a.match.casefold() in n["path"].casefold()
+        and (uid is None or uid in (identity(n), str(n.get("fileID"))))
+    ]
+    if relation != "self":
+        if len(selected) != 1:
+            raise ValueError("Select one node for relation queries")
+        path = selected[0]["path"]
+
+        def include(n):
+            part = n["path"]
+            if relation == "parent":
+                return part == path.rpartition("/")[0]
+            if relation == "siblings":
+                return (
+                    part != path and part.rpartition("/")[0] == path.rpartition("/")[0]
+                )
+            if relation == "ancestors":
+                return path.startswith(part + "/")
+            return part.startswith(path + "/")
+
+        selected = [n for n in items if include(n)]
+    nodes = []
+    for n in selected:
+        n["nodeId"] = identity(n)
+        nodes.append({k: n[k] for k in fields if k in n} if fields else n)
+    return limit_rows(
+        dict(**state, count=len(nodes), nodes=nodes, report=str(frame)),
+        "nodes",
+        getattr(a, "offset", 0),
+        a.limit,
+        getattr(a, "budget", None),
+    )
+
+
+def group_id(row):
+    return key(
+        [
+            row.get(k)
+            for k in (
+                "case",
+                "kind",
+                "fileID",
+                "path",
+                "otherID",
+                "relation",
+                "assertion",
+            )
+        ]
+    )[:10]
+
+
+def focus(out, a, stats=None):
+    session = read(out / "review-run.json", {})
+    summary = stats if stats is not None else session.get("stats", {})
+    frames = read(out / "suite.json", [])
+    if not frames or frames[0].get("runId") != session.get("runId"):
+        raise ValueError("Unverified output. Run verify first")
+    delta = read(out / "changes.json", {})
+    rows = read(out / "groups.json", [])
+    sources = {r["case"]: r.get("host") for r in frames}
+    changes = {
+        group_id(r): name for name in ("changed", "added") for r in delta.get(name, [])
+    }
+    counts = (
+        "frames",
+        "rendered",
+        "checked",
+        "unknown",
+        "untested",
+        "unverified",
+        "rebaseline",
+        "newScopes",
+        "added",
+        "resolved",
+        "changed",
+        "ignored",
+        "deleted",
+        "hidden",
+        "appearance",
+        "observations",
+        "issues",
+        "groups",
+        "newHigh",
+    )
+    data = dict(
+        schemaVersion=2,
+        run=session["runId"],
+        baseline=summary.get("baseline"),
+        counts={
+            k: summary[k]
+            for k in counts
+            if summary.get(k)
+            or k in ("frames", "unknown", "untested", "added", "resolved", "changed")
+        },
+    )
+    if summary.get("geometryOnly"):
+        data.update(pixelChecks="pending")
+    failures = read(out / "failures.json", [])
+    if failures:
+        data.update(failed=len(failures), failure=failures[0], lastSuccessful=True)
+    level = getattr(a, "detail", "focus")
+    if level == "summary":
+        return data
+    ranked = sorted(
+        rows,
+        key=lambda r: (
+            r["priority"] != "high",
+            group_id(r) not in changes,
+            r["priority"] == "review",
+            -len(r["sizes"]),
+        ),
+    )
+    choices = []
+    for r in ranked:
+        i = group_id(r)
+        if getattr(a, "id", None) and a.id not in (i, r.get("groupId")):
+            continue
+        if (
+            getattr(a, "delta", False)
+            and i not in changes
+            and not summary.get("baseline")
+        ):
+            continue
+        if getattr(a, "priority", None) and r["priority"] != a.priority:
+            continue
+        item = dict(id=i, change=changes.get(i, "existing"), source=sources[r["case"]])
+        if level == "full":
+            item.update(r)
+        else:
+            item.update(
+                {
+                    k: r[k]
+                    for k in (
+                        "case",
+                        "path",
+                        "fileID",
+                        "kind",
+                        "priority",
+                        "example",
+                        "other",
+                        "expected",
+                        "actual",
+                        "cause",
+                    )
+                    if k in r
+                }
+            )
+            item.update(size=r["sizes"][0], affected=len(r["sizes"]))
+        choices.append(item)
+    data["items"] = choices
+    if getattr(a, "evidence", False):
+        by_frame = {}
+        for r in ranked:
+            if group_id(r) not in {i["id"] for i in choices}:
+                continue
+            for size in r["sizes"]:
+                by_frame.setdefault((r["case"], size), set()).add(group_id(r))
+        missing = {i["id"] for i in choices}
+        images = []
+        pixels = 0
+        while missing and len(images) < 3 and not summary.get("geometryOnly"):
+            candidates = [
+                (len(ids & missing), k)
+                for k, ids in by_frame.items()
+                if pixels + area(k[1]) <= a.max_pixels
+            ]
+            if not candidates:
+                break
+            count, k = max(candidates)
+            if not count:
+                break
+            pixels += area(k[1])
+            images.append(dict(path="/".join([*k, "offline.png"]), groups=count))
+            missing -= by_frame[k]
+        data.update(evidence=images, unrepresented=len(missing), pixels=pixels)
+    return limit_rows(data, "items", a.offset, a.limit, a.budget)
+
+
+def area(label):
+    w, h = map(int, label.split("x"))
+    return w * h
+
+
+def costs(out):
+    # Exact BPE only when the optional tokenizer's data is already cached.
+    import os, hashlib, tempfile
+    from pathlib import Path
+
+    engine = None
+    name = "o200k_base"
+    url = "https://openaipublic.blob.core.windows.net/encodings/" + name + ".tiktoken"
+    home = os.getenv(
+        "TIKTOKEN_CACHE_DIR",
+        os.getenv(
+            "DATA_GYM_CACHE_DIR", str(Path(tempfile.gettempdir()) / "data-gym-cache")
+        ),
+    )
+    cache = Path(home) / hashlib.sha1(url.encode()).hexdigest()
+    if home and cache.is_file():
+        try:
+            import tiktoken
+
+            if (
+                hashlib.sha256(cache.read_bytes()).hexdigest()
+                == "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
+            ):
+                engine = tiktoken.get_encoding(name)
+        except (ImportError, ValueError, KeyError, OSError, TypeError):
+            pass
+    result = {}
+    for label, paths in [
+        (
+            "nodes",
+            [
+                out / r["case"] / f"{r['width']}x{r['height']}" / "offline.json"
+                for r in read(out / "suite.json", [])
+            ],
+        )
+    ] + [
+        (n, [out / (n + ".json")])
+        for n in ("issues", "groups", "changes", "review-run")
+    ]:
+        size = tokens = 0
+        for path in paths:
+            if not path.is_file():
+                continue
+            raw = path.read_bytes()
+            size += len(raw)
+            if engine:
+                tokens += len(engine.encode_ordinary(raw.decode()))
+        result[label] = dict(bytes=size, tokens=tokens if engine else None)
+    return dict(
+        text=result,
+        encoding=name if engine else None,
+        visionTokens=None,
+        modelOutput=None,
+        toolInputs=None,
+    )
