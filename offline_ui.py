@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from offline_geometry import Layout, effective_visibility, measure_only, sorting_layers
-from offline_blend import linear_project, over
+from offline_blend import linear_project, over, check_contrast
 from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
 from offline_assets import AssetIndex, documents, IMAGE_SUFFIXES
@@ -436,17 +436,17 @@ class Preview:
         pending = []
         queued_pixels = 0
 
-        def composite(layer, x, y, clip, masks, maskable, order):
+        def composite(layer, x, y, clip, masks, maskable, order, text_node=None):
             nonlocal queued_pixels
             if order != root_order:
                 queued_pixels += layer.width * layer.height
                 if queued_pixels > 32000000:
                     raise ValueError("Canvas sorting exceeds layer budget")
-                pending.append((order, layer, x, y, clip, masks, maskable))
+                pending.append((order, layer, x, y, clip, masks, maskable, text_node))
                 return
-            blend(layer, x, y, clip, masks, maskable)
+            blend(layer, x, y, clip, masks, maskable, text_node)
 
-        def blend(layer, x, y, clip, masks, maskable):
+        def blend(layer, x, y, clip, masks, maskable, text_node):
             if not maskable:
                 clip, masks = (0, 0, w, h), ()
             if masks:
@@ -472,6 +472,16 @@ class Preview:
                 min(b, y + layer.height),
             )
             if right > left and bottom > top:
+                if text_node is not None:
+                    check_contrast(
+                        text_node,
+                        canvas,
+                        layer,
+                        (left, top),
+                        (left - x, top - y, right - x, bottom - y),
+                        self.linear,
+                        getattr(getattr(self.index, "policy", None), "contrast", 0),
+                    )
                 over(
                     canvas,
                     layer,
@@ -763,7 +773,16 @@ class Preview:
                             graphic.get("m_Maskable", 1),
                             order,
                         )
-                composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1), order)
+                composite(
+                    layer,
+                    x,
+                    y,
+                    clip,
+                    masks,
+                    graphic.get("m_Maskable", 1),
+                    order,
+                    node if node.get("graphic") == "text" else None,
+                )
 
             for graphic in (
                 () if geometry_only or not canvas_enabled else self.images[obj]
