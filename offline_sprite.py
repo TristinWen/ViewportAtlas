@@ -46,13 +46,53 @@ def sliced(src, size, border, scale, center, tiled=False):
 def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     """Cache pre-tint raster samples per request. Callers may mutate returned layers."""
     cost = size[0] * size[1] * 4
+    packed = None
+    source = png
+    if "m_Sprite" in data and png.suffix.lower() == ".asset":
+        from offline_assets import IMAGE_SUFFIXES
+
+        try:
+            file_id = data["m_Sprite"].get("fileID", 0)
+            records = vars(index).setdefault("sprite_records", {})
+            if (png, file_id) not in records:
+                if len(records) >= 128:
+                    records.clear()
+                records[png, file_id] = serialized_sprite(png, file_id)
+            packed = records[png, file_id]
+            # Replay the underlying dependency even on a raster cache hit.
+            source = index.get(packed["guid"])
+            if not source or source.suffix.lower() not in IMAGE_SUFFIXES:
+                raise PackedSpriteError("missing external atlas texture")
+        except (OSError, UnicodeError, yaml.YAMLError, PackedSpriteError) as error:
+            reason = (
+                str(error)
+                if isinstance(error, PackedSpriteError)
+                else "unreadable Sprite serialization"
+            )
+            index.texture_info[png] = {"unresolved": reason}
+            warnings.append(f"{path}: {reason}")
+            return Image.new("RGBA", size)
 
     def render():
         info = {}
         try:
             image = texture(
-                png, size, data, scale, warnings, path, pivot, ppu, index.platform, info
+                source,
+                size,
+                data,
+                scale,
+                warnings,
+                path,
+                pivot,
+                ppu,
+                index.platform,
+                info,
+                packed,
             )
+        except PackedSpriteError as error:
+            info = {"unresolved": str(error)}
+            warnings.append(f"{path}: {error}")
+            image = Image.new("RGBA", size)
         except (
             OSError,
             Image.DecompressionBombError,
@@ -200,6 +240,7 @@ def texture(
     reference_ppu=100,
     platform="DefaultTexturePlatform",
     info=None,
+    packed=None,
 ):
     info = {} if info is None else info
     with Image.open(png) as original:
@@ -212,7 +253,11 @@ def texture(
     file_id = data.get("m_Sprite", {}).get("fileID", 0)
     region_border = None
     mesh = data.get("m_UseSpriteMesh") and not mode and "m_Texture" not in data
-    if mesh or mode in (1, 2) or file_id:
+    if packed:
+        src = unpack_sprite(src, packed, info)
+        region_border = packed["border"]
+        meta = ""
+    elif mesh or mode in (1, 2) or file_id:
         meta = read_sprite_meta(png)
         if is_region(meta, file_id) and "spriteSheet:" not in meta:
             warnings.append(
@@ -279,7 +324,13 @@ def texture(
             factor = (
                 scale
                 * reference_ppu
-                / (max(0.01, float(ppu[1])) if ppu else 100)
+                / (
+                    packed["ppu"]
+                    if packed
+                    else max(0.01, float(ppu[1]))
+                    if ppu
+                    else 100
+                )
                 / max(0.01, data.get("m_PixelsPerUnitMultiplier", 1))
             )
             if mode == 2 or any(border):
@@ -307,6 +358,118 @@ def texture(
         )
         return dest
     return clip_triangles(src.resize(size, filter_mode), triangles)
+
+
+class PackedSpriteError(ValueError):
+    pass
+
+
+def serialized_sprite(asset, file_id):
+    """A text-serialized Sprite may explicitly reference its external atlas.
+
+    A TextureImporter source sheet is already upright. Never infer packing
+    by looking at its dimensions or the settings of an unrelated SpriteAtlas.
+    """
+    from offline_assets import HEADER, LOADER
+
+    if asset.stat().st_size > 8_000_000:
+        raise PackedSpriteError("serialized Sprite exceeds metadata budget")
+    parts = HEADER.split(asset.read_text("utf-8-sig"))
+    text = next(
+        (parts[i + 2] for i in range(1, len(parts), 3) if parts[i] == str(file_id)),
+        None,
+    )
+    if not text or not text.lstrip().startswith("Sprite:"):
+        raise PackedSpriteError("no serialized Sprite for the requested fileID")
+    try:
+        sprite = yaml.load(text, Loader=LOADER)["Sprite"]
+        rd = sprite["m_RD"]
+        guid = rd.get("texture", {}).get("guid")
+        if not isinstance(guid, str) or not re.fullmatch("[0-9a-fA-F]{32}", guid):
+            raise PackedSpriteError("embedded or indirect atlas texture unavailable")
+        if rd.get("alphaTexture", {}).get("fileID"):
+            raise PackedSpriteError("split alpha atlas unavailable")
+        if rd.get("downscaleMultiplier", 1) != 1:
+            raise PackedSpriteError("scaled atlas mapping unavailable")
+        flags = int(rd.get("settingsRaw", 0))
+        rotation = (flags >> 2) & 15 if flags & 1 else 0
+        if rotation not in (0, 1, 2, 3, 4):
+            raise PackedSpriteError("unsupported atlas packing rotation")
+        if flags & 1 and not flags & 2:
+            raise PackedSpriteError("tight packed atlas requires its original mesh")
+        dims = tuple(round(sprite["m_Rect"][k]) for k in ("width", "height"))
+        ppu = float(sprite.get("m_PixelsToUnits", 100))
+        if (
+            min(dims) < 1
+            or dims[0] * dims[1] > 32_000_000
+            or not math.isfinite(ppu)
+            or ppu <= 0
+        ):
+            raise PackedSpriteError("invalid original sprite dimensions")
+        region = tuple(
+            round(rd["textureRect"][k]) for k in ("x", "y", "width", "height")
+        )
+        offset = tuple(
+            round(rd.get("textureRectOffset", {}).get(k, 0)) for k in ("x", "y")
+        )
+        border = [float(sprite.get("m_Border", {}).get(k, 0)) for k in "xyzw"]
+        if any(not math.isfinite(n) or n < 0 for n in border):
+            raise PackedSpriteError("invalid sprite border")
+        return {
+            "guid": guid.lower(),
+            "dims": dims,
+            "rotation": rotation,
+            "region": region,
+            "offset": offset,
+            "border": border,
+            "ppu": ppu,
+        }
+    except PackedSpriteError:
+        raise
+    except (
+        TypeError,
+        AttributeError,
+        KeyError,
+        OverflowError,
+        ValueError,
+        RecursionError,
+    ) as error:
+        raise PackedSpriteError("invalid packed Sprite metadata") from error
+
+
+def unpack_sprite(atlas, packed, info):
+    x, y, w, h = packed["region"]
+    if min(x, y) < 0 or min(w, h) < 1 or x + w > atlas.width or y + h > atlas.height:
+        raise PackedSpriteError("packed sprite outside atlas")
+    image = atlas.crop((x, atlas.height - y - h, x + w, atlas.height - y))
+    undo = (
+        None,
+        Image.Transpose.FLIP_LEFT_RIGHT,
+        Image.Transpose.FLIP_TOP_BOTTOM,
+        Image.Transpose.ROTATE_180,
+        Image.Transpose.ROTATE_90,
+    )[packed["rotation"]]
+    if undo is not None:
+        image = image.transpose(undo)
+    width, height = packed["dims"]
+    left, bottom = packed["offset"]
+    if (
+        min(left, bottom) < 0
+        or left + image.width > width
+        or bottom + image.height > height
+    ):
+        raise PackedSpriteError("packed sprite trim exceeds original dimensions")
+    if image.size != (width, height):
+        original = Image.new("RGBA", (width, height))
+        original.paste(image, (left, height - bottom - image.height))
+        image = original
+    info.update(
+        spriteRect=[x, y, w, h],
+        packingRotation=packed["rotation"],
+        trimOffset=[left, bottom],
+        inkBounds=image.getbbox(),
+    )
+    return image
 
 
 def sprite_importer(meta):
@@ -539,6 +702,17 @@ def preferred_image(path, graphic, rect, element, group, reference_ppu):
     ]
     if not path or not missing or graphic.get("m_Type", 0) not in (0, 3):
         return element
+    if path.suffix.lower() == ".asset":
+        try:
+            record = serialized_sprite(
+                path, graphic.get("m_Sprite", {}).get("fileID", 0)
+            )
+        except (OSError, UnicodeError, yaml.YAMLError, PackedSpriteError):
+            return element
+        return element | {
+            "m_Preferred" + f: record["dims"][i] * reference_ppu / record["ppu"]
+            for i, f in missing
+        }
     try:
         text = read_sprite_meta(path)
         opened = Image.open(path)
