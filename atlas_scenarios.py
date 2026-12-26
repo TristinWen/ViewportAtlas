@@ -308,6 +308,8 @@ def _recipe(config, case, root):
             raise ValueError("Unknown recipe: " + name)
     if not isinstance(spec, dict):
         raise ValueError("Expected recipe object")
+    if "host" in spec and spec["host"] != case.get("host"):
+        raise ValueError("Private recipe belongs to another host")
     deps = spec.get("dependencies", {})
     if deps:
         if not root or not isinstance(deps, dict):

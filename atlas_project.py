@@ -14,6 +14,7 @@ COMMANDS = (
     "doctor",
     "scan",
     "snapshot",
+    "migrate",
     "inspect",
     "preview",
     "check",
@@ -190,6 +191,10 @@ def _run(a):
 
         protect(root, output, tree=True)
         return experiment(a, root, manifest, output, config.get("checks", {}))
+    if a.command == "migrate":
+        from atlas_migrate import run as migrate
+
+        return migrate(a, root, load_manifest(manifest, root))
     if a.command == "snapshot":
         from atlas_snapshot import run as snapshot
 
@@ -502,9 +507,10 @@ def main():
             p.add_argument("--match", default="")
             p.add_argument("--limit", type=int, default=100)
             p.add_argument("--size", action="append")
-        if cmd == "snapshot":
+        if cmd in ("snapshot", "migrate"):
             p.add_argument("--source", type=Path, required=True)
-            p.add_argument("--map", type=Path, required=True)
+            if cmd == "snapshot":
+                p.add_argument("--map", type=Path, required=True)
             p.add_argument("--case", required=True)
             p.add_argument("--name", required=True)
             p.add_argument("--apply", action="store_true")
