@@ -105,7 +105,7 @@ class Layout:
         )
 
 
-def measure_only(label, size, scale, font, warnings, path, node, height):
+def measure_only(label, size, scale, font, warnings, path, node, height, width=None):
     from offline_text import layout_text
 
     margin = label.get("m_margin", {})
@@ -122,6 +122,9 @@ def measure_only(label, size, scale, font, warnings, path, node, height):
             path,
             node,
             height - scale * (margin.get("y", 0) + margin.get("w", 0)),
+            None
+            if width is None
+            else width - scale * (margin.get("x", 0) + margin.get("z", 0)),
         )
 
 

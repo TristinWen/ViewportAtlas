@@ -1052,7 +1052,15 @@ class Preview:
             ):
                 if geometry_only:
                     measure_only(
-                        label, (rw, rh), scale, self.font, warnings, path, node, height
+                        label,
+                        (rw, rh),
+                        scale,
+                        self.font,
+                        warnings,
+                        path,
+                        node,
+                        height,
+                        box[2],
                     )
                 else:
                     if rw * rh > 32000000:
@@ -1067,6 +1075,7 @@ class Preview:
                         positioned=True,
                         diagnostics=node,
                         layout_height=height,
+                        layout_width=box[2],
                     )
                     ink = layer.getchannel("A").getbbox()
                     node["inkRect"] = None

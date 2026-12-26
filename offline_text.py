@@ -650,7 +650,16 @@ def mono_width_stalls(limit):
 
 
 def layout_text(
-    data, w, h, scale, custom, warnings, path, diagnostics=None, layout_height=None
+    data,
+    w,
+    h,
+    scale,
+    custom,
+    warnings,
+    path,
+    diagnostics=None,
+    layout_height=None,
+    layout_width=None,
 ):
     legacy = data.get("m_FontData", {})
 
@@ -670,6 +679,9 @@ def layout_text(
         limit = min(50, max(0, data.get("m_charWidthMaxAdj", 0)))
 
         mono = not legacy and shape_policy(data).get("monoAutoSize") is True
+        if mono and layout_width is not None:
+            # Rounding both edges can make adjacent widths share a pixel box.
+            w = max(0.001, layout_width)
         # TMP first tries to shrink an unbreakable word. Character wrapping
         # is its fallback after it has exhausted the available size range.
         word = mono and re.fullmatch(r"[A-Za-z0-9_]+", str(data.get("m_text") or ""))
@@ -851,6 +863,7 @@ def paint_text(
     positioned=False,
     diagnostics=None,
     layout_height=None,
+    layout_width=None,
     _without=None,
 ):
     requested_size = size
@@ -874,6 +887,9 @@ def paint_text(
         None
         if layout_height is None
         else layout_height - scale * (margin.get("y", 0) + margin.get("w", 0)),
+        None
+        if layout_width is None
+        else layout_width - scale * (margin.get("x", 0) + margin.get("z", 0)),
     )
     legacy = data.get("m_FontData", {})
     if (
@@ -1184,6 +1200,7 @@ def paint_text(
                         positioned=positioned,
                         diagnostics=witness,
                         layout_height=layout_height,
+                        layout_width=layout_width,
                         _without=effect,
                     )
                     other = result[0] if positioned else result

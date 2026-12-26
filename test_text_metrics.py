@@ -65,6 +65,23 @@ class TextMetrics(unittest.TestCase):
             if adj == 5:
                 self.assertAlmostEqual(node["fontSize"], 16.8)
 
+    def test_unrounded_autosize_width(self):
+        atlas = Mock()
+        atlas.advance.side_effect = lambda c, px: px / 2
+        data = dict(
+            m_text="1234",
+            m_fontSize=20,
+            m_enableAutoSizing=True,
+            m_fontSizeMin=8,
+            m_fontSizeMax=20,
+            m_enableWordWrapping=False,
+            _preview_style=dict(atlas=atlas, shaping=dict(monoAutoSize=True)),
+        )
+        for width, expected in [(40, 20), (39.9, 19.95)]:
+            node = {}
+            layout_text(data, 40, 24, 1, None, [], "", node, layout_width=width)
+            self.assertAlmostEqual(node["fontSize"], expected)
+
     def test_paint_and_preferred_use_margins(self):
         data = dict(
             m_text="AB\nC",
