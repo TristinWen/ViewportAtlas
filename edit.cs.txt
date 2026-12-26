@@ -104,7 +104,7 @@ for (var i = 0; i < resolutions.Length; i++)
                 hi = Vector2.Max(hi,point);
             }
             var encoded = System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(path));
-            var prefabSource = PrefabUtility.GetCorrespondingObjectFromSource(rect.gameObject);
+            var prefabSource = PrefabUtility.GetCorrespondingObjectFromOriginalSource(rect.gameObject);
             string assetGuid;
             long assetLocalId;
             if (prefabSource && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(prefabSource, out assetGuid, out assetLocalId))
