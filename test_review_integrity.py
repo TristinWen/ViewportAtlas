@@ -33,3 +33,29 @@ class Integrity(TestCase):
         self.assertEqual([i["kind"] for i in items],["small-text","compressed-text","missing-glyph"])
         for item in items:
             self.assertEqual((item["minimum"],item["firstMissingCluster"],item["reason"]),(16,0,"best-fit"))
+
+    def test_trace_parent_without_its_own_graphic(self):
+        from atlas_constraints import causes
+        parent=dict(path="root",fileID=1,rect=[-25,0,100,40],
+                    trace=dict(causes=dict(steps=[
+                      dict(stage="anchor",rect=[0,160,100,40]),
+                      dict(stage="assign",rect=[-25,160,100,40])])))
+        nodes=[parent]+[dict(path="root/"+p,fileID=p,rect=[-25,y,50,15],
+                            graphic="image",interactive=True) for p,y in (("a",0),("b",18))]
+        result=find(nodes)
+        causes(result)
+        self.assertEqual(result[0]["firstFailure"]["stage"],"assign")
+        self.assertEqual(result[0]["affectedDescendants"],2)
+        self.assertEqual(result[0]["firstAffectedAncestor"],"root")
+
+    def test_expiration_audit_does_not_suppress_other_states(self):
+        from atlas_constraints import Exemptions
+        from datetime import date
+        rule=dict(case="one",path="root",kind="bounds",reason="bleed",state="intro")
+        audit=Exemptions(dict(exemptions=[dict(rule,expires="2026-01-01"),
+            dict(rule,expires="2026-01-05")]),date(2026,1,2))
+        audit.observe(dict(case="one",state="intro"),"90x80")
+        item=dict(case="one",path="root",kind="bounds",size="90x80")
+        self.assertIsNone(audit.match(item,dict(state="done")))
+        self.assertTrue(audit.match(item,dict(state="intro")))
+        self.assertEqual(audit.report()["counts"],{"expired":1,"expiring":1})

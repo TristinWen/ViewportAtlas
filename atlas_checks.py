@@ -20,6 +20,9 @@ from atlas_report import save_report
 
 def classify(item):
     kind = item["kind"]
+    if item.get("interactive") and kind in ("bounds","safe-area","display-occlusion"):
+        if item.get("visibleRatio",1) <= .5 or item.get("fraction",0)>=.5:
+            return "high","geometry"
     if kind == "assertion":
         return "high", "assertion"
     if item.get("critical") and kind in (
@@ -306,6 +309,7 @@ def detect(frame, w, h, options):
                     )
     issues.extend(constraints.assertion_issues(frame["nodes"], options, w, h))
     issues.extend(constraints.interaction(frame["nodes"], screen, options))
+    constraints.trace_ancestors(issues,paths,screen,tolerance)
     for item in issues:
         if any(fnmatchcase(item["path"], p) for p in options.get("critical", [])):
             item["critical"] = True
@@ -424,6 +428,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
     samples = {}
     coverage = []
     exemptions = []
+    audit=constraints.Exemptions(options)
     rows = read(output / "suite.json")
     from atlas_records import Records
 
@@ -553,10 +558,11 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
             )
         current = []
         waived = []
+        audit.observe(row,size)
         for item in items:
             item["priority"], item["basis"] = classify(item)
             issue = dict(case=row["case"], size=size, **item)
-            waived_by = constraints.waiver(issue, options)
+            waived_by = audit.match(issue,row)
             if waived_by:
                 waived.append(item["issueId"])
                 exemptions.append(dict(issue=issue, **waived_by))
@@ -644,6 +650,9 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
                         "expected",
                         "actual",
                         "firstAffectedAncestor",
+                        "firstFailure",
+                        "controlKind",
+                        "graphic",
                         "affectedDescendants",
                         "riskReason",
                         "rect",
@@ -674,6 +683,8 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
     save_report(output / "groups.json", list(groups.values()))
     save_report(report, issues)
     save_report(output / "exemptions.json", exemptions)
+    audit_report=audit.report()
+    save_report(output/"exemption-audit.json",audit_report)
     retain(
         output,
         "checks",
@@ -700,6 +711,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
         causes=len({(g["case"], g["firstAffectedAncestor"]) for g in groups.values()}),
         unknown=unknown,
         exempted=len(exemptions),
+        expiredExemptions=audit_report["counts"].get("expired",0),
         checked=checked,
         frames=len(rows),
         groups=len(groups),

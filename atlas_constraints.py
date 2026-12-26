@@ -245,13 +245,60 @@ def font_issues(n, options):
         yield dict(base,kind="text-truncated",actual=tmp.get("firstLostCluster"),expected="all clusters")
 
 
+def _failure_step(node, screen, sides, tolerance):
+    trace = node.get("trace", {}).get("causes", {})
+    for step in trace.get("steps", []):
+        if not step.get("rect"):
+            continue
+        x,y,w,h = step["rect"]
+        screen_rect = [x, screen[3]-y-h, w,h]
+        exceed = loss(dict(rect=screen_rect),screen,"screen")
+        if any(exceed["sides"].get(d,0)>tolerance for d in sides):
+            return dict(stage=step["stage"], rect=screen_rect, delta=step.get("delta"),
+                        deltaSpace=trace.get("space","bottom-left px"))
+    if any(trace.get("transformDelta",[])):
+        return dict(stage="transform",rect=node["rect"],delta=trace["transformDelta"],
+                    deltaSpace="top-left px")
+    return dict(stage="resolved-geometry",rect=node["rect"])
+
+
+def trace_ancestors(items, nodes, screen, tolerance):
+    """Walk evaluated geometry, including non-graphic containers absent from alerts."""
+    for item in items:
+        path=item["path"]
+        if path in nodes:
+            node = nodes[path]
+            if node.get("controlKind"):
+                item["controlKind"]=node["controlKind"]
+            if node.get("graphic"):
+                item["graphic"]=node["graphic"]
+        sides=item.get("sides",{})
+        if not sides or item.get("source")!="screen":
+            continue
+        chain=[]
+        parts=path.split("/")
+        for end in range(1,len(parts)+1):
+            link="/".join(parts[:end])
+            n=nodes.get(link)
+            if not n or n.get("hidden") or min(n["rect"][2:])<=0:
+                continue
+            extent=loss(n,screen,"screen",n.get("scrollAxes",(False,False)))
+            overlap={d:v for d,v in extent["sides"].items() if d in sides and v>tolerance}
+            if overlap:
+                chain.append(dict(path=link,fileID=n["fileID"],sides=overlap,
+                                  **_failure_step(n,screen,overlap,tolerance)))
+        if chain:
+            item["constraintChain"]=chain
+            item["firstFailure"]=chain[0]
+
+
 def causes(items):
     paths = {item["path"] for item in items}
     affected = defaultdict(set)
     for item in items:
         parts = item["path"].split("/")
         ancestors = ("/".join(parts[:i]) for i in range(1, len(parts)))
-        root = next((p for p in ancestors if p in paths), item["path"])
+        root = item.get("firstFailure",{}).get("path") or next((p for p in ancestors if p in paths), item["path"])
         item["firstAffectedAncestor"] = root
         if root != item["path"]:
             affected[root].add(item["path"])
@@ -259,13 +306,56 @@ def causes(items):
         item["affectedDescendants"] = len(affected[item["firstAffectedAncestor"]])
 
 
-def waiver(item, options, today=None):
-    for rule in options.get("exemptions", []):
-        if not all(rule.get(k) for k in ("kind","path","case","reason","expires")):
-            raise ValueError("Exemptions require kind, path, case, reason and expires")
-        if (rule["kind"] == item["kind"] and rule["case"] == item["case"]
-                and rule["path"] == item["path"]
-                and rule.get("size", item["size"]) == item["size"]
-                and date.fromisoformat(rule["expires"]) >= (today or date.today())):
-            return dict(reason=rule["reason"], expires=rule["expires"])
-    return None
+class Exemptions:
+    """Validate all records up front, including expired and never-matched entries."""
+    def __init__(self,options,today=None):
+        self.today=today or date.today()
+        self.rules=[]
+        self.by_key=defaultdict(list)
+        self.scope=set()
+        for i,rule in enumerate(options.get("exemptions",[])):
+            required=("kind","path","case","reason","expires")
+            if not isinstance(rule,dict) or not all(
+                isinstance(rule.get(k),str) and rule[k].strip() for k in required):
+                raise ValueError("Exemptions require kind, path, case, reason and expires")
+            if set(rule)-set(required)-{"id","size","state","locale","host","projectId","fileID","other","assertion","node"}:
+                raise ValueError("Unknown exemption constraint")
+            until=date.fromisoformat(rule["expires"])
+            days=(until-self.today).days
+            entry=dict(rule=rule,id=rule.get("id",str(i)),remainingDays=days,hits=0,matched=0)
+            self.rules.append(entry)
+            self.by_key[(rule["case"],rule["path"],rule["kind"])].append(entry)
+
+    def observe(self,row,size):
+        for entry in self.rules:
+            rule=entry["rule"]
+            if rule["case"]==row["case"] and rule.get("size",size)==size and all(
+                rule.get(k,row.get(k))==row.get(k) for k in ("locale","state","host","projectId")
+            ):
+                self.scope.add(entry["id"])
+
+    def match(self,item,row=None):
+        for entry in self.by_key.get((item["case"],item["path"],item["kind"]),()):
+            rule=entry["rule"]
+            if any(rule[k]!=item.get(k,(row or {}).get(k)) for k in
+                   ("size","state","locale","host","projectId","fileID","other","assertion","node") if k in rule):
+                continue
+            entry["matched"]+=1
+            if entry["remainingDays"]>=0:
+                entry["hits"]+=1
+                return dict(reason=rule["reason"], expires=rule["expires"], exemptionId=entry["id"])
+        return None
+
+    def report(self):
+        counts=defaultdict(int)
+        for entry in self.rules:
+            status=("expired" if entry["remainingDays"]<0 else "out-of-scope"
+                    if entry["id"] not in self.scope else "unused" if not entry["hits"]
+                    else "expiring" if entry["remainingDays"]<=7 else "active")
+            entry["status"]=status
+            counts[status]+=1
+        return dict(day=self.today.isoformat(), counts=dict(counts), rules=self.rules)
+
+
+def waiver(item,options,today=None):
+    return Exemptions(options,today).match(item)
