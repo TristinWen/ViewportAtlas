@@ -3,6 +3,7 @@
 import json
 from hashlib import sha256
 from atlas_quality import warning
+from atlas_stages import control_kind, explain, finish_scene, start_layout
 from atlas_devices import device_bounds, scaling
 from layout_rules import apply as apply_layout
 from offline_transform import IDENTITY, envelope, warp
@@ -294,6 +295,7 @@ class Preview:
         return path
 
     def configure(self, data):
+        self.scene_context = data.get("sceneContext", {})
         if "layouts" in data:
             from offline_composition import set_layout
 
@@ -521,15 +523,18 @@ class Preview:
             scope=(),
         ):
             obj = rect["m_GameObject"]["fileID"]
-            if obj in seen:
-                raise ValueError("Duplicate or cyclic RectTransform")
-            seen.add(obj)
             go = self.objects[obj]
+            path = prefix + str(go["m_Name"])
+            if obj in seen:
+                reason = "cyclic" if path.startswith(seen[obj] + "/") else "duplicate"
+                raise ValueError(
+                    f"Duplicate or cyclic RectTransform: {seen[obj]} -> {path} ({reason}, fileID {obj})"
+                )
+            seen[obj] = path
             if not go.get("m_IsActive", 1) and (
                 prefix or obj in getattr(self, "override_log", {})
             ):
                 return
-            path = prefix + str(go["m_Name"])
             if obj in self.canvases:
                 component = self.canvases[obj]
                 canvas_enabled = canvas_enabled and bool(component.get("m_Enabled", 1))
@@ -544,6 +549,9 @@ class Preview:
                     )
             bindings = self.bindings.get(obj)
             rule_log = [] if trace else None
+            if trace:
+                overrides = getattr(self, "override_log", {}).get(obj, [])
+                history = start_layout(rect, parent, scale, overrides, bounds)
             rect = apply_layout(bindings, rect, (w, h), parent, scale, trace=rule_log)
             rot = rect.get("m_LocalRotation", {})
             if rot.get("x") or rot.get("y"):
@@ -557,8 +565,20 @@ class Preview:
             box = assigned or (
                 parent if fill and not prefix else bounds(parent, rect, scale)
             )
+            if trace:
+                history.append(dict(stage="rules", rect=bounds(parent, rect, scale)))
+                source = (
+                    "parentAllocation"
+                    if assigned is not None
+                    else "fillRoot"
+                    if fill and not prefix
+                    else "anchors"
+                )
+                history.append(dict(stage=source, rect=tuple(box)))
             if obj in self.aspects:
                 box = aspect_box(self.aspects[obj], box, parent, rect["m_Pivot"])
+                if trace:
+                    history.append(dict(stage="aspect", rect=tuple(box)))
             if obj in self.texts:
                 label = (
                     self.texts[obj]
@@ -576,6 +596,8 @@ class Preview:
                     path,
                 )
 
+                if trace:
+                    history.append(dict(stage="textFit", rect=tuple(box)))
             instances = instances_by_host.get((id(self), obj), ())
             rows = self.repeaters.get(obj)
             children = rect.get("m_Children") or []
@@ -591,6 +613,8 @@ class Preview:
                     self.fitters.get(obj, {}),
                     scale,
                 )
+                if trace:
+                    history.append(dict(stage="groupFit", rect=tuple(box)))
             if rect["m_GameObject"] == self.root["m_GameObject"] and getattr(
                 self, "fit_height", None
             ):
@@ -598,6 +622,8 @@ class Preview:
                 box = list(box)
                 box[1] += (box[3] - height) * rect["m_Pivot"]["y"]
                 box[3] = height
+                if trace:
+                    history.append(dict(stage="fitHeight", rect=tuple(box)))
             if obj in self.scroll_positions:
                 scroll_rect, xy = self.scroll_positions[obj]
                 box = list(box)
@@ -606,6 +632,8 @@ class Preview:
                         box[axis] = (
                             parent[axis] - (box[axis + 2] - parent[axis + 2]) * xy[axis]
                         )
+                if trace:
+                    history.append(dict(stage="scroll", rect=tuple(box)))
             rect = apply_layout(
                 bindings, rect, (w, h), parent, scale, box, trace=rule_log
             )
@@ -626,9 +654,10 @@ class Preview:
             if trace:
                 node["trace"] = layout.trace(rect, parent, assigned, (w, h))
                 node["trace"]["rules"] = rule_log
-                node["trace"]["overrides"] = getattr(self, "override_log", {}).get(
-                    obj, []
-                )
+                node["trace"]["overrides"] = overrides
+                node["trace"]["causes"] = explain(history, layout)
+            if obj in self.controls:
+                node["controlKind"] = control_kind(self.controls[obj])
             nodes.append(node)
             draw_order.append((order, node))
             if obj in self.canvases:
@@ -1019,7 +1048,7 @@ class Preview:
                         f"{path}/[{i}]/",
                         positions.get(str(i)),
                         clip,
-                        set(),
+                        {},
                         override,
                         masks,
                         alpha,
@@ -1040,7 +1069,7 @@ class Preview:
                     f"{path}/{slot}/",
                     positions.get(slot),
                     clip,
-                    set(),
+                    {},
                     {},
                     masks,
                     alpha,
@@ -1062,7 +1091,7 @@ class Preview:
             "",
             None,
             (0, 0, w, h),
-            set(),
+            {},
             {},
             (),
             1,
@@ -1071,6 +1100,12 @@ class Preview:
         )
         for rank, (_, node) in enumerate(sorted(draw_order, key=lambda item: item[0])):
             node["drawOrder"] = rank
+        if (
+            trace
+            or bounds_info.get("occlusions")
+            or getattr(self, "scene_context", None)
+        ):
+            finish_scene(nodes, getattr(self, "scene_context", {}), trace)
         warnings.extend(getattr(self.index, "warnings", []))
         if geometry_only:
             return None, list(dict.fromkeys(warnings)), nodes
