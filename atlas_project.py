@@ -22,6 +22,7 @@ COMMANDS = (
     "status",
     "focus",
     "costs",
+    "handoff",
     "compare",
     "feedback",
     "plan",
@@ -192,7 +193,41 @@ def _run(a):
     if a.command == "costs":
         from atlas_focus import costs
 
-        return costs(output)
+        return costs(output, getattr(a, "events", None))
+    if a.command == "handoff":
+        info = (
+            read(output / "review-run.json")
+            if (output / "review-run.json").exists()
+            else {}
+        )
+        previous = info.get("stats", {})
+        state = freshness(root, manifest, output)
+        needs = state.get("stale") or state.get("runId") != info.get("runId")
+        return dict(
+            config=str(file),
+            state=state,
+            latest=info.get("runId"),
+            scope=summary,
+            counts={
+                k: previous.get(k)
+                for k in (
+                    "added",
+                    "resolved",
+                    "untested",
+                    "unknown",
+                    "changed",
+                    "newHigh",
+                )
+            },
+            next=[
+                "verify" if needs else "focus",
+                "--config",
+                str(file),
+                "--detail",
+                "focus",
+            ],
+            evidence=str(output),
+        )
     if a.command == "benchmark":
         from atlas_benchmark import measure
 
@@ -274,6 +309,12 @@ def _run(a):
         return result
     if a.command == "baseline":
         from atlas_baseline import manage
+
+        if (
+            a.action == "accept"
+            and read(output / "review-run.json")["runId"] != state["runId"]
+        ):
+            raise ValueError("Run verify on this preview before accepting")
 
         return manage(output, a.action)
     if a.command == "inspect":
@@ -427,6 +468,8 @@ def main():
         if cmd == "benchmark":
             p.add_argument("--repeat", type=int, default=1)
             p.add_argument("--extended", action="store_true")
+        if cmd == "costs":
+            p.add_argument("--events", type=Path)
         if cmd == "demo":
             p.add_argument("--repair", action="store_true")
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))

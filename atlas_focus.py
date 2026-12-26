@@ -243,7 +243,7 @@ def area(label):
     return w * h
 
 
-def costs(out):
+def costs(out, events=None):
     # Exact BPE only when the optional tokenizer's data is already cached.
     import os, hashlib, tempfile
     from pathlib import Path
@@ -284,6 +284,8 @@ def costs(out):
     ]:
         size = tokens = 0
         for path in paths:
+            if not path.resolve().is_relative_to(out.resolve()):
+                raise ValueError("Invalid report path")
             if not path.is_file():
                 continue
             raw = path.read_bytes()
@@ -291,7 +293,47 @@ def costs(out):
             if engine:
                 tokens += len(engine.encode_ordinary(raw.decode()))
         result[label] = dict(bytes=size, tokens=tokens if engine else None)
+    session = None
+    if events:
+        counts = {}
+        images = []
+        turns = 0
+        with events.open(encoding="utf-8-sig") as stream:
+            for line in stream:
+                event = json.loads(line)
+                kind = event["kind"]
+                if kind == "image":
+                    images.append([event["width"], event["height"]])
+                    continue
+                if kind not in (
+                    "prompt",
+                    "skill",
+                    "toolInput",
+                    "toolOutput",
+                    "response",
+                ):
+                    raise ValueError("Unknown session event")
+                turns += int(kind == "toolInput")
+                raw = event.get("text", "")
+                count = event.get("tokens")
+                if count is None and raw and engine:
+                    count = len(engine.encode_ordinary(raw))
+                bucket = counts.setdefault(kind, dict(bytes=0, tokens=0, unknown=0))
+                bucket["bytes"] += len(raw.encode())
+                if count is None:
+                    bucket["unknown"] += 1
+                elif type(count) is int and count >= 0:
+                    bucket["tokens"] += count
+                else:
+                    raise ValueError("Invalid event token count")
+        session = dict(
+            text=counts,
+            images=images,
+            calls=turns,
+            knownTextTokens=sum(v["tokens"] for v in counts.values()),
+        )
     return dict(
+        session=session,
         text=result,
         encoding=name if engine else None,
         visionTokens=None,
