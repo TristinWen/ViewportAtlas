@@ -6,27 +6,62 @@ OUTLINE = "e19747de3f5aca642ab2be37e372fb86"
 SHADOW = "cfabb0440166ab443bba8876756fdfa9"
 
 
-def effect_layers(image, effect, scale, matrix=None):
-    dist = effect["m_EffectDistance"]
-    color = effect["m_EffectColor"]
-    dx, dy = dist["x"] * scale, -dist["y"] * scale
-    shadow = Image.new("RGBA", image.size, tuple(round(color[k] * 255) for k in "rgba"))
-    alpha = image.getchannel("A")
-    if not effect.get("m_UseGraphicAlpha", 1):
-        # A flattened layer no longer separates texture alpha from vertex alpha.
-        alpha = alpha.point(lambda a: 255 if a else 0)
-    shadow.putalpha(alpha.point(lambda a: a * color["a"]))
-    offsets = [(dx, dy)]
-    if effect["m_Script"]["guid"] == OUTLINE:
-        offsets.extend([(dx, -dy), (-dx, dy), (-dx, -dy)])
-    for x, y in offsets:
-        a, b, c, d = matrix if matrix is not None else (1, 0, 0, 1)
-        # A downstream soft mask mutates alpha. Never reuse a masked offset.
-        yield (
-            shadow.copy() if len(offsets) > 1 else shadow,
-            round(a * x + b * y),
-            round(c * x + d * y),
+def effect_layers(image, effect, scale, matrix=None, graphic_alpha=None, group_alpha=1):
+    """Compose UGUI mesh modifiers in component order, before applying masks.
+
+    Keep an offset/color recipe for each pass. Generating one fresh layer at a
+    time avoids retaining every intermediate copy of a large image.
+    """
+    effects = effect if isinstance(effect, (list, tuple)) else [effect]
+    recipes = [(0, 0, None, 1, False)]
+    a, b, c, d = matrix if matrix is not None else (1, 0, 0, 1)
+    for item in effects:
+        dist = item["m_EffectDistance"]
+        color = item["m_EffectColor"]
+        dx, dy = dist["x"] * scale, -dist["y"] * scale
+        offsets = [(dx, dy)]
+        if item["m_Script"]["guid"] == OUTLINE:
+            offsets.extend([(dx, -dy), (-dx, dy), (-dx, -dy)])
+        if len(recipes) * (1 + len(offsets)) > 128:
+            raise ValueError("Stacked UI effects exceed layer budget")
+        generated = []
+        inherit = item.get("m_UseGraphicAlpha", 1)
+        for x, y in offsets:
+            for ox, oy, _, factor, ignore in recipes:
+                generated.append(
+                    (
+                        ox + a * x + b * y,
+                        oy + c * x + d * y,
+                        color,
+                        color["a"] * (factor if inherit else 1),
+                        ignore or not inherit,
+                    )
+                )
+        recipes = generated + recipes
+
+    source = image.getchannel("A")
+    raw = None
+    for x, y, color, factor, ignore in recipes[:-1]:
+        if ignore and raw is None:
+            # Undo the graphic's own tint only. Texture coverage, antialiasing
+            # and parent CanvasGroup alpha still apply.
+            if graphic_alpha is None:
+                raw = source.point(
+                    lambda value: round(255 * group_alpha) if value else 0
+                )
+            elif graphic_alpha > 0:
+                raw = source.point(
+                    lambda value: min(255 * group_alpha, value / graphic_alpha)
+                )
+            else:
+                raw = source
+        shadow = Image.new(
+            "RGBA", image.size, tuple(round(color[k] * 255) for k in "rgba")
         )
+        shadow.putalpha(
+            (raw if ignore else source).point(lambda opacity: opacity * factor)
+        )
+        yield shadow, round(x), round(y)
 
 
 def rect_clip(region, clip, mask, scale):
