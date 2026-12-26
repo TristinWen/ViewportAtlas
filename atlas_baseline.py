@@ -79,6 +79,8 @@ def manage(output: Path, action: str):
     if action == "accept":
         if not store["latest"]:
             raise ValueError("No successful verification to accept")
+        if any(sample.get("unknown") for sample in store["latest"].values()):
+            raise ValueError("Resolve missing verification evidence before accepting")
         store["approved"].update(store["latest"])
     elif action == "reset":
         store["approved"].clear()
@@ -157,6 +159,17 @@ def sample(row, size, nodes, items, signature, outputs, layout, comparable):
                             pixels=outputs[0], comparisons=comparable)
 
 
+def _unavailable(item, frame):
+    if frame.get("unknown"):
+        return True
+    kind = item["kind"]
+    axis = ("content" if kind in ("text-width","text-overflow","small-text","missing-glyph")
+            else "interaction" if kind in ("event-interception","control-overlap","touch-size","touch-spacing")
+            else "appearance" if kind in ("texture-unresolved","image-stretch","text-obscured")
+            else "geometry")
+    return axis in frame.get("unavailable",{})
+
+
 def _difference(old, now, delta, visual):
     previous = {i["issueId"]: i for i in old["issues"]}
     current = {i["issueId"]: i for i in now["issues"]}
@@ -184,7 +197,7 @@ def _difference(old, now, delta, visual):
             status = "ignored"
         elif any(m["state"] == "hidden" for m in matches):
             status = "hidden"
-        elif changed or (old_item.get("basis") == "comparison" and not now["comparisons"]):
+        elif changed or _unavailable(item, now) or (old_item.get("basis") == "comparison" and not now["comparisons"]):
             status = "unverified"
         else:
             status = "resolved"
@@ -223,7 +236,7 @@ def compare(output, samples, mode="auto", visual=True):
         delta["untested"].append(approved[token]["scope"])
     store["latest"] = samples
     if not store["frozen"] and mode == "auto":
-        approved.update(samples)
+        approved.update({k:v for k,v in samples.items() if not v.get("unknown")})
     save_report(output / "changes.json", delta)
     _write(output, store)
     return dict(baseline=first, frozen=store["frozen"], newHigh=sum(

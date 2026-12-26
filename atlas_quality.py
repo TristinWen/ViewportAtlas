@@ -1,6 +1,7 @@
 """Evidence-based comparison limits, with backwards-compatible string warnings."""
 
 from collections import Counter
+from fnmatch import fnmatchcase
 
 AXES = ("geometry", "content", "visibility", "interaction", "appearance")
 # Classification for stable diagnostic codes takes precedence over legacy wording.
@@ -62,7 +63,8 @@ def diagnostics(nodes, warnings):
         path = fields.get("path")
         n = by_path.get(path, {})
         region = fields.get("region") or n.get("visibleRect") or n.get("rect")
-        if n.get("hidden") or n.get("drawn") is False or (region and min(region[2:]) <= 0):
+        if (n.get("hidden") or (region and min(region[2:]) <= 0)
+                or (n.get("drawn") is False and impact not in ("blocking", "risk"))):
             impact = "invisible"
         yield dict(code=code, path=path, component=fields.get("component") or n.get("graphic"),
                    region=region, axes=fields.get("axes", axes),
@@ -94,3 +96,58 @@ def confidence(nodes, warnings):
         blocking=bool(risks["blocking"]),
         needsReview=bool(risks["blocking"] or risks["risk"]),
     )
+
+
+def coverage(row, sample, options):
+    """Keep execution state distinct from missing evidence and optional checks."""
+    quality = row.get("quality", {})
+    geometry_only = bool(row.get("geometryOnly"))
+    dimensions = {axis:quality.get("dimensions", {}).get(axis, dict(comparable=True, reasons=[]))
+                  for axis in AXES}
+    if geometry_only:
+        dimensions["appearance"] = dict(comparable=False, reasons=["geometry-only"])
+    scope = sample["scope"]
+    nodes = sample["nodes"]
+    statuses = Counter(n["state"] for n in nodes.values())
+    expected = []
+    for target in options.get("expectedNodes", []):
+        rule = {"path":target} if isinstance(target,str) else target
+        if any(rule.get(k,scope.get(k)) != scope.get(k) for k in ("case","size","state","locale")):
+            continue
+        pattern = rule["path"]
+        matches = [n for n in nodes.values() if fnmatchcase(n["path"],pattern)]
+        active = sum(n["state"] == "visible" for n in matches)
+        expected.append(dict(path=pattern, matched=len(matches), visible=active,
+                             reason=None if active else ("hidden-or-ignored" if matches else "missing")))
+    reasons = []
+    if any(x["reason"] for x in expected):
+        reasons.append("required-node-unavailable")
+    if quality.get("blocking"):
+        reasons.append("blocking-warning")
+    if options.get("requireRelations") and not sample["comparisons"]:
+        reasons.append("insufficient-relation-samples")
+    for axis in options.get("requiredDimensions", []):
+        if axis not in AXES:
+            raise ValueError("Unknown comparison dimension " + str(axis))
+        if not dimensions[axis]["comparable"]:
+            reasons.append("incomparable-" + axis)
+    execution = "rendered" if row.get("offlineRendered", True) else "reused"
+    return dict(scope=scope, fingerprint=sample["fingerprint"], runId=row.get("runId"),
+                result="unknown" if reasons else execution, execution=execution,
+                pixels="pending" if geometry_only else "available",
+                crops="unavailable" if geometry_only else "available",
+                relations="comparable" if sample["comparisons"] else "insufficient samples",
+                nodes=dict(total=len(nodes), **statuses), expectedNodes=expected,
+                dimensions=dimensions, warnings=quality.get("risk",{}),
+                blocking=bool(reasons), reasons=reasons)
+
+
+def summarize_coverage(rows):
+    outcomes = Counter(r["result"] for r in rows)
+    counts = {field: outcomes[field] for field in ("rendered","reused","skipped","unknown","failed")}
+    if sum(counts.values()) != len(rows):
+        raise ValueError("Unknown coverage status")
+    return dict(planned=len(rows), completed=len(rows)-counts["failed"]-counts["skipped"],
+                execution=dict(Counter(r["execution"] for r in rows)),
+                unknownReasons=dict(Counter(reason for r in rows for reason in r["reasons"])),
+                **counts, cases=rows)
