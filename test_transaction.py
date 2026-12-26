@@ -33,3 +33,28 @@ class TransactionTests(unittest.TestCase):
             )
             with exclusive(out), self.assertRaisesRegex(ValueError, "in use"):
                 run()
+
+    def test_recovered_texture_and_builtin(self):
+        from offline_assets import AssetIndex
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            src = Path(__file__).resolve().parent / "examples/orbit"
+            shutil.copytree(src / "Assets", root / "Assets")
+            image = root / "Assets/Aster.png"
+            data = image.read_bytes()
+            image.unlink()
+
+            def run():
+                return execute(root, src / "suite.json", root / "out", "offline")[
+                    "offlineRendered"
+                ]
+
+            self.assertEqual(run(), 2)
+            self.assertEqual(run(), 0)
+            image.write_bytes(data)
+            self.assertEqual(run(), 2)
+            self.assertEqual(run(), 0)
+            idx = AssetIndex(root)
+            idx.get("0000000000000000e000000000000000")
+            self.assertFalse(idx.dependencies)

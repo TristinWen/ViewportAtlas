@@ -35,6 +35,7 @@ def screen_data(data, w, h, device=None):
 class FrameCache:
     def __init__(self, index, force):
         self.root = index.root
+        self.index = index
         self.force = force
         self.geometry = False
         self.hashes = {}
@@ -155,7 +156,10 @@ class FrameCache:
                 return miss("parameters")
             for rel, digest in stamp["inputs"].items():
                 if rel.startswith(".viewportatlas-unresolved-guid/"):
-                    return miss("unresolved", rel)
+                    guid = rel.partition("/")[2]
+                    if len(guid) != 32 or self.index.get(guid) is not None:
+                        return miss("unresolved", rel)
+                    continue
                 if rel not in self.resolved:
                     self.resolved[rel] = (self.root / rel).resolve()
                 p = self.resolved[rel]

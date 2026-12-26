@@ -278,12 +278,21 @@ class AssetIndex:
         if not path or not path.is_relative_to(self.root):
             from hashlib import sha256
 
-            key = sha256(str(key).encode()).hexdigest()
+            key = (
+                str(key)
+                if not path and re.fullmatch("[a-f0-9]{32}", str(key))
+                else sha256(str(key).encode()).hexdigest()
+            )
             self.dependencies.add(self.root / ".viewportatlas-unresolved-guid" / key)
         return path
 
     def get(self, guid):
-        if not guid or guid == "0" * 32:
+        # Unity's built-in resource files do not live in Assets or Packages.
+        if not guid or guid in (
+            "0" * 32,
+            "0000000000000000e000000000000000",
+            "0000000000000000f000000000000000",
+        ):
             return None
         if guid in self.policy.aliases:
             path = self.policy.alias(
