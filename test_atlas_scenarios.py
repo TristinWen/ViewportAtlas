@@ -156,3 +156,46 @@ class ScenarioTests(unittest.TestCase):
                     "data"
                 ]["nodes"]
             )
+
+    def test_explicit_item_creation_and_changed_dependency_review(self):
+        from atlas_scenarios import binding_draft, pending_review
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict(os.environ, VIEWPORTATLAS_HOME=str(Path(temp) / "store")),
+        ):
+            root = Path(temp) / "project"
+            source = "Assets/List.cs"
+            path = root / source
+            path.parent.mkdir(parents=True)
+            path.write_text("""foreach (var player in model.players)
+{
+    var row = Instantiate(template, host);
+    row.label.text = player.name;
+    row.mark.gameObject.SetActive(player.online);
+}""")
+            mapping = dict(
+                template=dict(
+                    parent="host",
+                    mount="Content",
+                    prefab="Assets/Row.prefab",
+                    key="id",
+                    fields={"label": "Title", "mark": "Badge"},
+                )
+            )
+            draft = binding_draft(root, [source], {}, lists=mapping)
+            self.assertFalse(draft["review"])
+            store_recipe(root, "list", draft["recipe"])
+            with patch("atlas_scenarios.binding_review", side_effect=AssertionError):
+                self.assertTrue(pending_review(root, "list")["current"])
+            model = dict(players=[dict(name="One", id=5, online=False)])
+            case = expand_suite(
+                dict(cases=[dict(id="list", model=model, recipe="list")]), root
+            )["cases"][0]
+            row = case["data"]["composition"][0]
+            self.assertEqual(row["key"], 5)
+            self.assertEqual(
+                row["nodes"], {"Title": {"text": "One"}, "Badge": {"active": False}}
+            )
+            path.write_text("other.SetText(name);")
+            self.assertEqual(list(pending_review(root, "list")["review"]), [source])

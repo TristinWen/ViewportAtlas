@@ -128,7 +128,110 @@ def binding_review(root, sources):
     return result
 
 
-def binding_draft(root, sources, fields, model="model"):
+def _draft_lists(lines, model, definitions):
+    """Recognize only single-level foreach bodies with one explicit Instantiate."""
+    plans = []
+    consumed = set()
+    loop = re.compile(
+        r"foreach\s*\(\s*\w+\s+(\w+)\s+in\s+"
+        + re.escape(model)
+        + r"(\.\w+(?:\.\w+)*)\s*\)\s*\{?"
+    )
+    create = re.compile(r"\w+\s+(\w+)\s*=\s*Instantiate\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*;")
+    for num, line in enumerate(lines):
+        header = loop.fullmatch(line.strip())
+        if not header:
+            continue
+        owner = header[1]
+        start = num + 1
+        if not line.rstrip().endswith("{"):
+            if start >= len(lines) or lines[start].strip() != "{":
+                continue
+            start += 1
+        if start >= len(lines):
+            continue
+        instance = create.fullmatch(lines[start].strip())
+        if not instance or instance[2] not in definitions:
+            continue
+        spec = definitions[instance[2]]
+        if spec.get("parent") != instance[3]:
+            continue
+        row = re.escape(instance[1])
+        target = r"(\w+)"
+        value = re.escape(owner) + r"(\.\w+(?:\.\w+)*)"
+        assign = re.compile(
+            row
+            + r"\."
+            + target
+            + r"\.(text|isOn|interactable|value)\s*=\s*"
+            + value
+            + r"\s*;"
+        )
+        show = re.compile(
+            row
+            + r"\."
+            + target
+            + r"(?:\.gameObject)?\.(SetActive|SetText)\(\s*"
+            + value
+            + r"\s*\)\s*;"
+        )
+        nodes = {}
+        for i in range(start + 1, min(len(lines), start + 100)):
+            body = lines[i].strip()
+            if not body or body.startswith("//"):
+                continue
+            if body == "}":
+                if nodes:
+                    key = spec.get("key", "")
+                    if not isinstance(key, str) or not key.isidentifier():
+                        raise ValueError("A list draft requires an explicit item key")
+                    plans.append(
+                        dict(
+                            mount=spec["mount"],
+                            prefab=spec["prefab"],
+                            each="$" + "{model" + header[2] + "}",
+                            key="$" + "{item." + key + "}",
+                            nodes=nodes,
+                        )
+                    )
+                    consumed.update(range(start + 1, i + 1))
+                break
+            match = assign.fullmatch(body) or show.fullmatch(body)
+            if not match or match[1] not in spec["fields"]:
+                break
+            path = spec["fields"][match[1]]
+            field = {"SetActive": "active", "SetText": "text"}.get(match[2], match[2])
+            if field in nodes.setdefault(path, {}):
+                break
+            nodes[path][field] = "$" + "{item" + match[3] + "}"
+    return plans, consumed
+
+
+def pending_review(root, name, sources=()):
+    """No source lines are revisited for still-pinned dependencies."""
+    project = ProjectRules(root)
+    recipe = load(project.home / "recipes.json", {}).get(name)
+    if recipe is None:
+        raise ValueError("Unknown private recipe")
+    pins = recipe.get("dependencies", {})
+    changed = []
+    missing = []
+    for rel in dict.fromkeys([*pins, *sources]):
+        try:
+            actual = digest(project.local(rel))
+        except (OSError, ValueError):
+            missing.append(rel)
+            continue
+        if pins.get(rel) != actual:
+            changed.append(rel)
+    return dict(
+        current=not (missing or changed),
+        missing=missing,
+        review=binding_review(root, changed) if changed else {},
+    )
+
+
+def binding_draft(root, sources, fields, model="model", lists=None):
     """Suggest only direct assignments with an explicit component-to-node map."""
     if not isinstance(fields, dict) or not all(
         isinstance(v, str) and v for v in fields.values()
@@ -148,6 +251,7 @@ def binding_draft(root, sources, fields, model="model"):
         + r"\s*\)\s*;"
     )
     proposed, ambiguous, review = {}, {}, []
+    composition = []
     for rel, record in source_index.items():
         if record["omitted"]:
             raise ValueError("Too many candidate lines for automatic draft: " + rel)
@@ -155,7 +259,14 @@ def binding_draft(root, sources, fields, model="model"):
         if sha256(blob).hexdigest() != record["hash"]:
             raise ValueError("Source changed during binding review: " + rel)
         lines = blob.decode("utf-8-sig", errors="replace").splitlines()
+        if lists:
+            plans, consumed = _draft_lists(lines, model, lists)
+            composition.extend(plans)
+        else:
+            consumed = set()
         for n in record["lines"]:
+            if n in consumed:
+                continue
             line = lines[n - 1].strip()
             match = direct.fullmatch(line) or setter.fullmatch(line)
             if not match or match[1] not in fields:
@@ -177,7 +288,9 @@ def binding_draft(root, sources, fields, model="model"):
             nodes.setdefault(path, {})[field] = value
     return dict(
         recipe=dict(
-            data=dict(nodes=nodes),
+            data=dict(
+                nodes=nodes, **({"composition": composition} if composition else {})
+            ),
             dependencies={k: v["hash"] for k, v in source_index.items()},
         ),
         review=review,
@@ -522,6 +635,9 @@ def main():
         help="JSON map of component variable names to prefab paths",
     )
     parser.add_argument("--model", default="model")
+    parser.add_argument(
+        "--lists", type=Path, help="Reviewed Instantiate prefab and item field mapping"
+    )
     parser.add_argument("--name")
     parser.add_argument("--file", type=Path, help="Reviewed JSON recipe, for register")
     args = parser.parse_args()
@@ -530,6 +646,8 @@ def main():
             parser.error("register requires --name and --file")
         content = load(args.file, {})
         result = store_recipe(args.root, args.name, content.get("recipe", content))
+    elif args.command == "review" and args.name:
+        result = pending_review(args.root, args.name, args.source or ())
     elif not args.source:
         parser.error("Expected one or more --source values")
     elif args.command == "review":
@@ -538,7 +656,11 @@ def main():
         if not args.fields or not args.fields.is_file():
             parser.error("draft requires --fields with a JSON object")
         result = binding_draft(
-            args.root, args.source, load(args.fields, {}), args.model
+            args.root,
+            args.source,
+            load(args.fields, {}),
+            args.model,
+            load(args.lists, {}) if args.lists else None,
         )
     print(json.dumps(result, separators=(",", ":"), ensure_ascii=True))
 
