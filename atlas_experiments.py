@@ -333,6 +333,91 @@ def _breakpoint(base, args, probe, trace):
     return result
 
 
+def _trial_patches(spec):
+    """Expand one property at a time. Never synthesize visibility changes."""
+    from atlas_devices import condition
+    from offline_overrides import FIELDS, validate_property
+
+    if not isinstance(spec, dict) or not 1 <= len(spec) <= 24:
+        raise ValueError("Provide 1..24 named trial patches")
+    if set(spec) != {"candidates"} or isinstance(spec["candidates"], dict):
+        return spec
+    entries = spec["candidates"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 24:
+        raise ValueError("Provide 1..24 trial candidates")
+    result = {}
+    for i, entry in enumerate(entries, 1):
+        if not isinstance(entry, dict) or entry.keys() - {
+            "path",
+            "field",
+            "values",
+            "when",
+        }:
+            raise ValueError("Invalid trial candidate")
+        name, field, values = entry.get("path"), entry.get("field"), entry.get("values")
+        if not isinstance(name, str) or not name or not isinstance(field, str):
+            raise ValueError("Specify a node path and layout field")
+        if not isinstance(values, list) or not 1 <= len(values) <= 24 - len(result):
+            raise ValueError("Provide 1..24 total candidate values")
+        for j, value in enumerate(values, 1):
+            if field in FIELDS:
+                if (
+                    not isinstance(value, list)
+                    or len(value) != (3 if field == "scale" else 2)
+                    or any(
+                        type(v) not in (int, float) or not abs(v) <= 1e7 for v in value
+                    )
+                    or field == "scale"
+                    and 0 in value[:2]
+                ):
+                    raise ValueError("Invalid trial vector")
+            elif field in ("fontSize", "spacing", "padding"):
+                validate_property(field, value)
+            else:
+                raise ValueError("Expected a geometry or typography field")
+            rule = {"path": name, field: value}
+            if "when" in entry:
+                rule["when"] = condition(entry["when"])
+            result[f"{i}.{field}.{j}"] = {"data": {"overrides": [rule]}}
+    return result
+
+
+def _visible_nodes(output, case, sizes):
+    result = set()
+    for size in sizes:
+        for node in read(output / case / size / "offline.json")["nodes"]:
+            rect = node.get("visibleRect", node["rect"])
+            if node.get("drawn") and min(rect[2:]) > 0:
+                result.add((size, node.get("stableId", node["path"])))
+    return result
+
+
+def _assess(initial, after, hidden, unknown):
+    added = after.keys() - initial.keys()
+    gone = initial.keys() - after.keys()
+    worse = [
+        k
+        for k in after.keys() & initial.keys()
+        if isinstance(after[k].get("pixels"), (int, float))
+        and after[k]["pixels"] > (initial[k].get("pixels") or 0)
+    ]
+    evidence = dict(
+        added=sorted(added),
+        absent=sorted(gone),
+        worse=sorted(worse),
+        lostVisibility=sorted(hidden),
+    )
+    score = dict(
+        absent=len(gone),
+        new=len(added),
+        worse=len(worse),
+        lostVisibility=len(hidden),
+        unknown=unknown,
+        eligible=bool(gone and not (added or worse or hidden or unknown)),
+    )
+    return evidence, score
+
+
 def experiment(root, manifest, out, checks, args):
     from atlas_suite import execute
     from atlas_checks import review
@@ -420,37 +505,39 @@ def experiment(root, manifest, out, checks, args):
         if args.command == "breakpoint":
             result = _breakpoint(base, args, probe, trace)
         else:
-            spec = read(args.options)
-            if not isinstance(spec, dict) or not 1 <= len(spec) <= 24:
-                raise ValueError("Provide 1..24 named trial patches")
+            spec = _trial_patches(read(args.options))
             initial = probe("original", {}, base["sizes"])
+            initial_unknown = trace[-1]["unknown"]
+            before = _visible_nodes(tmp / "run", args.case, base["sizes"])
             scores = []
             for name, patch in spec.items():
                 after = probe(name, patch, base["sizes"])
-                added = after.keys() - initial.keys()
-                gone = initial.keys() - after.keys()
-                worse = [
-                    k
-                    for k in after.keys() & initial.keys()
-                    if isinstance(after[k].get("pixels"), (int, float))
-                    and after[k]["pixels"] > initial[k].get("pixels", 0)
-                ]
-                trace[-1].update(
-                    added=sorted(added), absent=sorted(gone), worse=sorted(worse)
+                hidden = before - _visible_nodes(tmp / "run", args.case, base["sizes"])
+                evidence, score = _assess(
+                    initial, after, hidden, max(initial_unknown, trace[-1]["unknown"])
                 )
-                scores.append(
-                    dict(
-                        name=name,
-                        absent=len(gone),
-                        new=len(added),
-                        worse=len(worse),
-                        unknown=trace[-1]["unknown"],
-                    )
-                )
+                trace[-1].update(evidence)
+                scores.append(dict(name=name, **score))
             scores.sort(
-                key=lambda v: (v["unknown"], v["new"], v["worse"], -v["absent"])
+                key=lambda v: (
+                    not v["eligible"],
+                    v["unknown"],
+                    v["new"],
+                    v["worse"],
+                    v["lostVisibility"],
+                    -v["absent"],
+                )
             )
-            result = dict(initial=len(initial), options=scores, selectionOnly=True)
+            choice = next((s["name"] for s in scores if s["eligible"]), None)
+            result = dict(
+                initial=len(initial),
+                options=scores,
+                selectionOnly=True,
+                recommended=choice,
+                geometryOnly=args.geometry_only,
+            )
+            if choice:
+                result["replay"] = {choice: spec[choice]}
     target = out / (args.command + ".json")
     save(target, dict(case=args.case, trials=trace, **result))
     return dict(**result, report=str(target))
