@@ -1,0 +1,48 @@
+from pathlib import Path
+import tempfile
+import unittest
+
+from offline_layout import VERTICAL
+from offline_ui import Preview
+from test_offline import CARD
+
+
+class GroupMeasureTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        prefab = root / "Assets/Card.prefab"
+        prefab.parent.mkdir()
+        prefab.write_text(CARD)
+        view = self.view = Preview(root, prefab)
+        parent = view.root
+        for name in ("List", "Row", "Title"):
+            obj = parent["m_GameObject"]["fileID"]
+            view.groups[obj] = dict(
+                m_Script=dict(guid=VERTICAL), m_ChildForceExpandHeight=0
+            )
+            view.objects[name] = dict(m_Name=name)
+            child = view.root.copy()
+            child.update(
+                m_GameObject=dict(fileID=name),
+                m_SizeDelta=dict(x=190, y=15),
+                m_Children=[],
+            )
+            parent["m_Children"] = [dict(fileID=name)]
+            view.rects[name] = child
+            parent = child
+        view.texts["Title"] = dict(m_text="A long player name " * 3, m_fontSize=14)
+        view.fitters[1] = dict(m_VerticalFit=2)
+
+    def test_nested_nonzero_text_reflows(self):
+        narrow, wide = (self.view.draw(w, 400, True)[2] for w in (90, 360))
+        self.assertGreater(narrow[-1]["rect"][3], wide[-1]["rect"][3])
+        for nodes in (narrow, wide):
+            self.assertEqual(len({tuple(n["rect"]) for n in nodes}), 1)
+            self.assertFalse(nodes[-1]["tmp"]["overflowFlag"])
+
+    def test_cycle_has_path(self):
+        self.view.rects["Row"]["m_Children"] = [dict(fileID="List")]
+        with self.assertRaisesRegex(ValueError, "Cyclic layout group: .*List/Row/List"):
+            self.view.draw(90, 400, True)
