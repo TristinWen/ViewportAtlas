@@ -72,6 +72,7 @@ class FrameCache:
         ]
         offline = [
             *here.glob("offline_*.py"),
+            here / "atlas_png.py",
             index.rules.path,
             index.rules.home / "candidates.json",
             index.rules.home / "assets.local.json",

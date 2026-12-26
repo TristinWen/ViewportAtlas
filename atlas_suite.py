@@ -22,7 +22,9 @@ def read(path):
 
 
 def encode_frame(image, folder, compare, original=None):
-    image.save(folder / "offline.png")
+    from atlas_png import encode
+
+    encode(image, folder / "offline.png")
     if compare:
         return compare_frame(folder, image.height, image, original)
 
@@ -350,7 +352,9 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     continue
                 inline = backend == "both" and not need_live and w * h <= 8000000
                 future = pool.submit(encode_frame, im, stage, inline, folder)
-                pending.append((future, folder, signature, index.dependencies.copy(), w * h))
+                pending.append(
+                    (future, folder, signature, index.dependencies.copy(), w * h)
+                )
                 del im
             elif backend != "unity":
                 row["quality"] = cache.quality[folder]
@@ -524,7 +528,9 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 )
                 continue
             pixels = row["width"] * row["height"]
-            largest = max([pixels, *(job[0]["width"] * job[0]["height"] for job in comparisons)])
+            largest = max(
+                [pixels, *(job[0]["width"] * job[0]["height"] for job in comparisons)]
+            )
             limit = min(2, memory.limit(largest, compare=True))
             if pixels > 8000000 or limit == 1:
                 while comparisons:

@@ -444,6 +444,7 @@ class Preview:
         draw_order = []
         pending = []
         queued_pixels = 0
+        painted = []
 
         def composite(layer, x, y, clip, masks, maskable, order, text_node=None):
             nonlocal queued_pixels
@@ -481,6 +482,7 @@ class Preview:
                 min(b, y + layer.height),
             )
             if right > left and bottom > top:
+                painted.append((top, bottom))
                 if text_node is not None:
                     check_contrast(
                         text_node,
@@ -801,6 +803,10 @@ class Preview:
                     layer.putalpha(layer.getchannel("A").point(lambda a: a * alpha))
                 if node.get("graphic") == "image" and not node.get("passiveLeaf"):
                     channel = layer.getchannel("A")
+                    node["alphaGrid"] = list(
+                        channel.resize((8, 8), Image.Resampling.BOX).tobytes()
+                    )
+                    node["alphaRect"] = [x, y, *layer.size]
                     node["alphaCoverage"] = round(
                         channel.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
                         / 255,
@@ -1125,12 +1131,26 @@ class Preview:
             fg = canvas
             canvas = Image.new("RGBA", (w, h), background)
             over(canvas, fg, (0, 0), (0, 0, w, h), self.linear)
-        if not canvas.getbbox() or (
-            background
-            and all(
-                pair == (color, color)
-                for pair, color in zip(canvas.getextrema(), background)
+        from atlas_png import track
+
+        track(canvas, background, painted)
+        check = canvas
+        if background and painted:
+            top = min(item[0] for item in painted)
+            bottom = max(item[1] for item in painted)
+            if (bottom - top) * 2 < h:
+                check = canvas.crop((0, top, w, bottom))
+        if (
+            not painted
+            or (
+                background
+                and all(
+                    pair == (color, color)
+                    for pair, color in zip(check.getextrema(), background)
+                )
             )
+            or (not background or (len(background) == 4 and not background[3]))
+            and not check.getbbox()
         ):
             raise ValueError(
                 "No visible supported graphics. " + "; ".join(warnings[:4])
