@@ -91,8 +91,14 @@ def _evidence(root, destination, images=False):
 
 
 def run(output, action, *, group=None, verdict=None, reason=None, destination=None,
-        images=False, holdout=None, case=None, size=None, node=None, kind=None):
+        images=False, holdout=None, case=None, size=None, node=None, kind=None, redaction="geometry"):
     root = Path(output).resolve()
+    if action in ("fixture", "replay"):
+        import atlas_fixture
+        if action == "replay":
+            return atlas_fixture.load(destination)
+        dest = _target(root, destination, ".json") if destination else None
+        return atlas_fixture.export(root, group, redaction, dest)
     path = root / "feedback.json"
     labels = _read(path) if path.exists() else {}
     if action == "package":
@@ -144,8 +150,9 @@ def run(output, action, *, group=None, verdict=None, reason=None, destination=No
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
-    parser.add_argument("action",choices=["label","export","score","package"])
+    parser.add_argument("action",choices=["label","export","score","package","fixture","replay"])
     parser.add_argument("--verdict",choices=VERDICTS)
+    parser.add_argument("--redaction",choices=["geometry","lengths"],default="geometry")
     parser.add_argument("--images",action="store_true",help="Include local evidence which may expose private content")
     for option in ("group","reason","holdout","destination","case","size","node","kind"):
         parser.add_argument("--"+option)
