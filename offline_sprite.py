@@ -157,7 +157,10 @@ def raw_import(src, png, platform="DefaultTexturePlatform", info=None, sheet_siz
     """Honor a platform override only when it is explicitly enabled."""
     info = {} if info is None else info
     info.update(
-        sourceSize=src.size, importedSize=src.size, platform="DefaultTexturePlatform"
+        sourceSize=src.size,
+        importedSize=src.size,
+        requestedPlatform=platform,
+        platform="DefaultTexturePlatform",
     )
     meta = png.with_name(png.name + ".meta")
     if not meta.is_file() or meta.is_symlink():
@@ -194,6 +197,7 @@ def raw_import(src, png, platform="DefaultTexturePlatform", info=None, sheet_siz
         ),
         importer,
     )
+    fallback = default
     for entry in settings:
         if re.search(
             r"(?m)^ +buildTarget: *" + re.escape(platform) + r" *$", entry
@@ -201,12 +205,52 @@ def raw_import(src, png, platform="DefaultTexturePlatform", info=None, sheet_siz
             default = entry
             info["platform"] = platform
             break
-    if re.search(r"(?m)^ +textureCompression: *[1-9]", default):
+
+    def property_value(name, base):
+        if name not in text:
+            return base
+        for block in (default, fallback, importer):
+            match = re.search(r"(?m)^ +" + name + r": *(-?\d+) *$", block)
+            if match:
+                return int(match[1])
+        return base
+
+    limit = property_value("maxTextureSize", 0)
+    compression = property_value("textureCompression", 0)
+    texture_format = property_value("textureFormat", -1)
+    if compression or texture_format not in (-1, 1, 3, 4, 5, 14):
         info["compression"] = "uncompressed approximation"
-    match = re.search(r"(?m)^ +maxTextureSize: *(\d+) *$", default)
-    if match and 0 < int(match[1]) < max(sheet_size or src.size):
-        scale = int(match[1]) / max(sheet_size or src.size)
-        dims = tuple(max(1, round(n * scale)) for n in src.size)
+        info["compressionSettings"] = dict(
+            format=texture_format,
+            mode=compression,
+            quality=property_value("compressionQuality", 50),
+            crunch=bool(property_value("crunchedCompression", 0)),
+        )
+    full = sheet_size or src.size
+    dims = full
+    if "nPOTScale:" in importer and property_value("textureType", 0) != 8:
+        npot = property_value("nPOTScale", 0)
+        if npot in (1, 2, 3):
+
+            def power(n):
+                lower = 1 << (n.bit_length() - 1)
+                return (
+                    lower
+                    if lower == n or npot == 3 or (npot == 1 and n * 2 < lower * 3)
+                    else lower * 2
+                )
+
+            dims = tuple(power(n) for n in full)
+            info["npotScale"] = npot
+    if limit > 0:
+        info["maxTextureSize"] = limit
+        if limit < max(dims):
+            dims = tuple(max(1, round(n * limit / max(dims))) for n in dims)
+    if dims != full:
+        info["importedSheetSize"] = dims
+        dims = tuple(max(1, round(src.size[i] * dims[i] / full[i])) for i in range(2))
+        if dims[0] * dims[1] > 32_000_000:
+            raise ValueError("Scaled texture exceeds pixel budget")
         if re.search(r"(?m)^ +alphaIsTransparency: *0 *$", importer):
             # Keep color in transparent texels when Unity disables color dilation.
             src = Image.merge(
