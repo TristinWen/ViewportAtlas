@@ -68,6 +68,7 @@ for (var i = 0; i < resolutions.Length; i++)
         output.Apply();
         System.IO.File.WriteAllBytes(System.IO.Path.Combine(__OUT__, i + ".png"), output.EncodeToPNG());
         var textInfo = new System.Collections.Generic.List<string>();
+        var sources = new System.Collections.Generic.List<string>();
         var boxes = new System.Collections.Generic.List<string>();
         var culture = System.Globalization.CultureInfo.InvariantCulture;
         var vertices = new Vector3[4];
@@ -103,6 +104,13 @@ for (var i = 0; i < resolutions.Length; i++)
                 hi = Vector2.Max(hi,point);
             }
             var encoded = System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(path));
+            var prefabSource = PrefabUtility.GetCorrespondingObjectFromSource(rect.gameObject);
+            string assetGuid;
+            long assetLocalId;
+            if (prefabSource && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(prefabSource, out assetGuid, out assetLocalId))
+                sources.Add("\"" + assetGuid + "#" + assetLocalId.ToString(culture) + "\"");
+            else
+                sources.Add("null");
             if (tmp)
             {
                 var type = tmp.GetType();
@@ -110,8 +118,21 @@ for (var i = 0; i < resolutions.Length; i++)
                 var lines = info.GetType().GetField("lineCount").GetValue(info);
                 var overflow = (bool)type.GetProperty("isTextOverflowing").GetValue(tmp);
                 var truncated = (bool)type.GetProperty("isTextTruncated").GetValue(tmp);
-                textInfo.Add(string.Format(culture, "[{0},{1},{2},{3}]", boxes.Count, lines,
-                    overflow ? "true" : "false", truncated ? "true" : "false"));
+                var fontSize = System.Convert.ToSingle(type.GetProperty("fontSize").GetValue(tmp), culture);
+                var lineInfo = info.GetType().GetField("lineInfo").GetValue(info) as System.Array;
+                var ranges = new System.Collections.Generic.List<string>();
+                for (int li = 0; lineInfo != null && li < (int)lines && li < lineInfo.Length && li < 64; li++)
+                {
+                    var segment = lineInfo.GetValue(li);
+                    var fields = segment.GetType();
+                    var firstIndex = fields.GetField("firstCharacterIndex").GetValue(segment);
+                    var lastIndex = fields.GetField("lastCharacterIndex").GetValue(segment);
+                    var localBaseline = (float)fields.GetField("baseline").GetValue(segment);
+                    float screenBaseline = camera.WorldToViewportPoint(rect.TransformPoint(new Vector3(0,localBaseline,0))).y;
+                    ranges.Add(string.Format(culture, "[{0},{1},{2:R}]", firstIndex,lastIndex,(hi.y-screenBaseline)*size.y));
+                }
+                textInfo.Add(string.Format(culture, "[{0},{1},{2},{3},{4:R},[{5}]]", boxes.Count,lines,
+                    overflow ? "true" : "false",truncated ? "true" : "false",fontSize,string.Join(",",ranges)));
             }
             else if (rect.GetComponent("TMP_SubMeshUI") && rect.parent.GetComponent("TextMeshProUGUI"))
                 textInfo.Add("[" + boxes.Count + "]");
@@ -146,8 +167,8 @@ for (var i = 0; i < resolutions.Length; i++)
             if (Mathf.Abs(original[pixel].r-alternate[pixel].r)>12)
                 exposed++;
         var sample = string.Format(culture,
-            "{{\"encoding\":\"base64\",\"graphics\":{0},\"verified\":{1},\"sampleChanges\":{2},\"leak\":{3:R},\"boxes\":[{4}],\"tmp\":[{5}]}}",
-            total,proof.Count,changes,4.0*exposed/original.Length,string.Join(",",boxes), string.Join(",",textInfo));
+            "{{\"encoding\":\"base64\",\"graphics\":{0},\"verified\":{1},\"sampleChanges\":{2},\"leak\":{3:R},\"boxes\":[{4}],\"tmp\":[{5}],\"sourceIds\":[{6}]}}",
+            total,proof.Count,changes,4.0*exposed/original.Length,string.Join(",",boxes), string.Join(",",textInfo),string.Join(",",sources));
         System.IO.File.WriteAllText(System.IO.Path.Combine(__OUT__,i+".json"),sample.ToString());
 
     }

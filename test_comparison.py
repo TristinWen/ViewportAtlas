@@ -72,3 +72,30 @@ class MeshTests(unittest.TestCase):
         )
         self.assertEqual([stats["tmp"][k] for k in ("tp", "fp", "tn", "fn")], [1] * 4)
         self.assertEqual(len(stats["tmpDifferences"]), 2)
+
+    def test_ambiguous_siblings_and_character_evidence(self):
+        sample = dict(
+            boxes=[["Label", 1, 0, 2, 1], ["Label", 0, 0, 1, 1]],
+            sourceIds=["b#2", "a#1"],
+            tmp=[[0, 1, False, False, 15, [[0, 3, 7]]]],
+        )
+        nodes = [
+            dict(
+                path="Root/Label",
+                sourceId=s,
+                rect=[i, 0, 1, 1],
+                tmp=dict(
+                    lines=1,
+                    fontSize=15,
+                    overflowFlag=False,
+                    lineMetrics=[dict(baseline=6, firstCluster=0, lastCluster=3)],
+                ),
+            )
+            for i, s in enumerate(["a#1", "b#2"])
+        ]
+        result = layout_stats(sample, nodes, 1)
+        self.assertEqual((result["directMatched"], result["maxEdge"]), (2, 0))
+        self.assertEqual(result["lineDetails"][0]["baselineErrors"], [1])
+        self.assertEqual(
+            layout_stats(dict(sample, sourceIds=[]), nodes, 1)["directMatched"], 0
+        )

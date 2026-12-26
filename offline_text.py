@@ -644,6 +644,7 @@ def paint_text(
     )
     sprites = {}
     line_baselines = []
+    cluster_offset = 0
     for line, length in zip(lines, lengths):
         x = (l + (w - length) * ax) / ratio
         line_start = x
@@ -652,6 +653,8 @@ def paint_text(
             base = y if baseline is not None else y + ascent / 2
             records.append(
                 dict(
+                    firstCluster=cluster_offset,
+                    lastCluster=cluster_offset + len(line) - 1,
                     x=round(x * ratio - dx, 3),
                     baseline=round(base - dy, 3),
                     ascent=ascent,
@@ -659,6 +662,7 @@ def paint_text(
                     advance=round(length, 3),
                 )
             )
+        cluster_offset += len(line)
         shaped = shaped_line(line)
         if shaped:
             run, face, fill = shaped

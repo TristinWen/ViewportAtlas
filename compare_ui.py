@@ -87,6 +87,23 @@ def layout_stats(sample, nodes, h):
         else box[0]
         for box in sample["boxes"]
     ]
+    sources = sample.get("sourceIds", [])
+    if sources and len(sources) != len(names):
+        raise ValueError("Native identity count differs")
+    if sources:
+
+        def label(name, source):
+            return (
+                name + "@" + str(source).rsplit("/", 1)[-1]
+                if source and (counts[name] > 1 or native[name] > 1)
+                else name
+            )
+
+        native = Counter(names)
+        paths = [label(path, node.get("sourceId")) for path, node in zip(paths, nodes)]
+        names = [label(name, source) for name, source in zip(names, sources)]
+        counts = Counter(paths)
+        bypath = {k: n for k, n in zip(paths, nodes) if counts[k] == 1}
     native = Counter(names)
     errors = {}
     for index, (name, l, b, r, t, *_) in enumerate(sample["boxes"]):
@@ -114,6 +131,7 @@ def layout_stats(sample, nodes, h):
             )
     text = dict(total=0, compared=0, sameLines=0, tp=0, tn=0, fp=0, fn=0, truncated=0)
     mismatches = []
+    line_details = []
     for index, *info in sample.get("tmp", []):
         if not info:
             continue
@@ -127,6 +145,27 @@ def layout_stats(sample, nodes, h):
             continue
         text["compared"] += 1
         text["sameLines"] += int(lines == tmp["lines"])
+        if len(details) >= 2:
+            observed_size, native_lines = details[:2]
+            actual_lines = tmp.get("lineMetrics", [])
+            paired = list(zip(native_lines, actual_lines))
+            line_details.append(
+                dict(
+                    path=path,
+                    unityFontSize=observed_size,
+                    offlineFontSize=tmp.get("fontSize"),
+                    nativeCharacterRanges=[line[:2] for line in native_lines],
+                    offlineClusterRanges=[
+                        [line.get("firstCluster"), line.get("lastCluster")]
+                        for line in actual_lines
+                    ],
+                    baselineErrors=[
+                        round(abs(pair[2] - line["baseline"]), 3)
+                        for pair, line in paired
+                    ],
+                    complete=len(paired) == lines == tmp["lines"],
+                )
+            )
         predicted = tmp["overflowFlag"]
         text[("t" if predicted == overflow else "f") + ("p" if predicted else "n")] += 1
         observed = tmp.get("truncated", tmp.get("truncationFlag"))
@@ -144,6 +183,7 @@ def layout_stats(sample, nodes, h):
     return dict(
         tmp=text,
         tmpDifferences=mismatches,
+        lineDetails=line_details,
         matched=len(errors),
         directMatched=len(errors) - len(owners),
         submeshOwners=owners,
