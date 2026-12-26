@@ -81,3 +81,24 @@ class Baseline(TestCase):
         warnings.append(warning("任意本地化文案", "texture-unresolved", "root/item"))
         self.assertTrue(confidence([node], warnings)["blocking"])
         self.assertFalse(confidence([dict(node,hidden=True)],warnings)["needsReview"])
+
+    def test_labels_package_and_holdout(self):
+        from atlas_feedback import run
+        from zipfile import ZipFile
+        self.verify()
+        group = read(self.root/"groups.json")[0]["groupId"]
+        result = run(self.root,"label",group=group,verdict="confirmed",reason="private-reason")
+        holdout = result["project"]
+        self.assertIsNone(run(self.root,"score",holdout=holdout)["rules"]["bounds"]["recall"])
+        run(self.root,"label",case="A",size="50x50",node="a",kind="offscreen",
+            verdict="expected",reason="non-issue")
+        summary = run(self.root,"score",holdout=holdout)["rules"]
+        self.assertEqual((summary["bounds"]["tp"],summary["offscreen"]["tn"]),(1,1))
+        self.assertNotIn("private-reason",Path(run(self.root,"export")["path"]).read_text())
+        with ZipFile(run(self.root,"package")["path"]) as archive:
+            self.assertEqual(archive.namelist(),["review.json"])
+            self.assertNotIn(b'"path"',archive.read("review.json"))
+        self.verify(geometry=True)
+        page = (self.root/"index.html").read_text(encoding="utf8")
+        self.assertIn("pixels pending",page)
+        self.assertNotIn("offline.png",page)
