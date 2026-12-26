@@ -437,6 +437,8 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
             raise ValueError("Duplicate verification scope")
         sample["waived"] = waived
         samples[token] = sample
+        if (output / "approved" / (token + ".png")).is_file():
+            row["approvedImage"] = "approved/" + token + ".png"
         coverage.append(dict(scope=sample["scope"], fingerprint=sample["fingerprint"],
                              result="rendered" if row.get("offlineRendered", True) else "reused",
                              pixels="pending" if row.get("geometryOnly") else "available",

@@ -43,7 +43,7 @@ class Baseline(TestCase):
 
     def test_freeze_and_change_reasons(self):
         self.verify()
-        manage(self.root, "freeze")
+        self.assertEqual(manage(self.root, "freeze")["pinned"],1)
         base = dict(path="a", fileID=1, rect=[0, 0, 16, 16], graphic="image")
         self.assertEqual(self.verify(nodes=[])["deleted"], 1)
         self.assertEqual(self.verify(nodes=[dict(base, hidden=True)])["hidden"], 1)
@@ -52,6 +52,7 @@ class Baseline(TestCase):
         self.assertEqual(self.verify(nodes=[base])["resolved"], 1)
         manage(self.root, "accept")
         manage(self.root, "unfreeze")
+        self.assertFalse(list((self.root/"approved").glob("*.png")))
         self.assertEqual(self.verify(mode="compare")["added"], 1)
         self.assertEqual(self.verify()["added"], 1)
         self.assertEqual(manage(self.root, "reset")["approved"], 0)
