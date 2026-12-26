@@ -89,6 +89,26 @@ def select_glyph(c, size, is_bold, font, metrics, style, forced):
     ), face.getlength(replacement) * size / face.size
 
 
+class TextLine(list):
+    """Track source coordinates even when a wrap trims a space or hard break."""
+
+    def __init__(self, items=(), first_cluster=0, first_character=0, trailing=0):
+        super().__init__(items)
+        self.first_cluster = first_cluster
+        self.first_character = first_character
+        self.trailing = trailing
+
+    def copy(self):
+        return TextLine(self, self.first_cluster, self.first_character, self.trailing)
+
+    def following(self, items=()):
+        return TextLine(
+            items,
+            self.first_cluster + len(self) + self.trailing,
+            self.first_character + sum(len(c) for c, *_ in self) + self.trailing,
+        )
+
+
 def wrap_before(lines, lengths, c, advance, w, rules):
     line = lines[-1]
     right = c
@@ -113,8 +133,9 @@ def wrap_before(lines, lengths, c, advance, w, rules):
     del line[cut:]
     while line and line[-1][0] in (" ", "\t", "\u200b"):
         line.pop()
+        line.trailing += 1
     lengths[-1] = sum(item[2] for item in line)
-    lines.append(tail)
+    lines.append(line.following(tail))
     lengths.append(sum(item[2] for item in tail))
 
 
@@ -160,7 +181,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
         elif note not in warnings:
             warnings.append(note)
     # Truncation and ellipsis may modify lists during layout.
-    return font, px, [list(line) for line in lines], list(lengths)
+    return font, px, [line.copy() for line in lines], list(lengths)
 
 
 def _measure(data, w, scale, custom, warnings, path):
@@ -193,7 +214,7 @@ def _measure(data, w, scale, custom, warnings, path):
     rgba = base
     palette = []
     wrap = data.get("m_enableWordWrapping", legacy.get("m_HorizontalOverflow", 0) == 0)
-    lines = [[]]
+    lines = [TextLine()]
     lengths = [0.0]
     missing = False
     widths = {}
@@ -293,7 +314,8 @@ def _measure(data, w, scale, custom, warnings, path):
                 continue
         for c in clusters(part):
             if c == "\n":
-                lines.append([])
+                lines[-1].trailing = 1
+                lines.append(lines[-1].following())
                 lengths.append(0.0)
                 continue
             size, heavy, shift, spacing = span
@@ -382,7 +404,7 @@ def _measure(data, w, scale, custom, warnings, path):
         if shaped and lengths[i] > 0:
             text, face, _ = shaped
             width = face.getlength(text)
-            lines[i] = [
+            lines[i][:] = [
                 (g, fill, advance * width / lengths[i]) for g, fill, advance in line
             ]
             lengths[i] = width
@@ -534,7 +556,8 @@ def layout_text(
     )
     if ratio != 1:
         lengths = [length * ratio for length in lengths]
-        lines = [[(c, rgba, a * ratio) for c, rgba, a in line] for line in lines]
+        for line in lines:
+            line[:] = [(c, rgba, a * ratio) for c, rgba, a in line]
     stride = line_step(data, px)
     over_x = max(lengths) - w
     exact_height = layout_height is not None and not legacy
@@ -589,6 +612,7 @@ def layout_text(
                 extra *= ratio
             fill = last[-1][1] if last else (255, 255, 255, 255)
             while last and lengths[-1] + extra > w:
+                last.trailing = 0
                 lengths[-1] -= last.pop()[2]
             if h + 1e-6 < sum(boxes[0]):
                 lines, lengths = [], []
@@ -682,7 +706,6 @@ def paint_text(
     records = []
     sprites = {}
     line_baselines = []
-    cluster_offset = 0
     for line, length, (top, ascent, descent) in zip(lines, lengths, boxes):
         y = text_top + top + ascent
         x = (l + (w - length) * ax) / ratio
@@ -692,8 +715,13 @@ def paint_text(
             base = y
             records.append(
                 dict(
-                    firstCluster=cluster_offset,
-                    lastCluster=cluster_offset + len(line) - 1,
+                    firstCluster=line.first_cluster,
+                    lastCluster=line.first_cluster + len(line) - 1,
+                    firstCharacter=line.first_character,
+                    lastCharacter=line.first_character
+                    + sum(len(c) for c, *_ in line)
+                    + line.trailing
+                    - 1,
                     x=round(x * ratio - dx, 3),
                     baseline=round(base - dy, 3),
                     ascent=round(ascent, 3),
@@ -701,7 +729,6 @@ def paint_text(
                     advance=round(length, 3),
                 )
             )
-        cluster_offset += len(line)
         shaped = shaped_line(line)
         if shaped:
             run, face, fill = shaped
