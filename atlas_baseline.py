@@ -4,6 +4,9 @@ from collections import Counter
 from fnmatch import fnmatchcase
 from pathlib import Path
 import json
+import hashlib
+import os
+import tempfile
 
 from frame_cache import key
 from project_rules import save
@@ -30,6 +33,39 @@ def _write(root, store):
     save(root / "baseline.json", store)
 
 
+def _pin(root, store):
+    from output_retention import retain
+    directory = root / "approved"
+    if directory.resolve() != directory:
+        raise ValueError("Unsafe baseline image directory")
+    kept = []
+    for token, frame in store["approved"].items():
+        frame.pop("evidence", None)
+        digest = frame.get("pixels")
+        if not store["frozen"] or not digest:
+            continue
+        scope = frame["scope"]
+        if token != key(scope):
+            raise ValueError("Invalid baseline scope")
+        target = directory / (token + ".png")
+        if target.is_symlink():
+            raise ValueError("Invalid baseline image")
+        if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+            source = root / scope["case"] / scope["size"] / "offline.png"
+            if source.resolve() != source or not source.is_relative_to(root) or not source.is_file():
+                continue
+            data = source.read_bytes()
+            if hashlib.sha256(data).hexdigest() != digest:
+                continue
+            directory.mkdir(exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=directory,delete=False) as stream:
+                stream.write(data)
+            os.replace(stream.name, target)
+        frame["evidence"] = target.relative_to(root).as_posix()
+        kept.append(target)
+    retain(root, "approved", kept)
+
+
 def manage(output: Path, action: str):
     """Manage the approved scopes in this output directory."""
     root = Path(output).resolve()
@@ -49,9 +85,11 @@ def manage(output: Path, action: str):
     elif action != "status":
         raise ValueError("Unknown baseline action")
     if action != "status":
+        _pin(root, store)
         _write(root, store)
     return dict(action=action, frozen=store["frozen"],
                 approved=len(store["approved"]), latest=len(store["latest"]),
+                pinned=sum("evidence" in v for v in store["approved"].values()),
                 index=str(root / "baseline.json"))
 
 
@@ -155,7 +193,7 @@ def _difference(old, now, delta, visual):
                 [k for k in AXES if (visual or k != "appearance") and a[token][k] != node[k]])
         if axes:
             delta["observations"].append(dict(scope=now["scope"], node=token, path=node["path"], axes=axes))
-    for token in a.keys() - b.keys():
+    for token in sorted(a.keys() - b.keys()):
         delta["observations"].append(dict(scope=now["scope"], node=token, path=a[token]["path"], axes=["removed"]))
     if visual and now["pixels"] is not None and old["pixels"] != now["pixels"]:
         delta["appearance"].append(now["scope"])
