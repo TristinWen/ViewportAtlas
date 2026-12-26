@@ -90,7 +90,7 @@ def set_layout(self, obj, layout):
     self.fitters[obj] = {"m_VerticalFit" if vertical else "m_HorizontalFit": 2}
 
 
-def prepare(view, w, h, frames):
+def prepare(view, w, h, frames, device=None):
     """Resolve per-screen inputs. Heights wait until horizontal allocation."""
     for host, children in view.mounts.items():
         instances = frames[id(view), host] = []
@@ -98,6 +98,6 @@ def prepare(view, w, h, frames):
             obj = child.root["m_GameObject"]["fileID"]
             if not child.objects[obj].get("m_IsActive", 1):
                 continue
-            frame = for_frame(child, w, h)
-            prepare(frame, w, h, frames)
+            frame = for_frame(child, w, h, device)
+            prepare(frame, w, h, frames, device)
             instances.append((f"[mount:{i}]", frame))

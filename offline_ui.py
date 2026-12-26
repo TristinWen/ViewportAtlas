@@ -1,5 +1,6 @@
 """Static UGUI subset. No Unity imports or project code execution."""
 
+from atlas_devices import device_bounds, scaling
 from layout_rules import apply as apply_layout
 from offline_transform import IDENTITY, compose, envelope, warp
 from collections import defaultdict
@@ -39,18 +40,8 @@ def bounds(parent, rect, scale):
     return (*[v[0] for v in result], *[v[1] for v in result])
 
 
-def canvas_scale(c, w, h):
-    mode = c.get("m_UiScaleMode", 0)
-    if mode == 0:
-        return c.get("m_ScaleFactor", 1)
-    if mode != 1:
-        raise ValueError("Physical DPI scaling requires a device profile")
-    ref = c["m_ReferenceResolution"]
-    x, y = w / ref["x"], h / ref["y"]
-    match = c.get("m_MatchWidthOrHeight", 0)
-    return (x ** (1 - match) * y**match, min(x, y), max(x, y))[
-        c.get("m_ScreenMatchMode", 0)
-    ]
+def canvas_scale(c, w, h, device=None):
+    return scaling(c, w, h, device=device)[0]
 
 
 class Preview:
@@ -345,15 +336,19 @@ class Preview:
             self.warnings.extend(row.warnings)
             self.repeaters[obj] = row, overrides
 
-    def draw(self, w, h, fill=False, reference=None, match=0, background=None):
+    def draw(
+        self, w, h, fill=False, reference=None, match=0, background=None, device=None
+    ):
         if self.overrides:
             from offline_overrides import for_frame
 
-            return for_frame(self, w, h).draw(w, h, fill, reference, match, background)
+            return for_frame(self, w, h, device).draw(
+                w, h, fill, reference, match, background, device=device
+            )
         from offline_composition import prepare
 
         instances_by_host = {}
-        prepare(self, w, h, instances_by_host)
+        prepare(self, w, h, instances_by_host, device)
         has_lower = any(
             c.get("m_OverrideSorting")
             and c.get("m_SortingOrder", 0)
@@ -363,13 +358,8 @@ class Preview:
             for c in self.canvases.values()
         )
         canvas = Image.new("RGBA", (w, h), None if has_lower else background)
-        scale = canvas_scale(self.scaler, w, h)
-        if match and not reference:
-            raise ValueError("--match requires --reference")
-        if reference:
-            if not 0 <= match <= 1:
-                raise ValueError("match must be between zero and one")
-            scale = (w / reference[0]) ** (1 - match) * (h / reference[1]) ** match
+        scale, scale_info = scaling(self.scaler, w, h, reference, match, device)
+        bounds_info = device_bounds(device or {}, w, h)
         warnings, nodes = self.warnings.copy(), []
 
         root_order = self.canvases.get(self.root["m_GameObject"]["fileID"], {}).get(
@@ -526,7 +516,7 @@ class Preview:
             node = dict(path=path, fileID=str(obj), rect=region)
             nodes.append(node)
             if not prefix:
-                node["canvasScale"] = scale
+                node.update(bounds_info, canvasScale=scale, scaleInfo=scale_info)
             if obj in self.scroll_axes:
                 scroll = tuple(a or b for a, b in zip(scroll, self.scroll_axes[obj]))
             if any(scroll):
@@ -654,7 +644,7 @@ class Preview:
                         warnings,
                         path,
                         rect["m_Pivot"],
-                        (self.scaler or {}).get("m_ReferencePixelsPerUnit", 100),
+                        scale_info["referencePixelsPerUnit"],
                     )
 
                 ref = graphic.get("m_Sprite", graphic.get("m_Texture", {}))

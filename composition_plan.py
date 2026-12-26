@@ -1,6 +1,7 @@
 """Translate shared scene data to a compact list of editor operations."""
 
 import json
+from atlas_devices import matches, ordered
 
 
 def unity_path(root, name):
@@ -20,9 +21,8 @@ def unity_path(root, name):
     )
 
 
-def operations(root, data, w, h):
+def operations(root, data, w, h, device=None):
     ops = []
-    screen = dict(width=w, height=h, orientation="landscape" if w >= h else "portrait")
 
     def emit(cmd, *values):
         ops.append([cmd, *map(str, values)])
@@ -49,10 +49,10 @@ def operations(root, data, w, h):
                 elif key not in ("groupAlpha", "text"):
                     raise ValueError(f"Unsupported native field: {key}")
                 emit(key, name, value)
-        for rule in spec.get("overrides", []):
-            if all(screen[k] == v for k, v in rule.get("when", {}).items()):
+        for rule in ordered(spec.get("overrides", [])):
+            if matches(rule.get("when", {}), w, h, device):
                 for key, value in rule.items():
-                    if key not in ("path", "when"):
+                    if key not in ("path", "when", "priority"):
                         emit("rect", rule["path"], key, *value)
         for repeater in spec.get("repeaters", []):
             if "layout" in repeater:

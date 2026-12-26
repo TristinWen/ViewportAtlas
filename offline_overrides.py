@@ -1,5 +1,6 @@
 """Resolve external RectTransform values before layout, isolated per frame."""
 
+from atlas_devices import condition, matches, ordered
 from copy import copy
 from math import isfinite
 
@@ -15,7 +16,7 @@ def compile_rules(view, rules):
         raise ValueError("overrides must be an array")
     keys = {r["m_GameObject"]["fileID"]: k for k, r in view.rects.items()}
     result = []
-    for rule in rules:
+    for rule in ordered(rules):
         if (
             not isinstance(rule, dict)
             or not isinstance(rule.get("path"), str)
@@ -26,19 +27,10 @@ def compile_rules(view, rules):
         key = keys.get(view.locate(path))
         if key is None:
             raise ValueError("No RectTransform at " + path)
-        when = rule.get("when", {})
-        if (
-            not isinstance(when, dict)
-            or when.keys() - {"orientation", "width", "height"}
-            or when.get("orientation", "portrait") not in ("portrait", "landscape")
-        ):
-            raise ValueError("Invalid override condition at " + path)
-        for dim in ("width", "height"):
-            if dim in when and (type(when[dim]) is not int or when[dim] <= 0):
-                raise ValueError("Invalid " + dim + " at " + path)
+        when = condition(rule.get("when", {}))
         patch = {}
         for field, value in rule.items():
-            if field in ("path", "when"):
+            if field in ("path", "when", "priority"):
                 continue
             if (
                 field not in FIELDS
@@ -57,12 +49,11 @@ def compile_rules(view, rules):
     return result
 
 
-def for_frame(view, w, h):
+def for_frame(view, w, h, device=None):
     frame = copy(view)
     frame.rects = view.rects.copy()
-    screen = dict(width=w, height=h, orientation="landscape" if w >= h else "portrait")
     for key, when, patch in view.overrides:
-        if all(screen[k] == v for k, v in when.items()):
+        if matches(when, w, h, device):
             rect = frame.rects[key]
             frame.rects[key] = rect | patch
             if rect is frame.root:
