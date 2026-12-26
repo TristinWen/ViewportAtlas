@@ -801,7 +801,7 @@ class Preview:
                     )
                 if alpha != 1:
                     layer.putalpha(layer.getchannel("A").point(lambda a: a * alpha))
-                if node.get("graphic") == "image" and not node.get("passiveLeaf"):
+                if node.get("graphic") == "image":
                     channel = layer.getchannel("A")
                     node["alphaGrid"] = list(
                         channel.resize((8, 8), Image.Resampling.BOX).tobytes()
