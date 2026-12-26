@@ -146,7 +146,7 @@ def grid_layout(group, children, box, scale, pivot=None, fitter=None):
     l, r, t, b = [
         pad.get("m_" + k, 0) * scale for k in ("Left", "Right", "Top", "Bottom")
     ]
-    room = (box[2] - l - r, box[3] - t - b)
+    room = [box[2] - l - r, box[3] - t - b]
 
     def capacity(axis):
         stride = cells[axis] + gaps[axis]
@@ -179,11 +179,17 @@ def grid_layout(group, children, box, scale, pivot=None, fitter=None):
             if not fitter.get(key):
                 continue
             amount = (cols, rows)[i]
-            if not constraint and i == 0:
-                amount = 1 if fitter[key] == 1 else ceil(sqrt(n))
+            if not constraint:
+                # Vertical layout input uses the width *after* horizontal fit.
+                # StartAxis affects slot order only, not preferred height.
+                if i == 0:
+                    amount = min(1, n) if fitter[key] == 1 else ceil(sqrt(n))
+                else:
+                    amount = ceil(n / capacity(0))
             size = (l + r, t + b)[i] + extent(i, amount)
             result[i] += (result[i + 2] - size) * pivot["xy"[i]]
             result[i + 2] = size
+            room[i] = size - (l + r, t + b)[i]
         return result
     cols, rows = min(cols, n), min(rows, n)
     align = group.get("m_ChildAlignment", 0)
