@@ -91,6 +91,13 @@ class FrameCache:
                 [self.project, env, [(f.name, self.digest(f)) for f in sorted(files)]]
             )
 
+        from offline_text import font_for
+        from offline_glyphs import describe
+
+        self.environment["fallbackFonts"] = [
+            describe(getattr(font_for(16, bold, None), "path", None))
+            for bold in (False, True)
+        ]
         self.engines = dict(
             offline=fingerprint(common + offline, self.environment),
             unity=fingerprint(
