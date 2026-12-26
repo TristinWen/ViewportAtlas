@@ -109,6 +109,10 @@ def _run(a):
 
         protect(root, output, tree=True)
         save(marker, {"demo": "orbit"})
+        if getattr(a, "repair", False):
+            from atlas_demo import repair_demo
+
+            return repair_demo(root, output)
         stats = execute(root, root / "suite.json", output, "offline")
         return dict(rendered=stats["offlineRendered"], **review(output, {}, True))
     from atlas_guard import protect, budget
@@ -391,6 +395,7 @@ def main():
             p.add_argument("--destination", type=Path)
             p.add_argument("--images", action="store_true")
         if cmd == "demo":
+            p.add_argument("--repair", action="store_true")
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))
         if cmd == "init":
             p.add_argument("--root", type=Path, default=Path.cwd())

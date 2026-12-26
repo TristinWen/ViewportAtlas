@@ -1,6 +1,5 @@
 """Resolve immutable suite inputs and audit output freshness without rendering."""
 
-from pathlib import Path
 import json
 
 from frame_cache import FrameCache, key
