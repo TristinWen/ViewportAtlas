@@ -249,7 +249,63 @@ def focus(out, a, stats=None):
                 removed = data["evidence"].pop()
                 data["pixels"] -= area(removed["path"].split("/")[-2])
                 data["unrepresented"] += removed["groups"]
+    if getattr(a, "dictionary", False):
+        return packed_page(data, a)
     return limit_rows(data, "items", a.offset, a.limit, a.budget)
+
+
+def packed_page(data, a):
+    """Use explicit, lossless references only when they shrink the response."""
+    from collections import Counter
+
+    def packed(page):
+        items = page["items"]
+        occurrences = Counter(
+            v
+            for row in items
+            for v in row.values()
+            if isinstance(v, str) and len(v) > 12
+        )
+        dictionary = {
+            v: i
+            for i, (v, n) in enumerate(
+                (item for item in occurrences.items() if item[1] >= 2)
+            )
+        }
+        if not dictionary:
+            return page
+        encoded = [
+            {
+                k: {"$ref": dictionary[v]}
+                if isinstance(v, str) and v in dictionary
+                else v
+                for k, v in row.items()
+            }
+            for row in items
+        ]
+        candidate = dict(page, dictionary=list(dictionary), items=encoded)
+        return (
+            candidate
+            if len(encode(candidate).encode()) < len(encode(page).encode())
+            else page
+        )
+
+    if a.budget is not None and not 96 <= a.budget <= 100000:
+        raise ValueError("Expected budget 96..100000")
+    page = packed(limit_rows(dict(data), "items", a.offset, a.limit))
+    if not a.budget or len(encode(page).encode()) <= a.budget:
+        return page
+    low, high = 1, len(page["items"]) - 1
+    best = None
+    while low <= high:
+        count = (low + high) // 2
+        candidate = packed(limit_rows(dict(data), "items", a.offset, count))
+        if len(encode(candidate).encode()) <= a.budget:
+            best = candidate
+            low = count + 1
+        else:
+            high = count - 1
+    return best or limit_rows(data, "items", a.offset, a.limit, a.budget)
 
 
 def select_frames(ranked, selected, count, budget):
@@ -345,12 +401,23 @@ def costs(out, events=None):
         counts = {}
         images = []
         turns = 0
+        image_tokens = unknown_images = 0
         with events.open(encoding="utf-8-sig") as stream:
             for line in stream:
                 event = json.loads(line)
                 kind = event["kind"]
                 if kind == "image":
-                    images.append([event["width"], event["height"]])
+                    dimensions = [event["width"], event["height"]]
+                    if not all(type(v) is int and v > 0 for v in dimensions):
+                        raise ValueError("Invalid image size")
+                    images.append(dimensions)
+                    cost = event.get("tokens")
+                    if cost is None:
+                        unknown_images += 1
+                    elif type(cost) is int and cost >= 0:
+                        image_tokens += cost
+                    else:
+                        raise ValueError("Invalid image token count")
                     continue
                 if kind not in (
                     "prompt",
@@ -366,6 +433,7 @@ def costs(out, events=None):
                 if count is None and raw and engine:
                     count = len(engine.encode_ordinary(raw))
                 bucket = counts.setdefault(kind, dict(bytes=0, tokens=0, unknown=0))
+                bucket["events"] = bucket.get("events", 0) + 1
                 bucket["bytes"] += len(raw.encode())
                 if count is None:
                     bucket["unknown"] += 1
@@ -378,12 +446,29 @@ def costs(out, events=None):
             images=images,
             calls=turns,
             knownTextTokens=sum(v["tokens"] for v in counts.values()),
+            imageCount=len(images),
+            imagePixels=sum(w * h for w, h in images),
+            unknownImages=unknown_images,
+            knownImageTokens=image_tokens,
+            unknownTextEvents=sum(v["unknown"] for v in counts.values()),
+            turns=counts.get("prompt", {}).get("events", 0),
         )
+        session["totalTokens"] = (
+            None
+            if session["unknownImages"] or session["unknownTextEvents"]
+            else session["knownTextTokens"] + image_tokens
+        )
+
+    def total(kind):
+        if session and kind in counts and not counts[kind]["unknown"]:
+            return counts[kind]["tokens"]
+        return None
+
     return dict(
         session=session,
         text=result,
         encoding=name if engine else None,
-        visionTokens=None,
-        modelOutput=None,
-        toolInputs=None,
+        visionTokens=image_tokens if session and not unknown_images else None,
+        modelOutput=total("response"),
+        toolInputs=total("toolInput"),
     )

@@ -31,6 +31,7 @@ def dispatch(config, request):
             "evidence",
             "max_pixels",
             "max_images",
+            "dictionary",
         },
         "verify": {
             "delta",
@@ -39,6 +40,7 @@ def dispatch(config, request):
             "evidence",
             "max_pixels",
             "max_images",
+            "dictionary",
         },
         "inspect": {"case", "size", "match", "node_id", "fields", "relation"},
     }
