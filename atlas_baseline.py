@@ -128,7 +128,7 @@ def snapshot(nodes, options):
         state = ("ignored" if any(fnmatchcase(n["path"], p) for p in options.get("ignore", []))
                  else "hidden" if n.get("hidden") else "visible")
         result[token] = dict(
-            path=n["path"], state=state, geometry=n["rect"],
+            path=n["path"], fileID=n["fileID"], state=state, geometry=n["rect"],
             content=key([n.get(f) for f in ("textHash", "text", "fontSize", "lineCount", "missingGlyphs")]
                         + [tmp.get(f) for f in ("lines", "lineCount", "fontSize", "overflowFlag")])[:16]
             if n.get("graphic") == "text" else None,
@@ -162,6 +162,8 @@ def sample(row, size, nodes, items, signature, outputs, layout, comparable):
 def _unavailable(item, frame):
     if frame.get("unknown"):
         return True
+    if item.get("basis") == "comparison":
+        return any(item[k] not in frame.get("compared", ()) for k in ("node", "peer") if k in item)
     kind = item["kind"]
     axis = ("content" if kind in ("text-width","text-overflow","small-text","missing-glyph")
             else "interaction" if kind in ("event-interception","control-overlap","touch-size","touch-spacing")

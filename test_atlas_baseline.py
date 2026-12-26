@@ -149,3 +149,24 @@ class Baseline(TestCase):
         self.assertEqual(manage(self.root,"status")["approved"],0)
         with self.assertRaisesRegex(ValueError,"missing verification"):
             manage(self.root,"accept")
+
+    def test_missing_peer_in_one_size_is_not_a_repair(self):
+        rows = []
+        for width in (200, 210, 220):
+            rows.append(dict(case="controls", width=width, height=400, geometryOnly=True))
+        save(self.root/"suite.json", rows)
+        def draw(missing):
+            for row in rows:
+                width = row["width"]
+                folder = self.root/"controls"/f"{width}x400"
+                nodes = [dict(path="a",fileID="a",rect=[15,30,20,20],graphic="image",interactive=True)]
+                if not missing or width != 200:
+                    nodes.append(dict(path="b",fileID="b",rect=[55,60 if width==220 else 30,20,20],
+                                      graphic="image",interactive=True))
+                save(folder/"offline.json",dict(nodes=nodes,warnings=[]))
+                save(folder/"offline.stamp",dict(outputs=[digest(folder/"offline.json")]))
+            return review(self.root,{},True)
+        self.assertGreater(draw(False)["issues"],0)
+        result = draw(True)
+        self.assertGreater(result["unverified"],0)
+        self.assertEqual(result["resolved"],0)
