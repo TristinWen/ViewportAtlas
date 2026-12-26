@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -28,3 +29,29 @@ class WheelTests(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(run.strip(), VERSION)
+            root = base / "viewportatlas/examples/orbit"
+            cfg = base / "project.json"
+            cfg.write_text(
+                json.dumps(
+                    dict(
+                        root=str(root),
+                        output=str(base / "results"),
+                        manifest=str(root / "suite.json"),
+                    )
+                )
+            )
+            report = subprocess.check_output(
+                [
+                    sys.executable,
+                    "-B",
+                    "-m",
+                    "viewportatlas",
+                    "scan",
+                    "--config",
+                    str(cfg),
+                ],
+                cwd=base,
+            )
+            parsed = json.loads(report.decode("utf8"))
+            self.assertEqual(parsed["selected"], 1)
+            self.assertIn("带 空格", parsed["report"])

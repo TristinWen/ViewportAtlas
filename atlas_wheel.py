@@ -45,7 +45,7 @@ import sys
 
 def main():
     source=Path(__file__).with_name("scripts")/"viewportatlas.py"
-    return subprocess.call([sys.executable,"-B",str(source),*sys.argv[1:]])
+    return subprocess.call([sys.executable,"-B","-X","utf8",str(source),*sys.argv[1:]])
 """
     yield (
         "viewportatlas/__init__.py",
