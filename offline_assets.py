@@ -20,6 +20,10 @@ IMAGE_SUFFIXES = (
     ".webp",
     ".tif",
     ".tiff",
+    ".dds",
+    ".jpe",
+    ".jfif",
+    ".gif",
 )
 FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
 META_SUFFIXES = tuple(

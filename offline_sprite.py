@@ -6,6 +6,7 @@ import struct
 
 import yaml
 from PIL import Image
+from atlas_quality import warning
 
 
 def cuts(length, a, b, scale):
@@ -43,6 +44,18 @@ def sliced(src, size, border, scale, center, tiled=False):
     return dest
 
 
+def decoder_support():
+    """Available readers in this Pillow build, without probing project files."""
+    from offline_assets import IMAGE_SUFFIXES
+
+    Image.init()
+    extensions = Image.registered_extensions()
+    return {
+        suffix: extensions.get(suffix) if extensions.get(suffix) in Image.OPEN else None
+        for suffix in IMAGE_SUFFIXES
+    }
+
+
 def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     """Cache pre-tint raster samples per request. Callers may mutate returned layers."""
     cost = size[0] * size[1] * 4
@@ -72,7 +85,9 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
                 else "unreadable Sprite serialization"
             )
             index.texture_info[png] = {"unresolved": reason}
-            warnings.append(f"{path}: {reason}")
+            warnings.append(
+                warning(f"{path}: {reason}", "texture-unresolved", path, "Image")
+            )
             return Image.new("RGBA", size)
 
     def render():
@@ -93,7 +108,9 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
             )
         except PackedSpriteError as error:
             info = {"unresolved": str(error)}
-            warnings.append(f"{path}: {error}")
+            warnings.append(
+                warning(f"{path}: {error}", "texture-unresolved", path, "Image")
+            )
             image = Image.new("RGBA", size)
         except (
             OSError,
@@ -114,8 +131,26 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
                         reason = "Git LFS pointer"
             except OSError:
                 reason = "unavailable source"
-            warnings.append(f"{path}: {png.suffix.lower()} texture ({reason})")
-            info = {"unresolved": reason}
+            readers = decoder_support()
+            if (
+                source.suffix.lower() in readers
+                and readers[source.suffix.lower()] is None
+            ):
+                reason = "decoder unavailable"
+            warnings.append(
+                warning(
+                    f"{path}: {source.suffix.lower()} texture ({reason})",
+                    "texture-unresolved",
+                    path,
+                    "Image",
+                )
+            )
+            info = {
+                "unresolved": reason,
+                "missingDecoders": [
+                    suffix for suffix, name in readers.items() if not name
+                ],
+            }
             image = Image.new("RGBA", size)
         index.texture_info[png] = info
         return image
@@ -292,6 +327,19 @@ def texture(
     with Image.open(png) as original:
         if original.width * original.height > 32000000:
             raise ValueError("Texture exceeds pixel budget")
+        info["decoder"] = original.format
+        if original.format == "PSD":
+            info["decodeMode"] = "merged composite"
+        elif getattr(original, "is_animated", False):
+            info["decodeMode"] = "first frame"
+            warnings.append(
+                warning(
+                    path + ": animated texture sampled at frame zero",
+                    "approximation",
+                    path,
+                    "Image",
+                )
+            )
         src = original.convert("RGBA")
     info.update(sourceSize=src.size, importedSize=src.size)
     original_size = src.size
@@ -307,16 +355,26 @@ def texture(
         meta = read_sprite_meta(png)
         if is_region(meta, file_id) and "spriteSheet:" not in meta:
             warnings.append(
-                path
-                + f": no sprite sheet metadata for fileID={file_id}; using full texture"
+                warning(
+                    path
+                    + f": no sprite sheet metadata for fileID={file_id}; using full texture",
+                    "texture-unresolved",
+                    path,
+                    "Image",
+                )
             )
         if is_region(meta, file_id) and "spriteSheet:" in meta:
             src, region_border = sprite_region(src, meta, file_id, info)
             if not src:
                 info["unresolved"] = "sprite region not found"
                 warnings.append(
-                    path
-                    + f": unresolved sprite region fileID={file_id}, candidates={info.get('spriteCandidates', [])}"
+                    warning(
+                        path
+                        + f": unresolved sprite region fileID={file_id}, candidates={info.get('spriteCandidates', [])}",
+                        "texture-unresolved",
+                        path,
+                        "Image",
+                    )
                 )
                 return Image.new("RGBA", size)
     sprite = info.pop("_sprite", None)
@@ -332,7 +390,12 @@ def texture(
             info["geometry"] = "sprite outline"
         else:
             warnings.append(
-                path + ": sprite mesh unavailable, rectangular approximation"
+                warning(
+                    path + ": sprite mesh unavailable, rectangular approximation",
+                    "approximation",
+                    path,
+                    "Image",
+                )
             )
             info["geometry"] = "rectangle approximation"
     if "m_Texture" in data:
@@ -389,7 +452,14 @@ def texture(
                     tiled=mode == 2,
                 )
         else:
-            warnings.append(path + ": missing slice metadata")
+            warnings.append(
+                warning(
+                    path + ": missing slice metadata",
+                    "texture-unresolved",
+                    path,
+                    "Image",
+                )
+            )
     if data.get("m_PreserveAspect"):
         ratio = min(size[0] / src.width, size[1] / src.height)
         dims = tuple(max(1, round(n * ratio)) for n in src.size)
