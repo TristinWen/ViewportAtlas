@@ -63,3 +63,35 @@ MonoBehaviour:
             self.assertFalse(nodes[1]["interactive"])
             self.assertFalse(issues)
             self.assertEqual(image.getbbox(), (47, 17, 57, 37))
+
+    def test_geometry_without_any_rasterization(self):
+        from unittest.mock import patch
+
+        yaml = (
+            PARENT
+            + CHILD
+            + """--- !u!114 &60
+MonoBehaviour:
+  m_GameObject: {fileID: 1}
+  m_Script: {guid: 3312d7739989d2b4e91e6319e9a96d76}
+  m_Softness: {x: 2, y: 4}
+"""
+        )
+        rendered = self.draw(yaml, trace=True)[1]
+        with patch("PIL.Image.new", side_effect=AssertionError):
+            image, nodes, _ = self.draw(yaml, geometry_only=True, trace=True)
+        self.assertIsNone(image)
+        self.assertEqual(nodes[0].pop("pixelChecks"), "pending")
+        for a, b in zip(rendered, nodes):
+            for field in ("rect", "visibleRect", "trace", "drawn"):
+                self.assertEqual(a[field], b[field])
+        self.assertEqual(nodes[1]["clip"], [47, 17, 57, 37])
+
+    def test_unrounded_mirrored_pivot(self):
+        yaml = PARENT.replace("x: 2, y: 3", "x: 2.25, y: 3") + CHILD.replace(
+            "  m_Father:", "  m_LocalScale: {x: -1, y: 1}\n  m_Father:"
+        )
+        _, nodes, _ = self.draw(yaml, trace=True, geometry_only=True)
+        trace = nodes[1]["trace"]
+        self.assertEqual(trace["worldCorners"][0], (57.25, 17.0))
+        self.assertEqual(trace["worldCorners"][1], (47.25, 17.0))

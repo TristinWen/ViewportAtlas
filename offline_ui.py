@@ -2,13 +2,13 @@
 
 from atlas_devices import device_bounds, scaling
 from layout_rules import apply as apply_layout
-from offline_transform import IDENTITY, compose, envelope, warp
+from offline_transform import IDENTITY, envelope, warp
 from collections import defaultdict
 from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from offline_geometry import effective_visibility
+from offline_geometry import Layout, effective_visibility, measure_only
 from offline_blend import linear_project, over
 from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
@@ -337,13 +337,30 @@ class Preview:
             self.repeaters[obj] = row, overrides
 
     def draw(
-        self, w, h, fill=False, reference=None, match=0, background=None, device=None
+        self,
+        w,
+        h,
+        fill=False,
+        reference=None,
+        match=0,
+        background=None,
+        device=None,
+        geometry_only=False,
+        trace=False,
     ):
         if self.overrides:
             from offline_overrides import for_frame
 
             return for_frame(self, w, h, device).draw(
-                w, h, fill, reference, match, background, device=device
+                w,
+                h,
+                fill,
+                reference,
+                match,
+                background,
+                device=device,
+                geometry_only=geometry_only,
+                trace=trace,
             )
         from offline_composition import prepare
 
@@ -357,7 +374,11 @@ class Preview:
             )
             for c in self.canvases.values()
         )
-        canvas = Image.new("RGBA", (w, h), None if has_lower else background)
+        canvas = (
+            None
+            if geometry_only
+            else Image.new("RGBA", (w, h), None if has_lower else background)
+        )
         scale, scale_info = scaling(self.scaler, w, h, reference, match, device)
         bounds_info = device_bounds(device or {}, w, h)
         warnings, nodes = self.warnings.copy(), []
@@ -508,15 +529,19 @@ class Preview:
                             parent[axis] - (box[axis + 2] - parent[axis + 2]) * xy[axis]
                         )
             rect = apply_layout(bindings, rect, (w, h), parent, scale, box)
-            x, y, width, height = box
-            left, top = round(x), round(h - y - height)
-            rw, rh = round(x + width) - left, round(h - y) - top
-            matrix = compose(matrix, rect, left, top, rw, rh)
-            region = envelope(matrix, left, top, rw, rh)
+            height = box[3]
+            layout = Layout.resolve(matrix, rect, box, h)
+            left, top, rw, rh = layout.local
+            matrix = layout.matrix
+            region = list(layout.pixels)
             node = dict(path=path, fileID=str(obj), rect=region)
+            if trace:
+                node["trace"] = layout.trace(rect, parent, assigned, (w, h))
             nodes.append(node)
             if not prefix:
                 node.update(bounds_info, canvasScale=scale, scaleInfo=scale_info)
+                if geometry_only:
+                    node["pixelChecks"] = "pending"
             if obj in self.scroll_axes:
                 scroll = tuple(a or b for a, b in zip(scroll, self.scroll_axes[obj]))
             if any(scroll):
@@ -550,7 +575,7 @@ class Preview:
                     if any("m_Texture" in g for g in graphics):
                         node["rawImage"] = True
                 if all(g.get("m_Maskable", 1) for g in graphics) and (
-                    masks or tuple(clip) != (0, 0, w, h)
+                    masks or stencil_bounds or tuple(clip) != (0, 0, w, h)
                 ):
                     node["masked"] = True
                     node["clip"] = list(clip)
@@ -628,7 +653,7 @@ class Preview:
                         )
                 composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1), order)
 
-            for graphic in self.images[obj]:
+            for graphic in () if geometry_only else self.images[obj]:
                 if not graphic.get("_visible", True) or min(rw, rh) <= 0:
                     continue
                 if rw * rh > 32000000:
@@ -712,28 +737,38 @@ class Preview:
                     layer = fill_image(layer, graphic)
                 emit(layer, left, top, graphic)
             if obj in self.texts and label.get("_visible", True) and min(rw, rh) > 0:
-                if rw * rh > 32000000:
-                    raise ValueError("Text exceeds pixel budget")
-                layer, dx, dy = paint_text(
-                    label,
-                    (rw, rh),
-                    scale,
-                    self.font,
-                    warnings,
-                    path,
-                    positioned=True,
-                    diagnostics=node,
-                    layout_height=height,
-                )
-                ink = layer.getchannel("A").getbbox()
-                node["inkRect"] = None
-                if ink:
-                    l, t, r, b = ink
-                    node["inkRect"] = envelope(
-                        matrix, left + dx + l, top + dy + t, r - l, b - t
+                if geometry_only:
+                    measure_only(
+                        label, (rw, rh), scale, self.font, warnings, path, node, height
                     )
-                emit(layer, left + dx, top + dy, label)
-            if stencil is not None:
+                else:
+                    if rw * rh > 32000000:
+                        raise ValueError("Text exceeds pixel budget")
+                    layer, dx, dy = paint_text(
+                        label,
+                        (rw, rh),
+                        scale,
+                        self.font,
+                        warnings,
+                        path,
+                        positioned=True,
+                        diagnostics=node,
+                        layout_height=height,
+                    )
+                    ink = layer.getchannel("A").getbbox()
+                    node["inkRect"] = None
+                    if ink:
+                        l, t, r, b = ink
+                        node["inkRect"] = envelope(
+                            matrix, left + dx + l, top + dy + t, r - l, b - t
+                        )
+                    emit(layer, left + dx, top + dy, label)
+            if geometry_only and obj in self.stencils and graphics:
+                x, y, a, b = region
+                l, t, r, end = stencil_bounds or (0, 0, w, h)
+                stencil_bounds = (max(x, l), max(y, t), min(x + a, r), min(y + b, end))
+                node["stencilEstimate"] = True
+            elif stencil is not None:
                 masks = (*masks, stencil)
                 mask, mx, my = stencil
                 l, t, r, b = mask.getbbox() or (0, 0, 0, 0)
@@ -751,7 +786,10 @@ class Preview:
             elif obj in self.stencils:
                 warnings.append(path + ": no drawable Mask graphic")
             if obj in self.masks:
-                clip, fade = rect_clip(region, clip, self.masks[obj], scale)
+                mask_data = self.masks[obj]
+                if geometry_only:
+                    mask_data = dict(mask_data, m_Softness={})
+                clip, fade = rect_clip(region, clip, mask_data, scale)
                 if fade is not None:
                     masks = (*masks, fade)
             positions = {}
@@ -833,6 +871,9 @@ class Preview:
             IDENTITY,
             root_order,
         )
+        warnings.extend(getattr(self.index, "warnings", []))
+        if geometry_only:
+            return None, list(dict.fromkeys(warnings)), nodes
         if pending:
             pending.sort(key=lambda job: job[0])
             if pending[0][0] < root_order:
