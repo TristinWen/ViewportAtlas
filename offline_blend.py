@@ -88,8 +88,25 @@ def linear_over(foreground, background):
 
     src = np.asarray(foreground)
     dst = np.asarray(background)
+    lut = opaque_table()
+    if src.size >= 65536:
+        a = src[:, :, 3]
+        partial = (a > 0) & (a < 255)
+        if np.count_nonzero(partial) * 4 < a.size:
+            # Copy opaque and transparent runs directly. Only edge pixels
+            # require the linear-light lookup on an opaque destination.
+            ids = np.flatnonzero(partial)
+            fg = src.reshape(-1, 4)
+            bg = dst.reshape(-1, 4)
+            out = bg.copy()
+            opaque = a.ravel() == 255
+            np.copyto(out.view("V4").ravel(), fg.view("V4").ravel(), where=opaque)
+            if ids.size:
+                active = fg[ids]
+                out[ids, :3] = lut[active[:, 3, None], active[:, :3], bg[ids, :3]]
+            return Image.fromarray(out.reshape(src.shape))
     out = np.empty_like(src)
-    lut = opaque_table().reshape(-1)
+    lut = lut.reshape(-1)
     alpha = np.left_shift(src[:, :, 3], 16, dtype=np.int32)
     for channel in range(3):
         index = np.left_shift(src[:, :, channel], 8, dtype=np.int32)

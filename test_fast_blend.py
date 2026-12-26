@@ -21,6 +21,20 @@ class ExactBlend(unittest.TestCase):
                 over(dst, src, box[:2], region, True)
                 self.assertEqual(dst.tobytes(), expected.tobytes())
 
+    def test_mostly_opaque_and_mostly_clear_tiles(self):
+        rng = np.random.default_rng(878)
+        for alpha in (0, 255):
+            raw = rng.integers(0, 256, (128, 541, 4), dtype=np.uint8)
+            raw[:, :, 3] = alpha
+            raw[:, ::19, 3] = 255 - alpha
+            raw[:, ::11, 3] = 161
+            overlay = Image.fromarray(raw)
+            bg = Image.new("RGBA", overlay.size, (128, 112, 92, 255))
+            self.assertEqual(
+                linear_over(overlay, bg).tobytes(),
+                reference_over(overlay, bg).tobytes(),
+            )
+
     def test_pixels(self):
         rng = np.random.default_rng(321)
         for opaque in (True, False):
