@@ -3,6 +3,7 @@
 import argparse, json
 from pathlib import Path
 from atlas_suite import read, execute
+from atlas_inputs import freshness, load_manifest
 from viewportatlas import size
 from project_rules import save
 from atlas_setup import environment, locate, discover, DEFAULT_SIZES
@@ -17,13 +18,15 @@ COMMANDS = (
     "check",
     "verify",
     "benchmark",
+    "baseline",
+    "status",
 )
 
 
 def validate(root, output, manifest):
     if not (root / "Assets").is_dir():
         raise ValueError("Missing Unity Assets folder")
-    config = read(manifest)
+    config = load_manifest(manifest)
     sizes = list(dict.fromkeys(config["sizes"]))
     for value in [*sizes, config.get("reference", "1125x2436")]:
         size(value)
@@ -135,9 +138,27 @@ def run(a):
         report = output / "prefabs.json"
         save(report, paths)
         return dict(count=len(paths), report=str(report))
+    if a.command in ("inspect", "check", "status") or (
+        a.command == "baseline" and a.action == "accept"
+    ):
+        state = freshness(
+            root,
+            manifest,
+            output,
+            case=getattr(a, "case", None),
+            size=getattr(a, "size", None),
+        )
+        if a.command == "status":
+            return state
+        if state["stale"] and not getattr(a, "history", False):
+            raise ValueError("Stale preview. Run verify. " + str(state["reason"]))
+    if a.command == "baseline":
+        from atlas_baseline import manage
+
+        return manage(output, a.action)
     if a.command == "inspect":
         if (
-            a.case not in [c["id"] for c in read(manifest)["cases"]]
+            a.case not in [c["id"] for c in load_manifest(manifest)["cases"]]
             or a.size not in summary["sizes"]
         ):
             raise ValueError("Unknown case or size")
@@ -145,13 +166,16 @@ def run(a):
         nodes = [
             n for n in read(path)["nodes"] if a.match.casefold() in n["path"].casefold()
         ]
-        return dict(count=len(nodes), nodes=nodes[: a.limit], report=str(path))
+        return dict(**state, count=len(nodes), nodes=nodes[: a.limit], report=str(path))
     if a.command in ("check", "verify"):
         from atlas_checks import review
 
         stats = {}
+        trusted = {}
         if a.command == "verify":
-            result = execute(root, manifest, output, "offline", force=a.force)
+            result = execute(
+                root, manifest, output, "offline", force=a.force, trusted=trusted
+            )
             stats.update(
                 rendered=result["offlineRendered"],
                 renderSeconds=result["seconds"],
@@ -164,6 +188,8 @@ def run(a):
                 config.get("checks", {}),
                 a.command == "verify",
                 getattr(a, "force", False),
+                trusted=trusted,
+                mode="compare" if getattr(a, "compare_only", False) else "auto",
             ),
         )
     return execute(root, manifest, output, a.backend, force=a.force)
@@ -187,10 +213,16 @@ def main():
         if cmd in ("scan", "inspect"):
             p.add_argument("--match", default="")
         if cmd == "inspect":
+            p.add_argument("--history", action="store_true")
             p.add_argument("--case", required=True)
             p.add_argument("--size", required=True)
             p.add_argument("--limit", type=int, default=3)
+        if cmd == "baseline":
+            p.add_argument(
+                "action", choices=["status", "freeze", "accept", "unfreeze", "reset"]
+            )
         if cmd == "verify":
+            p.add_argument("--compare-only", action="store_true")
             p.add_argument("--force", action="store_true")
         if cmd == "preview":
             p.add_argument(

@@ -7,6 +7,8 @@ from collections import deque, Counter
 from contextlib import nullcontext
 from PIL import Image
 from viewportatlas import size
+from atlas_inputs import load_manifest
+from uuid import uuid4
 from atlas_quality import confidence
 from frame_cache import FrameCache, key, screen_data
 from offline_ui import Preview, AssetIndex
@@ -74,14 +76,16 @@ def agreement(rows):
     )
 
 
-def execute(root, manifest, output, backend="both", chunk=12, force=False):
+def execute(
+    root, manifest, output, backend="both", chunk=12, force=False, *, trusted=None
+):
     from atlas_transaction import transaction
 
     with transaction(root, output) as tx, ThreadPoolExecutor(max_workers=2) as pool:
-        return _run(root, manifest, output, backend, chunk, force, pool, tx)
+        return _run(root, manifest, output, backend, chunk, force, pool, tx, trusted)
 
 
-def _run(root, manifest, output, backend, chunk, force, pool, tx):
+def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     start = time.monotonic()
     pending = deque()
     compared = {}
@@ -103,7 +107,9 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx):
     output = tx.output
     if any(output.is_relative_to(root / d) for d in ("Assets", "Packages")):
         raise ValueError("Use an output folder outside project assets")
-    config = read(manifest)
+    config = load_manifest(manifest)
+    run_id = uuid4().hex[:12]
+    manifest_key = key(config)
     reference = size(config.get("reference", "1125x2436"))
     sizes = list(dict.fromkeys(map(size, config["sizes"])))
     if not sizes or not config["cases"]:
@@ -173,6 +179,19 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx):
                     screen_data(data, w, h),
                     case.get("dependencies", []),
                 ]
+            )
+            row.update(
+                runId=run_id,
+                projectId=cache.project,
+                backend=backend,
+                manifestKey=manifest_key,
+                inputKey=signature,
+                host=host,
+                state=case.get("state"),
+                locale=case.get("locale"),
+                conditions=dict(
+                    platform=cache.environment, reference=reference, fillRoot=fill
+                ),
             )
             signatures[folder] = signature
             need_off = backend != "unity" and not cache.hit(
@@ -324,6 +343,8 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx):
                 )
         while comparisons:
             finish_comparison()
+    if trusted is not None:
+        trusted.update(cache.proofs)
     tx.publish(rows)
     save(
         output / "dependencies.json",
