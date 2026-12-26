@@ -14,6 +14,7 @@ import atlas_constraints as constraints
 import atlas_quality as quality
 from frame_cache import key
 from output_retention import retain
+from project_rules import save as save  # public compatibility export
 from atlas_report import save_report
 
 
