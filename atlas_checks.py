@@ -10,6 +10,7 @@ from PIL import Image
 from atlas_suite import read
 import atlas_relations as relations
 import atlas_baseline as baseline
+import atlas_constraints as constraints
 from frame_cache import key
 from output_retention import retain
 from project_rules import save
@@ -17,6 +18,12 @@ from project_rules import save
 
 def classify(item):
     kind = item["kind"]
+    if kind == "assertion":
+        return "high", "assertion"
+    if item.get("critical") and kind in ("bounds", "text-overflow", "text-clipped", "safe-area", "offscreen"):
+        return "high", "geometry" if kind != "text-overflow" else "estimate"
+    if kind in ("text-clipped", "text-obscured", "touch-size", "missing-glyph", "small-text"):
+        return "medium", "estimate"
     if kind in ("offscreen", "collapsed", "control-clipped") and item.get(
         "interactive"
     ):
@@ -61,7 +68,13 @@ def detect(frame, w, h, options):
         raise ValueError("Invalid tolerance")
     warnings = defaultdict(set)
     for warning in frame["warnings"]:
-        path, _, reason = warning.rpartition(": ")
+        if isinstance(warning, dict):
+            path = warning.get("path")
+            reason = warning.get("message", "")
+            if warning.get("code") in ("text-overflow", "texture-unresolved"):
+                warnings[path].add(warning["code"])
+        else:
+            path, _, reason = warning.rpartition(": ")
         if reason in (
             "approximate text exceeds rect",
             "legacy vertical overflow truncated text",
@@ -70,8 +83,12 @@ def detect(frame, w, h, options):
         if reason.startswith("missing or multi-sprite"):
             warnings[path].add("texture-unresolved")
     issues = []
-    groups = defaultdict(list)
-    buttons = defaultdict(list)
+    groups = defaultdict(constraints.Neighbors)
+    buttons = defaultdict(constraints.Neighbors)
+    paths = {n["path"]: n for n in frame["nodes"]}
+    screen = (0, 0, w, h)
+    root = frame["nodes"][0] if frame["nodes"] else {}
+    safe = constraints.edges(root["safeRect"]) if root.get("safeRect") else screen
     for n in frame["nodes"]:
         path = n["path"]
         if (
@@ -108,6 +125,28 @@ def detect(frame, w, h, options):
         if min(a, b) <= 0:
             add("collapsed")
             continue
+        important = n.get("interactive") or n.get("graphic") == "text"
+        if n["graphic"] == "text":
+            issues.extend(constraints.font_issues(n, options))
+        if important and safe != screen and not sx and not sy:
+            losses = constraints.loss(n, safe, "safeArea")
+            if losses["pixels"] > tolerance and not constraints.loss(n, screen, "screen")["pixels"]:
+                add("safe-area", **losses)
+        if important and not (sx or sy):
+            for obstacle in root.get("occlusions", []):
+                blocked = constraints.intersection(constraints.edges(obstacle), constraints.edges(n["rect"]))
+                if constraints.area(blocked):
+                    add("display-occlusion", fraction=round(constraints.area(blocked)/(a*b), 3), clip=obstacle)
+                    break
+        parent = paths.get(path.rpartition("/")[0])
+        if options.get("checkParent") and important and parent and not n.get("clip"):
+            losses = constraints.loss(n, constraints.edges(parent["rect"]), parent["path"], (sx, sy))
+            if losses["pixels"] > tolerance and not constraints.loss(n, screen, "screen")["pixels"]:
+                add("parent-overflow", **losses)
+        if n.get("clip") and n["graphic"] == "text" and not n.get("interactive"):
+            losses = constraints.loss(n, n["clip"], "clip", (sx, sy))
+            if losses["pixels"] > tolerance and not constraints.loss(n, screen, "screen")["pixels"]:
+                add("text-clipped", clip=n["clip"], **losses)
         tmp = n.get("tmp")
         if tmp and tmp.get("overflowFlag"):
             add("text-overflow", excess=tmp["excess"])
@@ -125,12 +164,12 @@ def detect(frame, w, h, options):
                 and x + a <= w
                 and y + b <= h
             ):
-                add("control-clipped", clip=n["clip"], pixels=max(losses))
+                add("control-clipped", clip=n["clip"], **constraints.loss(n, n["clip"], "clip", (sx, sy)))
             left, top, right, bottom = visible
             area = max(0, right - left) * max(0, bottom - top)
             if area and area < w * h * 0.65:
                 peers = buttons[path.rpartition("/")[0]]
-                for other, (ol, ot, orr, ob), oa in peers:
+                for other, (ol, ot, orr, ob), oa in peers.peers(visible, (n, visible, area)):
                     dx = min(right, orr) - max(left, ol)
                     dy = min(bottom, ob) - max(top, ot)
                     if min(dx, dy) > tolerance and dx * dy >= 0.15 * min(area, oa):
@@ -140,7 +179,6 @@ def detect(frame, w, h, options):
                             otherID=other["fileID"], peer=other.get("_token"),
                             fraction=round(dx * dy / min(area, oa), 3),
                         )
-                peers.append((n, visible, area))
         if n.get("sourceSize") and min(a, b) >= 16 and a * b < w * h * 0.5:
             sw, sh = n["sourceSize"]
             if min(sw, sh) >= 16 and 0.95 <= sw / sh <= 1.05:
@@ -165,7 +203,7 @@ def detect(frame, w, h, options):
                 "offscreen"
                 if x >= w or y >= h or x + a <= 0 or y + b <= 0
                 else "bounds",
-                pixels=excess,
+                **constraints.loss(n, screen, "screen", (sx, sy)),
             )
         if (
             tmp
@@ -183,13 +221,17 @@ def detect(frame, w, h, options):
                 continue
             x, y, a, b = ink
             siblings = groups[path.rpartition("/")[0]]
-            for other in siblings:
+            for other in siblings.peers(constraints.edges(ink), n):
                 l, t, c, d = other.get("inkRect", other["rect"])
                 dx = min(l + c, x + a) - max(l, x)
                 dy = min(t + d, y + b) - max(t, y)
                 if min(dx, dy) > tolerance and dx * dy >= 0.2 * min(a * b, c * d):
                     add("text-overlap", other=other["path"], otherID=other["fileID"], peer=other.get("_token"))
-            siblings.append(n)
+    issues.extend(constraints.assertion_issues(frame["nodes"], options, w, h))
+    issues.extend(constraints.interaction(frame["nodes"], screen, options))
+    for item in issues:
+        if any(fnmatchcase(item["path"], p) for p in options.get("critical", [])):
+            item["critical"] = True
     return issues
 
 
@@ -245,7 +287,7 @@ def identity(item):
 def review(output, options, verify=False, force=False, *, mode='auto', trusted=None):
     output = output.resolve()
     version = key([digest(Path(__file__)), digest(Path(relations.__file__)),
-                   digest(Path(baseline.__file__)), options])
+                   digest(Path(baseline.__file__)), digest(Path(constraints.__file__)), options])
     for field, default in (("driftTolerance", 3), ("stretchRatio", 1.25)):
         value = options.get(field, default)
         if type(value) not in (float, int) or not value >= (
@@ -255,6 +297,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
     checked = 0
     samples = {}
     coverage = []
+    exemptions = []
     rows = read(output / "suite.json")
     issues = []
     prepared = []
@@ -302,7 +345,14 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
     comparisons = {k: relations.compare(v, options) for k, v in batches.items()}
     for row, size, folder, outputs, batch in prepared:
         drift = comparisons.get(batch, {}).get(size, [])
-        signature = key([version, outputs, size, drift])
+        local = dict(options)
+        local.update(options.get("localeFonts", {}).get(row.get("locale"), {}))
+        local["assertions"] = [
+            rule for rule in options.get("assertions", [])
+            if all(rule.get(field, actual) == actual for field, actual in
+                   (("case", row["case"]), ("size", size), ("layout", batch[1]), ("locale",row.get("locale"))))
+        ]
+        signature = key([version, outputs, size, drift, local])
         cache = folder / "checks.json"
         try:
             record = read(cache)
@@ -326,7 +376,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
             checked += 1
             frame = read(folder / "offline.json")
             nodes = baseline.snapshot(frame["nodes"], options)
-            items = detect(frame, row["width"], row["height"], options) + drift
+            items = detect(frame, row["width"], row["height"], local) + drift
             baseline.identify(items, frame["nodes"])
             if not row.get("geometryOnly"):
                 evidence(folder, items)
@@ -335,14 +385,23 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
                     item["sha256"] = digest(folder / item["crop"])
             save(cache, dict(signature=signature, items=items, nodes=nodes, checksum=key([items, nodes])))
         current = []
+        waived = []
         for item in items:
             item["priority"], item["basis"] = classify(item)
-            current.append(dict(case=row["case"], size=size, **item))
+            issue = dict(case=row["case"], size=size, **item)
+            waived_by = constraints.waiver(issue, options)
+            if waived_by:
+                waived.append(item["issueId"])
+                exemptions.append(dict(issue=issue, **waived_by))
+            else:
+                current.append(issue)
+        constraints.causes(current)
         issues.extend(current)
         comparable = len(batches.get(batch, {})) >= 3
         token, sample = baseline.sample(row, size, nodes, current, version, outputs, batch[1], comparable)
         if token in samples:
             raise ValueError("Duplicate verification scope")
+        sample["waived"] = waived
         samples[token] = sample
         coverage.append(dict(scope=sample["scope"], fingerprint=sample["fingerprint"],
                              result="rendered" if row.get("offlineRendered", True) else "reused",
@@ -377,10 +436,11 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
             group["example"] = "/".join([item["case"], item["size"], item["crop"]])
     save(output / "groups.json", list(groups.values()))
     save(report, issues)
+    save(output / "exemptions.json", exemptions)
     retain(
         output,
         "checks",
-        (output / i["case"] / i["size"] / i["crop"] for i in issues if "crop" in i),
+        (output / i["case"] / i["size"] / i["crop"] for i in issues + [v["issue"] for v in exemptions] if "crop" in i),
     )
     from atlas_report import publish
 
@@ -394,6 +454,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
         **changes,
         html=html,
         unknown=unknown,
+        exempted=len(exemptions),
         checked=checked,
         frames=len(rows),
         groups=len(groups),
