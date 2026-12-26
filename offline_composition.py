@@ -105,8 +105,8 @@ def prepare(view, w, h, frames, device=None):
         instances = frames[id(view), host] = []
         for i, child in enumerate(children):
             obj = child.root["m_GameObject"]["fileID"]
-            if not child.objects[obj].get("m_IsActive", 1):
-                continue
             frame = for_frame(child, w, h, device)
+            if not frame.objects[obj].get("m_IsActive", 1):
+                continue
             prepare(frame, w, h, frames, device)
             instances.append((f"[mount:{i}]", frame))

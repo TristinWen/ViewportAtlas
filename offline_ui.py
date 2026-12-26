@@ -16,6 +16,7 @@ from offline_blend import linear_project, over
 from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
 from offline_assets import AssetIndex, documents, IMAGE_SUFFIXES
+from offline_overrides import PROPERTIES, set_property
 from offline_layout import HORIZONTAL, VERTICAL, arrange, fit_group, aspect_box
 from offline_sprite import sampled_texture, fill_image
 from offline_measure import GroupMeasure, preferred_text as preferred_text
@@ -222,6 +223,8 @@ class Preview:
         state = fields.get(
             "state", "normal" if data.get("m_Interactable", 1) else "disabled"
         )
+        if state not in ("normal", "highlighted", "pressed", "disabled", "selected"):
+            raise ValueError("Unknown selectable state")
         data["_disabled"] = state == "disabled"
         if target is not None and data.get("m_Transition") == 1 and "m_Colors" in data:
             tint(data, target, state)
@@ -301,6 +304,8 @@ class Preview:
             if not isinstance(fields, dict):
                 fields = {"text": fields}
             obj = self.locate(name)
+            for prop in fields.keys() & PROPERTIES:
+                set_property(self, obj, prop, fields[prop])
             if "scroll" in fields:
                 scroll = self.scrolls[obj]
                 content = self.rects[scroll["m_Content"]["fileID"]]
@@ -308,10 +313,15 @@ class Preview:
                 if len(xy) != 2 or not all(0 <= n <= 1 for n in xy):
                     raise ValueError("scroll requires [x,y] in 0..1")
                 self.scroll_positions[content["m_GameObject"]["fileID"]] = (scroll, xy)
-            if any(k in fields for k in ("state", "isOn", "value", "inputText")):
+            if any(
+                k in fields
+                for k in ("state", "isOn", "value", "inputText", "interactable")
+            ):
                 self.set_control(obj, fields)
-            if "groupAlpha" in fields:
-                alpha = float(fields["groupAlpha"])
+            if "groupAlpha" in fields or "ignoreParentGroups" in fields:
+                alpha = float(
+                    fields.get("groupAlpha", self.opacity.get(obj, (1, False))[0])
+                )
                 if not 0 <= alpha <= 1:
                     raise ValueError("groupAlpha must be between zero and one")
                 self.opacity[obj] = (
@@ -324,8 +334,6 @@ class Preview:
                 )
             if "image" in fields:
                 self.images[obj][0]["preview_image"] = self.image_override(obj, fields)
-            if "active" in fields:
-                self.objects[obj]["m_IsActive"] = bool(fields["active"])
             if "text" in fields:
                 if obj not in self.texts:
                     raise ValueError(f"Not a text node: {name}")
@@ -498,7 +506,9 @@ class Preview:
                 raise ValueError("Duplicate or cyclic RectTransform")
             seen.add(obj)
             go = self.objects[obj]
-            if prefix and not go.get("m_IsActive", 1):
+            if not go.get("m_IsActive", 1) and (
+                prefix or obj in getattr(self, "override_log", {})
+            ):
                 return
             path = prefix + str(go["m_Name"])
             if obj in self.canvases:
@@ -592,6 +602,9 @@ class Preview:
                 node["itemKey"] = self.item_key
             if trace:
                 node["trace"] = layout.trace(rect, parent, assigned, (w, h))
+                node["trace"]["overrides"] = getattr(self, "override_log", {}).get(
+                    obj, []
+                )
             nodes.append(node)
             draw_order.append((order, node))
             if obj in self.canvases:
