@@ -109,6 +109,9 @@ class AssetIndex:
         self.blocks = OrderedDict()
         self.texture_sizes = {}
         self.samples = ElementCache(self.policy.render_cache, "bytes", 48 * 1024 * 1024)
+        self.branches = ElementCache(
+            self.policy.render_cache, "bytes", 4 * 1024 * 1024, 64
+        )
         self.measures = ElementCache(self.policy.render_cache, "clusters", 16384)
         self.ledger = None
         self.dependencies = set()
@@ -122,7 +125,10 @@ class AssetIndex:
         return self.samples.used
 
     def render_cache_stats(self):
-        return {"texture": self.samples.stats(), "text": self.measures.stats()}
+        stats = {"texture": self.samples.stats(), "text": self.measures.stats()}
+        if self.branches.hits or self.branches.misses:
+            stats["branch"] = self.branches.stats()
+        return stats
 
     def parse_block(self, block):
         if len(block) > 16384:

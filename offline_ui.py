@@ -2,6 +2,8 @@
 
 import json
 from time import perf_counter
+from copy import deepcopy
+from offline_branch import save_branch, static_branch
 from hashlib import sha256
 from atlas_quality import warning
 from atlas_stages import control_kind, explain, finish_scene, start_layout
@@ -455,6 +457,7 @@ class Preview:
         bounds_info = device_bounds(device or {}, w, h)
         warnings, nodes = self.warnings.copy(), []
 
+        owner = self
         draw_order = []
         pending = []
         queued_pixels = 0
@@ -540,6 +543,7 @@ class Preview:
             stencil_bounds=None,
             canvas_enabled=True,
             scope=(),
+            replay=None,
         ):
             obj = rect["m_GameObject"]["fileID"]
             go = self.objects[obj]
@@ -793,10 +797,53 @@ class Preview:
                 aliases = getattr(getattr(self.index, "policy", None), "aliases", {})
                 if resource.get("guid") in aliases:
                     node["substitution"] = True
+            branch_key = None
+            branch_opaque = False
+            branch_start = len(nodes) - 1
+            clean = len(warnings)
+            if (
+                replay is None
+                and 0 < len(children) <= 8
+                and graphics
+                and not geometry_only
+                and canvas_enabled
+                and 0 < rw * rh <= 65536
+                and not masks
+                and not stencil_bounds
+                and matrix == IDENTITY
+                and order == root_order
+                and alpha == 1
+                and tuple(clip) == (0, 0, w, h)
+                and left >= 0
+                and top >= 0
+                and left + rw <= w
+                and top + rh <= h
+                and self.index.branches.enabled
+            ):
+                branch_key = static_branch(
+                    self,
+                    rect,
+                    children,
+                    values,
+                    instances_by_host,
+                    (tuple(box), w, h, scale, scale_info["referencePixelsPerUnit"]),
+                )
+                if branch_key:
+                    cached = self.index.branches.get(branch_key)
+                    if cached:
+                        pixels, metadata = cached
+                        start = perf_counter()
+                        canvas.paste(pixels, (left, top))
+                        painted.append((top, top + rh))
+                        # Timing belongs to the frame owner even for a mounted view.
+                        owner.blend_seconds += perf_counter() - start
+                        replay = iter(deepcopy(metadata))
+            if replay is not None:
+                node.update(next(replay))
             stencil = None
 
             def emit(layer, x, y, graphic):
-                nonlocal stencil
+                nonlocal stencil, branch_opaque
                 if matrix != IDENTITY:
                     bounds = (
                         region
@@ -820,6 +867,8 @@ class Preview:
                     layer.putalpha(layer.getchannel("A").point(lambda a: a * alpha))
                 if node.get("graphic") == "image":
                     channel = layer.getchannel("A")
+                    if branch_key:
+                        branch_opaque = channel.getextrema() == (255, 255)
                     node["alphaGrid"] = list(
                         channel.resize((8, 8), Image.Resampling.BOX).tobytes()
                     )
@@ -868,7 +917,9 @@ class Preview:
                 )
 
             for graphic in (
-                () if geometry_only or not canvas_enabled else self.images[obj]
+                ()
+                if geometry_only or not canvas_enabled or replay is not None
+                else self.images[obj]
             ):
                 if not graphic.get("_visible", True) or min(rw, rh) <= 0:
                     continue
@@ -1063,11 +1114,26 @@ class Preview:
                         stencil_bounds,
                         canvas_enabled,
                         scope,
+                        replay,
                     )
                 else:
                     warnings.append(
                         warning(path + ": unresolved child", "child-missing", path)
                     )
+
+            if (
+                branch_key
+                and branch_opaque
+                and len(warnings) == clean
+                and len(nodes) - branch_start == len(children) + 1
+            ):
+                save_branch(
+                    self.index.branches,
+                    branch_key,
+                    canvas,
+                    nodes[branch_start:],
+                    region,
+                )
 
             if rows:
                 for i, override in enumerate(items):
