@@ -1,6 +1,7 @@
 """Static UGUI subset. No Unity imports or project code execution."""
 
 import json
+from time import perf_counter
 from hashlib import sha256
 from atlas_quality import warning
 from atlas_stages import control_kind, explain, finish_scene, start_layout
@@ -402,7 +403,8 @@ class Preview:
         if self.overrides:
             from offline_overrides import for_frame
 
-            return for_frame(self, w, h, device).draw(
+            frame = for_frame(self, w, h, device)
+            rendered = frame.draw(
                 w,
                 h,
                 fill,
@@ -413,6 +415,9 @@ class Preview:
                 geometry_only=geometry_only,
                 trace=trace,
             )
+            self.blend_seconds = frame.blend_seconds
+            return rendered
+        self.blend_seconds = 0.0
         from offline_composition import prepare
 
         instances_by_host = {}
@@ -466,6 +471,7 @@ class Preview:
             blend(layer, x, y, clip, masks, maskable, text_node)
 
         def blend(layer, x, y, clip, masks, maskable, text_node):
+            started = perf_counter()
             if not maskable:
                 clip, masks = (0, 0, w, h), ()
             if masks:
@@ -509,6 +515,8 @@ class Preview:
                     (left - x, top - y, right - x, bottom - y),
                     self.linear,
                 )
+
+            self.blend_seconds += perf_counter() - started
 
         measure = GroupMeasure(
             scale, instances_by_host, warnings, scale_info["referencePixelsPerUnit"]
@@ -1139,14 +1147,18 @@ class Preview:
                 for job in pending:
                     if job[0] < root_order:
                         blend(*job[1:])
+                started = perf_counter()
                 over(canvas, foreground, (0, 0), (0, 0, w, h), self.linear)
+                self.blend_seconds += perf_counter() - started
             for job in pending:
                 if job[0] > root_order:
                     blend(*job[1:])
         if has_lower and background and not any(job[0] < root_order for job in pending):
             fg = canvas
             canvas = Image.new("RGBA", (w, h), background)
+            started = perf_counter()
             over(canvas, fg, (0, 0), (0, 0, w, h), self.linear)
+            self.blend_seconds += perf_counter() - started
         from atlas_png import track
 
         track(canvas, background, painted)
