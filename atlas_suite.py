@@ -159,7 +159,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     rows = []
     index = AssetIndex(root)
     index.start_index()
+    from atlas_records import Records
+
     cache = FrameCache(index, force)
+    cache.records = Records(output, "frames", len(config["cases"]) * len(sizes))
     cache.geometry = tx.geometry
     signatures = {}
     deps = {}
@@ -531,6 +534,11 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
         trusted.update(cache.proofs)
     tx.publish(rows)
     tx.retire(rows)
+    for (case_name, frame_size, kind), stamp in cache.staged.items():
+        cache.records.remember(
+            output / case_name / frame_size / (kind + ".stamp"), stamp
+        )
+    cache.records.flush()
     save(
         output / "dependencies.json",
         {k: sorted(v) for k, v in cache.dependents.items()},
@@ -545,6 +553,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             stageSeconds={k: round(v, 6) for k, v in timings.items()},
             hashSeconds=round(cache.hash_seconds, 5),
             hashBytes=cache.bytes_read,
+            metadataHits=cache.records.hits,
             hashFiles=len(cache.hashes),
             misses=cache.reasons,
             firstMiss=cache.first_miss,

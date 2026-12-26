@@ -22,7 +22,7 @@ def save(path, data):
     with tempfile.NamedTemporaryFile(
         dir=path.parent, delete=False, mode="w", encoding="utf8"
     ) as stream:
-        json.dump(data, stream, ensure_ascii=False, indent=2)
+        stream.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     os.replace(stream.name, path)
 
 

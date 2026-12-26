@@ -14,7 +14,6 @@ import atlas_constraints as constraints
 import atlas_quality as quality
 from frame_cache import key
 from output_retention import retain
-from project_rules import save
 from atlas_report import save_report
 
 
@@ -421,6 +420,9 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
     coverage = []
     exemptions = []
     rows = read(output / "suite.json")
+    from atlas_records import Records
+
+    records = Records(output, "checks", len(rows))
     issues = []
     prepared = []
     batches = defaultdict(dict)
@@ -450,7 +452,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
         file = folder / "relations.json"
         mark = key([version, outputs[1], size])
         try:
-            snapshot = read(file)
+            snapshot = records.read(file)
             nodes = snapshot["nodes"]
             valid = snapshot["signature"] == key([mark, nodes])
         except (OSError, ValueError, KeyError, TypeError):
@@ -462,7 +464,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
                 row["height"],
                 options,
             )
-            save(file, dict(nodes=nodes, signature=key([mark, nodes])))
+            records.write(file, dict(nodes=nodes, signature=key([mark, nodes])))
         batches[batch][size] = nodes
     participants = defaultdict(lambda: defaultdict(set))
     comparisons = {
@@ -489,7 +491,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
         signature = key([version, outputs, size, drift, local])
         cache = folder / "checks.json"
         try:
-            record = read(cache)
+            record = records.read(cache)
             items = record["items"]
             nodes = record["nodes"]
             valid = (
@@ -533,7 +535,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
                 )
                 for i, rule in enumerate(local["assertions"])
             ]
-            save(
+            records.write(
                 cache,
                 dict(
                     signature=signature,
@@ -611,6 +613,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
     first = {}
     for i in issues:
         first.setdefault(i["groupId"], i["size"])
+    records.flush()
     issues.sort(key=severity)
     report = output / "issues.json"
     groups = {}

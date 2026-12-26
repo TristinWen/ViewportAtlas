@@ -36,6 +36,8 @@ class FrameCache:
     def __init__(self, index, force):
         self.root = index.root
         self.index = index
+        self.records = None
+        self.staged = {}
         self.force = force
         self.geometry = False
         self.hashes = {}
@@ -149,7 +151,12 @@ class FrameCache:
         if self.force:
             return miss("forced")
         try:
-            stamp = json.loads((folder / (kind + ".stamp")).read_text("utf8"))
+            file = folder / (kind + ".stamp")
+            stamp = (
+                self.records.read(file)
+                if self.records
+                else json.loads(file.read_bytes())
+            )
             if stamp.get("engine") != self.engines[kind]:
                 return miss("engine")
             if stamp["key"] != signature:
@@ -232,3 +239,5 @@ class FrameCache:
                 qualityKey=key([outputs, quality]),
             )
         save(folder / (kind + ".stamp"), stamp)
+        if self.records and self.records.enabled:
+            self.staged[(folder.parent.name, folder.name, kind)] = stamp
