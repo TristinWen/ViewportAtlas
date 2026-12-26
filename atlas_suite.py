@@ -128,6 +128,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     start = time.monotonic()
     pending = deque()
     compared = {}
+    timings = Counter()
 
     def commit():
         future, directory, signature, inputs = pending.popleft()
@@ -273,11 +274,14 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 need_live = False
             row.update(offlineRendered=need_off, unityCaptured=need_live)
             try:
+                tick = time.perf_counter()
                 if need_off and preview is None:
                     preview = Preview(root, prefab, index=index)
                     preview.configure(data)
+                    timings["parseAndBind"] += time.perf_counter() - tick
                 if need_off:
                     ref = reference[::-1] if w >= h else reference
+                    tick = time.perf_counter()
                     im, warnings, nodes = preview.draw(
                         w,
                         h,
@@ -289,6 +293,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                         geometry_only=tx.geometry,
                         trace=tx.trace,
                     )
+                    timings["layoutAndDraw"] += time.perf_counter() - tick
             except Exception as exc:
                 if backend != "offline" or isinstance(exc, MemoryError):
                     raise
@@ -537,6 +542,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             renderCache=index.render_cache_stats()
             if hasattr(index, "render_cache_stats")
             else {},
+            stageSeconds={k: round(v, 6) for k, v in timings.items()},
             hashSeconds=round(cache.hash_seconds, 5),
             hashBytes=cache.bytes_read,
             hashFiles=len(cache.hashes),

@@ -1,45 +1,122 @@
-"""Measure cold and cached offline passes in a disposable output directory."""
+"""Run disposable offline cold, cached, forced and single-frame change probes."""
 
-import json
-import tempfile
-import time
 from pathlib import Path
-from hashlib import sha256
+from statistics import median
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from time import perf_counter
+import os, shutil, json, math
 
 
-def measure(root, manifest, checks):
+def measure(root, manifest, checks, repeat=1, extended=False):
     from atlas_checks import review
     from atlas_suite import execute, read
+    from atlas_inputs import load_manifest
+    from project_rules import ProjectRules, save, digest
 
-    with tempfile.TemporaryDirectory() as folder:
-        out = Path(folder)
-        timings = []
-        reference = None
-        for _ in range(2):
-            start = time.perf_counter()
-            render = execute(root, manifest, out, "offline")
-            result = review(out, checks, True)
-            timings.append(round(time.perf_counter() - start, 4))
-            rows = read(out / "suite.json")
-            paths = [
-                Path(row["folder"]) / name
-                for row in rows
-                for name in ("offline.png", "offline.json")
-            ]
-            digest = [
-                sha256(p.read_bytes()).digest() for p in paths + [out / "issues.json"]
-            ]
-            if reference is not None and digest != reference:
-                raise ValueError("Cached results differ")
-            reference = digest
-        return dict(
-            frames=len(rows),
-            coldSeconds=timings[0],
-            cachedSeconds=timings[1],
-            rerendered=render["offlineRendered"],
-            rechecked=result["checked"],
-            identical=True,
+    if not 1 <= repeat <= 30:
+        raise ValueError("Expected repeat 1..30")
+    home = ProjectRules(root).home
+    samples = {}
+
+    def one(name, path, force=False):
+        t = perf_counter()
+        trusted = {}
+        render = execute(root, path, out, "offline", force=force, trusted=trusted)
+        painted = perf_counter()
+        result = review(out, checks, True, force=force, trusted=trusted)
+        checked = perf_counter()
+        rows = read(out / "suite.json")
+        files = [
+            Path(row["folder"]) / f"offline.{suffix}"
+            for row in rows
+            for suffix in ("png", "json")
+        ]
+        hashes = list(map(digest, [*files, out / "issues.json", out / "groups.json"]))
+        perf = read(out / "performance.json")
+        info = dict(
+            seconds=round(checked - t, 5),
+            render=round(painted - t, 5),
+            checks=round(checked - painted, 5),
+            rendered=render["offlineRendered"],
+            checked=result["checked"],
             issues=result["issues"],
-            evidenceBytes=sum(p.stat().st_size for p in paths),
+            frames=len(rows),
+            hashBytes=perf["hashBytes"],
+            hashSeconds=perf["hashSeconds"],
+            evidenceBytes=sum(p.stat().st_size for p in files),
             summaryBytes=len(json.dumps(result).encode()),
         )
+        samples.setdefault(name, []).append(info)
+        return hashes
+
+    for _ in range(repeat):
+        with (
+            TemporaryDirectory() as t,
+            patch.dict(os.environ, VIEWPORTATLAS_HOME=str(Path(t) / "cache")),
+        ):
+            out = Path(t) / "out"
+            new = ProjectRules(root).home
+            new.mkdir(parents=True, exist_ok=True)
+            # Preserve approved inputs but never seed the GUID or frame caches.
+            if home.exists():
+                for src in home.rglob("*.json"):
+                    if src.name in {
+                        "assets.json",
+                        "guid-index.json",
+                        "index.json",
+                    } or not src.resolve().is_relative_to(home):
+                        continue
+                    dest = new / src.relative_to(home)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dest)
+            original = one("cold", manifest)
+            if one("warm", manifest) != original:
+                raise ValueError("Cached results differ")
+            if extended:
+                if one("force", manifest, True) != original:
+                    raise ValueError("Forced results differ")
+                data = load_manifest(manifest, root)
+                case = data["cases"][0]
+                w, h = map(int, data["sizes"][0].split("x"))
+                node = read(out / case["id"] / data["sizes"][0] / "offline.json")[
+                    "nodes"
+                ][0]
+                case.setdefault("data", {}).setdefault("overrides", []).append(
+                    dict(
+                        path=node["path"],
+                        when=dict(width=w, height=h),
+                        scale=[0.97, 0.97, 1],
+                    )
+                )
+                for c in data["cases"]:
+                    c.pop("pseudo", None)
+                    c.pop("keyframe", None)
+                trial = Path(t) / "trial.json"
+                save(trial, data)
+                if one("edited", trial) != one("editedForce", trial, True):
+                    raise ValueError("Incremental changes differ from force")
+                if one("restore", manifest) != original:
+                    raise ValueError("Restored results differ")
+    warm = samples["warm"][-1]
+    stages = {}
+    for name, runs in samples.items():
+        times = sorted(x["seconds"] for x in runs)
+        stages[name] = dict(
+            p50=median(times),
+            p95=times[math.ceil(len(times) * 0.95) - 1],
+            last=runs[-1],
+        )
+    return dict(
+        frames=warm["frames"],
+        coldSeconds=stages["cold"]["p50"],
+        cachedSeconds=stages["warm"]["p50"],
+        rerendered=warm["rendered"],
+        rechecked=warm["checked"],
+        identical=True,
+        issues=warm["issues"],
+        evidenceBytes=warm["evidenceBytes"],
+        summaryBytes=warm["summaryBytes"],
+        repeat=repeat,
+        stages=stages,
+    )

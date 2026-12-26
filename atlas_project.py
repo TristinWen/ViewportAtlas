@@ -198,7 +198,13 @@ def _run(a):
     if a.command == "benchmark":
         from atlas_benchmark import measure
 
-        return measure(root, manifest, config.get("checks", {}))
+        return measure(
+            root,
+            manifest,
+            config.get("checks", {}),
+            getattr(a, "repeat", 1),
+            getattr(a, "extended", False),
+        )
     if a.command == "scan":
         paths = sorted(
             p.relative_to(root).as_posix()
@@ -420,6 +426,9 @@ def main():
         if cmd == "watch":
             p.add_argument("--interval", type=float, default=2)
             p.add_argument("--runs", type=int, default=0)
+        if cmd == "benchmark":
+            p.add_argument("--repeat", type=int, default=1)
+            p.add_argument("--extended", action="store_true")
         if cmd == "demo":
             p.add_argument("--repair", action="store_true")
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))
