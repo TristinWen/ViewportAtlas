@@ -207,6 +207,9 @@ class FrameCache:
         for p in deps:
             if not p.is_relative_to(self.root):
                 continue
+            if p.parent == self.root / ".viewportatlas-unresolved-guid":
+                resolved[p.relative_to(self.root).as_posix()] = None
+                continue
             for asset in (p, Path(str(p) + ".meta")):
                 if asset in self.trusted or asset.resolve().is_relative_to(self.root):
                     self.trusted.add(asset)
