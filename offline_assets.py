@@ -396,7 +396,12 @@ class AssetIndex:
                         texture = self.get(key_name)
                         if texture and texture.suffix.lower() in IMAGE_SUFFIXES:
                             inline[key_name[7:]] = texture
-                style.update(fallbacks=fallbacks, breaks=breaks, inline=inline)
+                style.update(
+                    fallbacks=fallbacks,
+                    breaks=breaks,
+                    inline=inline,
+                    shaping=self.policy.shaping,
+                )
                 style.update(_measure_cache=self.measures, _style_key=key)
                 self.styles[key] = style
         self.dependencies.update(self.inputs["font", key])

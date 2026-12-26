@@ -14,6 +14,8 @@ from offline_glyphs import (
     clusters,
     font_evidence,
     shaped_line,
+    shape_policy,
+    has_complex,
     supports,
 )
 
@@ -154,6 +156,56 @@ def wrap_before(lines, lengths, c, advance, w, rules):
     lengths.append(sum(item[2] for item in tail))
 
 
+def wrap_shaped(paragraph, w, face, options, rules):
+    """Measure complete prefixes before choosing breaks, preserving shaping context."""
+    offset = 0
+    row = TextLine(
+        first_cluster=paragraph.first_cluster, first_character=paragraph.first_character
+    )
+    while offset < len(paragraph):
+        remaining = len(paragraph) - offset
+
+        def fits(n):
+            return (
+                face.getlength(
+                    "".join(c for c, *_ in paragraph[offset : offset + n]), **options
+                )
+                <= w
+            )
+
+        lo, hi = 1, min(remaining, 8)
+        while hi < remaining and fits(hi):
+            lo, hi = hi, min(remaining, hi * 2)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if fits(mid):
+                lo = mid
+            else:
+                hi = mid - 1
+        cut = offset + lo
+        if cut < len(paragraph):
+            for candidate in range(cut, offset, -1):
+                left = paragraph[candidate - 1][0]
+                right = paragraph[candidate][0]
+                if left[-1] in " \t-/\u200b" and break_strength(left, right, rules):
+                    cut = candidate
+                    break
+            while cut < len(paragraph) and (
+                paragraph[cut][0] == " "
+                or not break_strength(paragraph[cut - 1][0], paragraph[cut][0], rules)
+            ):
+                cut += 1
+        row.extend(paragraph[offset:cut])
+        while len(row) > 1 and row[-1][0] in (" ", "\t", "\u200b"):
+            row.pop()
+            row.trailing += 1
+        if cut == len(paragraph):
+            row.trailing += paragraph.trailing
+        yield row
+        row = row.following()
+        offset = cut
+
+
 def measure_lines(data, w, scale, custom, warnings, path):
     style = data.get("_preview_style", {})
     cache = style.get("_measure_cache")
@@ -175,6 +227,8 @@ def measure_lines(data, w, scale, custom, warnings, path):
         "m_wordSpacing",
         "m_characterSpacing",
         "m_enableKerning",
+        "m_isRightToLeft",
+        "m_isRightToLeftText",
     )
     values = repr(tuple(data.get(field) for field in fields))
     if len(values) > 8192:
@@ -231,6 +285,15 @@ def _measure(data, w, scale, custom, warnings, path):
     rgba = base
     palette = []
     wrap = data.get("m_enableWordWrapping", legacy.get("m_HorizontalOverflow", 0) == 0)
+    policy = shape_policy(data)
+    defer_wrap = (
+        wrap
+        and math.isfinite(w)
+        and len(value) <= 4096
+        and policy.get("enabled", True)
+        and getattr(font, "layout_engine", None) == ImageFont.Layout.RAQM
+        and has_complex(value, policy)
+    )
     lines = [TextLine()]
     lengths = [0.0]
     missing = False
@@ -422,6 +485,7 @@ def _measure(data, w, scale, custom, warnings, path):
                     )
             if (
                 wrap
+                and not defer_wrap
                 and lines[-1]
                 and lengths[-1] + advance + adjustment > w
                 and not c.isspace()
@@ -445,11 +509,39 @@ def _measure(data, w, scale, custom, warnings, path):
     if not legacy and len(lines) > 1 and not lines[-1]:
         lines.pop()
         lengths.pop()
+    if defer_wrap:
+        paragraphs = lines
+        lines = []
+        lengths = []
+        for paragraph in paragraphs:
+            shaped = shaped_line(paragraph, warnings, path, policy)
+            if shaped:
+                for row in wrap_shaped(
+                    paragraph, w, shaped[1], shaped[3], style.get("breaks", {})
+                ):
+                    lines.append(row)
+                    lengths.append(sum(x[2] for x in row))
+            else:
+                lines.append(
+                    TextLine(
+                        first_cluster=paragraph.first_cluster,
+                        first_character=paragraph.first_character,
+                    )
+                )
+                lengths.append(0.0)
+                for c, color, advance in paragraph:
+                    if lines[-1] and lengths[-1] + advance > w and not c.isspace():
+                        wrap_before(
+                            lines, lengths, c, advance, w, style.get("breaks", {})
+                        )
+                    lines[-1].append((c, color, advance))
+                    lengths[-1] += advance
+                lines[-1].trailing = paragraph.trailing
     for i, line in enumerate(lines):
-        shaped = shaped_line(line, warnings, path)
+        shaped = shaped_line(line, warnings, path, policy)
         if shaped and lengths[i] > 0:
-            text, face, _ = shaped
-            width = face.getlength(text)
+            text, face, _, options = shaped
+            width = face.getlength(text, **options)
             lines[i][:] = [
                 (g, fill, advance * width / lengths[i]) for g, fill, advance in line
             ]
@@ -786,9 +878,12 @@ def paint_text(
                     advance=round(length, 3),
                 )
             )
-        shaped = shaped_line(line)
+        options = {}
+        shaped = shaped_line(line, policy=shape_policy(data))
         if shaped:
-            run, face, fill = shaped
+            run, face, fill, options = shaped
+            if detail:
+                detail["shaping"] = {"engine": "RAQM", **options}
             line = [(Glyph(run, font=face, size=px), fill, length)]
         for c, fill, advance in line:
             if c in ("\u200b", "\u2060", "\ufeff"):
@@ -885,6 +980,7 @@ def paint_text(
                     fill=color,
                     stroke_width=round(width * actual),
                     anchor=anchor_mode,
+                    **options,
                 )
             if outline:
                 edge, extent = outline
@@ -894,6 +990,7 @@ def paint_text(
                     font=face,
                     fill=edge,
                     anchor=anchor_mode,
+                    **options,
                     stroke_width=stroke + max(1, round(extent * actual)),
                 )
             draw.text(
@@ -902,6 +999,7 @@ def paint_text(
                 font=face,
                 fill=fill,
                 anchor=anchor_mode,
+                **options,
                 stroke_width=stroke,
             )
             x += advance / ratio

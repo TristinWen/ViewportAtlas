@@ -168,33 +168,61 @@ def font_evidence(lines):
     )
 
 
-def shaped_line(line, warnings=None, path=""):
-    """Use full line RAQM shaping for a single homogeneous complex run."""
+def shape_policy(data):
+    policy = data.get("_preview_style", {}).get("shaping", {})
+    if data.get("m_isRightToLeft") or data.get("m_isRightToLeftText"):
+        policy = dict(policy, direction="rtl")
+    return policy
+
+
+def has_complex(text, policy):
+    return bool(
+        policy.get("direction") == "rtl"
+        or any(
+            unicodedata.bidirectional(c) in ("R", "AL", "AN")
+            or 0x900 <= ord(c) <= 0xEFF
+            for c in text
+        )
+    )
+
+
+def shaped_line(line, warnings=None, path="", policy=None):
+    """Use RAQM for homogeneous labels with explicit project direction where present."""
     if not line:
         return None
+    policy = policy or {}
     text = "".join(g for g, *_ in line)
-    if not any(
-        unicodedata.bidirectional(c) in ("R", "AL", "AN") or 0x0900 <= ord(c) <= 0x0EFF
-        for c in text
-    ):
+    if not has_complex(text, policy):
         return None
     glyph, fill, _ = line[0]
     face = getattr(glyph, "font", None)
-    if getattr(face, "layout_engine", None) == ImageFont.Layout.RAQM and all(
-        color == fill
-        and getattr(g, "font", None) is face
-        and not getattr(g, "missing", False)
-        and not getattr(g, "atlas", None)
-        and not getattr(g, "sprite", None)
-        and getattr(g, "shift", 0) == 0
-        for g, color, _ in line
-    ):
-        return text, face, fill
-    if warnings is not None:
-        note = (
-            path
-            + ": complex text shaping unavailable (RAQM or homogeneous font run required)"
+    enabled = policy.get("enabled", True)
+    if (
+        enabled
+        and getattr(face, "layout_engine", None) == ImageFont.Layout.RAQM
+        and all(
+            color == fill
+            and getattr(g, "font", None) is face
+            and not getattr(g, "missing", False)
+            and not getattr(g, "atlas", None)
+            and not getattr(g, "sprite", None)
+            and getattr(g, "shift", 0) == 0
+            for g, color, _ in line
         )
+    ):
+        options = {}
+        if policy.get("direction") in ("ltr", "rtl"):
+            options["direction"] = policy["direction"]
+        if policy.get("language"):
+            options["language"] = policy["language"]
+        return text, face, fill, options
+    if warnings is not None:
+        reason = (
+            "RAQM or homogeneous font run required"
+            if enabled
+            else "disabled by project policy"
+        )
+        note = f"{path}: complex text shaping unavailable ({reason})"
         if note not in warnings:
             from atlas_quality import warning
 

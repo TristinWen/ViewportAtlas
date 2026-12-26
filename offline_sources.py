@@ -55,6 +55,13 @@ class SourcePolicy:
         self.locale = str(settings.get("locale", ""))
         self.state = str(settings.get("state", ""))
         self.platform = str(settings.get("platform", "DefaultTexturePlatform"))
+        self.shaping = settings.get("textShaping", {})
+        if not isinstance(self.shaping, dict) or self.shaping.get(
+            "direction", "auto"
+        ) not in ("auto", "rtl", "ltr"):
+            raise ValueError("Invalid assets.local.json textShaping")
+        if not isinstance(self.shaping.get("language", ""), str):
+            raise ValueError("Invalid text shaping language")
         self.fonts = settings.get("fonts", [])
         self.tmp_settings = settings.get("tmpSettings")
         if self.tmp_settings is not None and not isinstance(self.tmp_settings, str):
