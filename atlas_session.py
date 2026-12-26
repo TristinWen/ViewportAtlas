@@ -76,7 +76,9 @@ def signature(file):
             paths.extend(
                 p
                 for p in base.rglob("*")
-                if p.is_file() and p.resolve().is_relative_to(base)
+                if p.is_file()
+                and p.resolve().is_relative_to(base)
+                and (base != home or p.name not in ("assets.json", "previous.json"))
             )
     return key(
         [
@@ -106,10 +108,10 @@ def watch(args):
                 )
             except Exception as e:
                 result = dict(error=str(e)[:400])
-            attempts += 1
-            known = sig
             if signature(file) != sig:
                 continue
+            attempts += 1
+            known = sig
             state = key({k: v for k, v in result.items() if k != "run"})
             if state != last:
                 print(encode(result), flush=True)

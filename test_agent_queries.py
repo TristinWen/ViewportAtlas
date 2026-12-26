@@ -51,3 +51,27 @@ class TestQueries(unittest.TestCase):
         self.assertEqual(out["failed"], 1)
         self.assertEqual(out["remaining"], 9)
         self.assertEqual(out["next"], 1)
+
+    def test_watch_emits_first_run(self):
+        import io, contextlib
+        from atlas_session import watch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = Path(__file__).resolve().parent / "examples/orbit"
+            a = Namespace(
+                config=base / "config.json",
+                command="init",
+                root=root,
+                manifest=root / "suite.json",
+                output=base / "output",
+                interval=0.2,
+                runs=1,
+            )
+            run(a)
+            a.command = "plan"
+            self.assertEqual(run(a)["frames"], 2)
+            log = io.StringIO()
+            with contextlib.redirect_stdout(log):
+                watch(a)
+            self.assertEqual(json.loads(log.getvalue())["counts"]["frames"], 2)

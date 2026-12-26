@@ -126,8 +126,6 @@ def _run(a):
         protect(a.root, file)
         protect(a.root, a.output, tree=True)
         if a.manifest is None:
-            from viewportatlas import size
-
             sizes = a.size or DEFAULT_SIZES
             for value in sizes:
                 size(value)
