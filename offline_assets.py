@@ -578,6 +578,43 @@ def prefab_text(path):
     return text
 
 
+class PrefabRecords(dict):
+    """Store one unambiguous route per (source GUID, fileID) across variants."""
+
+    def __init__(self):
+        super().__init__()
+        self.routes = {}
+
+    def register(self, address, key):
+        previous = self.routes.setdefault(address, key)
+        if previous != key:
+            self.routes[address] = None
+
+    def resolve(self, ref):
+        file_id = ref.get("fileID")
+        guid = ref.get("guid")
+        if guid and (guid, file_id) in self.routes:
+            return self.routes[guid, file_id]
+        return file_id
+
+
+def final_override(data, prop):
+    """Read back the typed result, including a later array shrink removing it."""
+    fields = re.sub(r"\.Array\.data\[(\d+)\]", r".\1", prop).split(".")
+    for i, field in enumerate(fields):
+        if isinstance(data, list):
+            if fields[i:] == ["Array", "size"]:
+                return True, len(data)
+            if not field.isdecimal() or int(field) >= len(data):
+                return False, None
+            data = data[int(field)]
+        elif isinstance(data, dict) and field in data:
+            data = data[field]
+        else:
+            return False, None
+    return True, data
+
+
 def documents(path, index, warnings, chain=(), budget=None):
     path = path.resolve()
     if not path.is_relative_to(index.root) and not any(
@@ -603,7 +640,7 @@ def documents(path, index, warnings, chain=(), budget=None):
     parts = HEADER.split(prefab_text(path))
     additions = []
     seen = set()
-    plain, instances, aliases = {}, {}, {}
+    plain, instances, aliases = PrefabRecords(), {}, {}
     for i in range(1, len(parts), 3):
         budget[0] -= 1
         if budget[0] < 0:
@@ -644,23 +681,30 @@ def documents(path, index, warnings, chain=(), budget=None):
         children = documents(src, index, warnings, chain + (path,), budget)
         changes = spec["m_Modification"]
         for patch in changes.get("m_Modifications") or []:
-            target = children.get(patch.get("target", {}).get("fileID"))
+            target = children.get(children.resolve(patch.get("target", {})))
             prop = patch.get("propertyPath", "")
             if not target or not prop or not apply_override(target[1], patch):
                 warnings.append(
                     f"{src.name}: instance {instance} ignored override {prop}"
                 )
             else:
-                target[1].setdefault("_overrides", {})[prop] = {
+                record = {
                     "instance": f"{source}#{instance}",
                     "value": patch.get("value"),
                     "reference": patch.get("objectReference"),
                 }
+                target[1].setdefault("_overrides", {})[prop] = record
+                target[1].setdefault("_overrideHistory", []).append(
+                    {"propertyPath": prop, **record}
+                )
         remove_inherited(children, changes, warnings)
         mapping = {
             key: aliases.get(instance, {}).get(key, f"{instance}/{key}")
             for key in children
         }
+        for address, file_id in children.routes.items():
+            if file_id is None or file_id in mapping:
+                plain.register(address, mapping.get(file_id))
         additions.append((changes, mapping, instance))
         for key, (kind, data) in children.items():
             if kind == "GameObject":
@@ -702,7 +746,14 @@ def documents(path, index, warnings, chain=(), budget=None):
                 for child in data.get("m_Children") or []:
                     old = child["fileID"]
                     child["fileID"] = mapping.get(old, f"{instance}/{old}")
+            for prop, record in data.get("_overrides", {}).items():
+                active, final = final_override(data, prop)
+                record.update(effective=active, final=final)
             plain[mapping[key]] = (kind, data)
     for changes, mapping, instance in additions:
         attach_added(plain, changes, mapping, instance, warnings)
+    if chain:
+        for file_id in plain:
+            if isinstance(file_id, int):
+                plain.register((source, file_id), file_id)
     return plain
