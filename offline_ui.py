@@ -541,7 +541,8 @@ class Preview:
                         path + ": custom sorting layer requires manual verification"
                     )
             bindings = self.bindings.get(obj)
-            rect = apply_layout(bindings, rect, (w, h), parent, scale)
+            rule_log = [] if trace else None
+            rect = apply_layout(bindings, rect, (w, h), parent, scale, trace=rule_log)
             rot = rect.get("m_LocalRotation", {})
             if rot.get("x") or rot.get("y"):
                 warnings.append(
@@ -603,7 +604,9 @@ class Preview:
                         box[axis] = (
                             parent[axis] - (box[axis + 2] - parent[axis + 2]) * xy[axis]
                         )
-            rect = apply_layout(bindings, rect, (w, h), parent, scale, box)
+            rect = apply_layout(
+                bindings, rect, (w, h), parent, scale, box, trace=rule_log
+            )
             height = box[3]
             layout = Layout.resolve(matrix, rect, box, h)
             left, top, rw, rh = layout.local
@@ -619,6 +622,7 @@ class Preview:
                 node["itemKey"] = self.item_key
             if trace:
                 node["trace"] = layout.trace(rect, parent, assigned, (w, h))
+                node["trace"]["rules"] = rule_log
                 node["trace"]["overrides"] = getattr(self, "override_log", {}).get(
                     obj, []
                 )
