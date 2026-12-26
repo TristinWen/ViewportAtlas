@@ -64,3 +64,19 @@ class Baseline(TestCase):
         result = self.verify(nodes=nodes[::-1], color="black")
         self.assertEqual((result["added"], result["observations"], result["appearance"]),
                          (0, 1, 1))
+
+    def test_diagram_and_dimensions(self):
+        from atlas_quality import confidence, warning
+        node = dict(path="root/item",fileID=1,rect=[-22,5,13,12],graphic="image")
+        self.verify(nodes=[node])
+        group = read(self.root / "groups.json")[0]
+        self.assertEqual((group["evidenceType"],group["edgeDistance"]),("diagram",9))
+        self.assertTrue((self.root / group["example"]).exists())
+        warnings = [warning("任意本地化文案", "font-fallback", "root/item")]
+        quality = confidence([node],warnings)
+        self.assertFalse(quality["needsReview"])
+        self.assertTrue(quality["dimensions"]["geometry"]["comparable"])
+        self.assertFalse(quality["dimensions"]["appearance"]["comparable"])
+        warnings.append(warning("任意本地化文案", "texture-unresolved", "root/item"))
+        self.assertTrue(confidence([node], warnings)["blocking"])
+        self.assertFalse(confidence([dict(node,hidden=True)],warnings)["needsReview"])

@@ -79,3 +79,11 @@ class Constraints(TestCase):
         result = minimize(lambda n: n in (3,4,8), 1, 9)
         self.assertEqual((result["failed"], result["passed"], result["exhaustive"]),(3,2,True))
         self.assertEqual(len(result["transitions"]),4)
+
+    def test_visible_ink_avoids_padded_label_warning(self):
+        label = dict(node("label",x=-10), graphic="text", inkRect=[2,2,15,10])
+        self.assertFalse(find([label]))
+        self.assertEqual(find([label],strictBounds=True)[0]["kind"],"bounds")
+        self.assertTrue(find([label],critical=["label"])[0]["critical"])
+        label["inkRect"][0] = -4
+        self.assertEqual(find([label])[0]["kind"],"bounds")
