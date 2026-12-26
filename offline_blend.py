@@ -110,3 +110,49 @@ def encode(rgb):
     import numpy as np
 
     return np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - 0.055)
+
+
+def check_contrast(node, canvas, layer, dest, source, linear, threshold):
+    """Optional contrast estimate measured on the actual painted background."""
+    if not threshold:
+        return
+    import numpy as np
+
+    left, top = dest
+    x, y, r, b = source
+    width, height = r - x, b - y
+    if min(width, height) <= 0:
+        return
+    evidence = {"threshold": threshold, "status": "review"}
+    node["contrast"] = evidence
+    # Sample the glyph cores only. Weak antialiasing at a high-contrast edge
+    # should not manufacture a low-contrast finding.
+    if width * height > 4_000_000:
+        evidence["reason"] = "region-budget"
+        return
+    fg = layer.crop(source)
+    alpha = np.asarray(fg.getchannel("A"))
+    selected = alpha >= max(32, int(alpha.max()) * 0.8)
+    if not np.any(selected):
+        evidence["reason"] = "no-glyph-core"
+        return
+    bg = canvas.crop((left, top, left + width, top + height))
+    if np.any(np.asarray(bg.getchannel("A"))[selected] < 255):
+        evidence["reason"] = "transparent-background"
+        return
+    actual = bg.copy()
+    over(actual, fg, (0, 0), (0, 0, width, height), linear)
+    decode = transfer()[1]
+    coeff = np.asarray((0.2126, 0.7152, 0.0722), dtype=np.float32)
+
+    def luminance(image):
+        return decode[np.asarray(image)[:, :, :3][selected]] @ coeff
+
+    a, c = luminance(bg), luminance(actual)
+    contrast = (np.maximum(a, c) + 0.05) / (np.minimum(a, c) + 0.05)
+    score = float(np.percentile(contrast, 10))
+    evidence.update(
+        ratioP10=round(score, 3),
+        samplePixels=len(contrast),
+        status="low" if score < threshold else "ok",
+    )

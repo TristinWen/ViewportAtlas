@@ -45,6 +45,9 @@ class SourcePolicy:
         self.state = str(settings.get("state", ""))
         self.platform = str(settings.get("platform", "DefaultTexturePlatform"))
         self.fonts = settings.get("fonts", [])
+        self.contrast = float(settings.get("minContrast", 0))
+        if self.contrast and not 1 <= self.contrast <= 21:
+            raise ValueError("minContrast must be 0 (off) or in [1,21]")
         self.breaks = settings.get("lineBreaks", {})
         if not isinstance(self.breaks, dict) or any(
             not isinstance(v, str) for v in self.breaks.values()
