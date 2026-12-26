@@ -48,3 +48,33 @@ class StyledText(unittest.TestCase):
         )
         if not features.check_feature("raqm"):
             self.assertTrue(any("RAQM" in note for note in warnings))
+
+    def test_visual_effects_keep_advance(self):
+        plain = dict(m_text="BASE", m_fontSize=20)
+        record = {}
+        normal = paint_text(plain, (128, 48), 1, None, [], "", diagnostics=record)
+        before = record["tmp"]["lineMetrics"][0]["advance"]
+        styled = plain | dict(
+            m_fontStyle=2 | 4 | 64, _preview_style={"outline": ((255, 0, 0, 255), 0.1)}
+        )
+        image = paint_text(styled, (128, 48), 1, None, [], "", diagnostics=record)
+        self.assertNotEqual(normal.tobytes(), image.tobytes())
+        self.assertEqual(before, record["tmp"]["lineMetrics"][0]["advance"])
+        self.assertTrue(record["tmp"]["lineMetrics"][0]["inkBounds"])
+        self.assertEqual(
+            record["tmp"]["paintEffects"], ["italic", "underline", "strike", "outline"]
+        )
+
+    def test_static_kerning(self):
+        from offline_atlas import Atlas
+
+        glyph = {"m_Index": 1, "m_Metrics": {"m_HorizontalAdvance": 10}}
+        atlas = Atlas(Image.new("L", (4, 4)), {65: glyph}, 10, 0, 0, pairs={(1, 1): -2})
+        data = dict(
+            m_fontSize=10,
+            m_text="AA",
+            _preview_style={"atlas": atlas},
+            m_enableKerning=True,
+        )
+        self.assertEqual(measure_lines(data, 18, 1, None, [], "")[3], [18])
+        self.assertEqual(measure_lines(data, 17, 1, None, [], "")[3], [10, 10])

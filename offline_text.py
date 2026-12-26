@@ -136,6 +136,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
         "m_parseCtrlCharacters",
         "m_wordSpacing",
         "m_characterSpacing",
+        "m_enableKerning",
     )
     values = repr(tuple(data.get(field) for field in fields))
     if len(values) > 8192:
@@ -332,8 +333,40 @@ def _measure(data, w, scale, custom, warnings, path):
             )
             if c in ("\u200b", "\u2060", "\ufeff"):
                 advance = 0
-            if wrap and lines[-1] and lengths[-1] + advance > w and not c.isspace():
+            adjustment = 0
+            if lines[-1] and data.get("m_enableKerning", False):
+                previous, prior_color, prior_advance = lines[-1][-1]
+                page = getattr(glyph, "atlas", None)
+                if page is not None and page is getattr(previous, "atlas", None):
+                    adjustment = page.kerning(previous, glyph, size)
+                elif (
+                    not page
+                    and c.isascii()
+                    and previous.isascii()
+                    and not inline
+                    and glyph.font is getattr(previous, "font", None)
+                    and previous.size == size
+                ):
+                    face = glyph.font
+                    adjustment = (
+                        (
+                            face.getlength(previous + c)
+                            - face.getlength(previous)
+                            - face.getlength(c)
+                        )
+                        * size
+                        / face.size
+                    )
+            if (
+                wrap
+                and lines[-1]
+                and lengths[-1] + advance + adjustment > w
+                and not c.isspace()
+            ):
                 wrap_before(lines, lengths, c, advance, w, style.get("breaks", {}))
+            if adjustment and lines[-1]:
+                lines[-1][-1] = (previous, prior_color, prior_advance + adjustment)
+                lengths[-1] += adjustment
             lines[-1].append((glyph, rgba, advance))
             lengths[-1] += advance
     if missing:
@@ -599,15 +632,20 @@ def paint_text(
     anchor_mode = "lm" if baseline is None else "ls"
     if baseline is not None:
         y += px * baseline
-    weight = round(px * style.get("bold", 0)) if data.get("m_fontStyle", 0) & 1 else 0
+    flags = data.get("m_fontStyle", legacy.get("m_FontStyle", 0))
+    weight = round(px * style.get("bold", 0)) if flags & 1 else 0
+    outline = style.get("outline")
     shadow = style.get("shadow")
     records = []
     ascent, descent = (
         font.getmetrics() if hasattr(font, "getmetrics") else (px * 0.8, px * 0.2)
     )
     sprites = {}
+    line_baselines = []
     for line, length in zip(lines, lengths):
         x = (l + (w - length) * ax) / ratio
+        line_start = x
+        line_baselines.append(y if baseline is not None else y + ascent / 2)
         if detail and len(records) < 64:
             base = y if baseline is not None else y + ascent / 2
             records.append(
@@ -650,11 +688,28 @@ def paint_text(
             stroke = max(
                 weight, round(actual * 0.035) if getattr(c, "heavy", False) else 0
             )
-            if (
-                atlas
-                and not shadow
-                and not stroke
-                and atlas.paint(image, c, x, baseline_y, actual, fill)
+            if flags & (4 | 64):
+                glyph_base = (
+                    baseline_y if baseline is not None else baseline_y + actual * 0.38
+                )
+                for flag, offset in ((4, 0.08), (64, -0.28)):
+                    if flags & flag:
+                        ypos = round(glyph_base + actual * offset)
+                        draw.line(
+                            (x, ypos, x + advance / ratio, ypos),
+                            fill=fill,
+                            width=max(1, round(actual * 0.055)),
+                        )
+            if atlas and atlas.paint(
+                image,
+                c,
+                x,
+                baseline_y,
+                actual,
+                fill,
+                stroke=stroke,
+                outline=outline,
+                shadow=shadow,
             ):
                 x += advance / ratio
                 continue
@@ -668,6 +723,16 @@ def paint_text(
                     stroke_width=round(width * actual),
                     anchor=anchor_mode,
                 )
+            if outline:
+                edge, extent = outline
+                draw.text(
+                    (x, baseline_y),
+                    display,
+                    font=face,
+                    fill=edge,
+                    anchor=anchor_mode,
+                    stroke_width=stroke + max(1, round(extent * actual)),
+                )
             draw.text(
                 (x, baseline_y),
                 display,
@@ -677,6 +742,25 @@ def paint_text(
                 stroke_width=stroke,
             )
             x += advance / ratio
+        if flags & 2 and line:
+            # Shear about the baseline after measuring so padding and advances
+            # remain independent of italic ink.
+            base = line_baselines[-1]
+            a = max(0, math.floor(line_start - px))
+            b = max(0, math.floor(base - px))
+            right = min(surface[0], math.ceil(line_start + length / ratio + px))
+            bottom = min(surface[1], math.ceil(base + px * 0.25))
+            if a < right and b < bottom:
+                patch = image.crop((a, b, right, bottom))
+                image.paste(
+                    patch.transform(
+                        patch.size,
+                        Image.Transform.AFFINE,
+                        (1, 0.18, -0.18 * (base - b), 0, 1, 0),
+                        resample=Image.Resampling.BILINEAR,
+                    ),
+                    (a, b),
+                )
         y += step
     if surface != size:
         image = image.resize(size, Image.Resampling.BILINEAR)
@@ -691,7 +775,38 @@ def paint_text(
             if ink
             else None
         )
+        for i, record in enumerate(records):
+            base = line_baselines[i]
+            top = max(0, round(base - 0.8 * step))
+            bottom = min(size[1], round(base + 0.2 * step))
+            bounds = (
+                image.crop((0, top, size[0], bottom)).getbbox()
+                if top < bottom
+                else None
+            )
+            record["inkBounds"] = (
+                [
+                    bounds[0] - dx,
+                    bounds[1] + top - dy,
+                    bounds[2] - bounds[0],
+                    bounds[3] - bounds[1],
+                ]
+                if bounds
+                else None
+            )
         detail["lineMetrics"] = records
+        detail["paintEffects"] = [
+            k
+            for k, flag in (
+                ("bold", flags & 1),
+                ("italic", flags & 2),
+                ("underline", flags & 4),
+                ("strike", flags & 64),
+                ("outline", outline),
+                ("shadow", shadow),
+            )
+            if flag
+        ]
         detail["lineMetricsTruncated"] = len(lines) > len(records)
     return (image, -dx, -dy) if positioned else image
 
@@ -745,6 +860,20 @@ def resolve_style(index, guid, material):
                     max(0, min(255, round(float(v.split(":")[1]) * 255)))
                     for v in face[1].split(",")
                 )
+            edge = re.search(r"_OutlineColor: \{([^}]+)\}", text)
+            if edge and number("_OutlineWidth", 0) > 0:
+                color = tuple(
+                    max(0, min(255, round(float(v.split(":")[1]) * 255)))
+                    for v in edge[1].split(",")
+                )
+                thickness = (
+                    number("_OutlineWidth", 0)
+                    * number("_GradientScale", 1)
+                    * number("_ScaleRatioA", 1)
+                    / (2 * point)
+                )
+                if len(color) == 4 and color[3] > 0:
+                    style["outline"] = color, min(0.5, thickness)
             m = re.search(r"_UnderlayColor: \{([^}]+)\}", text)
             if (
                 m

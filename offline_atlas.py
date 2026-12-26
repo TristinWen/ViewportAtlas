@@ -1,10 +1,19 @@
 """Read static multi-page TMP Alpha8 distance fields from text assets."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
 from PIL import Image
 import yaml
 from offline_assets import HEADER, LOADER
+
+
+@lru_cache(maxsize=256)
+def alpha_curve(opacity, gain, expand):
+    return [
+        round(opacity * min(1, max(0, (v / 255 - 0.5) * gain + 0.5 + expand)))
+        for v in range(256)
+    ]
 
 
 @dataclass
@@ -15,6 +24,13 @@ class Atlas:
     padding: int
     baseline: float
     pages: tuple = ()
+    pairs: dict = field(default_factory=dict)
+
+    def kerning(self, left, right, px):
+        if not self.pairs or len(left) != 1 or len(right) != 1:
+            return 0
+        key = (self.glyphs[ord(left)]["m_Index"], self.glyphs[ord(right)]["m_Index"])
+        return self.pairs.get(key, 0) * px / self.point
 
     def advance(self, c, px):
         glyph = self.glyphs.get(ord(c)) if len(c) == 1 else None
@@ -22,7 +38,9 @@ class Atlas:
             return None
         return glyph["m_Metrics"]["m_HorizontalAdvance"] * px / self.point
 
-    def paint(self, image, c, x, baseline, px, fill):
+    def paint(
+        self, image, c, x, baseline, px, fill, *, stroke=0, outline=None, shadow=None
+    ):
         glyph = self.glyphs.get(ord(c)) if len(c) == 1 else None
         if glyph is None:
             return False
@@ -50,17 +68,21 @@ class Atlas:
         )
         sdf = roi.resize(size, Image.Resampling.BILINEAR)
         gain = max(0.01, (self.padding + 1) * factor)
-        alpha = sdf.point(
-            [
-                round(fill[3] * min(1, max(0, (v / 255 - 0.5) * gain + 0.5)))
-                for v in range(256)
-            ]
-        )
-        tile = Image.new("RGBA", size, fill)
-        tile.putalpha(alpha)
         left = round(x + (metrics["m_HorizontalBearingX"] - pad) * factor)
         top = round(baseline - (metrics["m_HorizontalBearingY"] + pad) * factor)
-        image.alpha_composite(tile, (left, top))
+
+        def draw(color, width, dx=0, dy=0):
+            tile = Image.new("RGBA", size, color)
+            tile.putalpha(sdf.point(alpha_curve(color[3], gain, width)))
+            image.alpha_composite(tile, (left + round(dx), top + round(dy)))
+
+        if shadow:
+            color, width, sx, sy = shadow
+            draw(color, width * px, sx * px, sy * px)
+        if outline:
+            color, width = outline
+            draw(color, stroke + width * px)
+        draw(fill, stroke)
         return True
 
 
@@ -147,6 +169,15 @@ def load_atlas(path, warnings=None):
         point = face["m_PointSize"]
         if point <= 0:
             raise ValueError("invalid TMP point size")
+        pairs = {}
+        table = data.get("m_FontFeatureTable") or {}
+        for row in table.get("m_GlyphPairAdjustmentRecords") or []:
+            a = row.get("m_FirstAdjustmentRecord", {})
+            b = row.get("m_SecondAdjustmentRecord", {})
+            if "m_GlyphIndex" in a and "m_GlyphIndex" in b:
+                pairs[a["m_GlyphIndex"], b["m_GlyphIndex"]] = sum(
+                    r.get("m_GlyphValueRecord", {}).get("m_XAdvance", 0) for r in (a, b)
+                )
         return Atlas(
             next(page for page in pages if page),
             chars,
@@ -154,5 +185,6 @@ def load_atlas(path, warnings=None):
             data["m_AtlasPadding"],
             (face["m_AscentLine"] + face["m_DescentLine"]) / (2 * point),
             tuple(pages),
+            pairs,
         )
     return None
