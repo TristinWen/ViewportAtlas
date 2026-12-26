@@ -1,12 +1,15 @@
 """Texture sampling for simple sprites, 9-slice borders and RawImage."""
 
 import re
+
 from PIL import Image
 
 
 def cuts(length, a, b, scale):
     factor = min(scale, length / (a + b)) if a + b else scale
-    return [0, round(a * factor), length - round(b * factor), length]
+    start = round(a * factor)
+    end = round(length - b * factor)
+    return [0, start, max(start, end), length]
 
 
 def sliced(src, size, border, scale, center, tiled=False):
@@ -43,12 +46,19 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     cost = size[0] * size[1] * 4
 
     def render():
-        return texture(png, size, data, scale, warnings, path, pivot, ppu)
+        info = {}
+        image = texture(
+            png, size, data, scale, warnings, path, pivot, ppu, index.platform, info
+        )
+        index.texture_info[png] = info
+        return image
 
     if cost > limit // 2:
         return render()
     key = (
         png,
+        index.platform,
+        data.get("m_UseSpriteMesh", 0),
         size,
         data.get("m_Type", 0),
         data.get("m_Sprite", {}).get("fileID", 0),
@@ -78,8 +88,12 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     return image
 
 
-def raw_import(src, png):
-    """Honor DefaultTexturePlatform limits before sampling RawImage UVs."""
+def raw_import(src, png, platform="DefaultTexturePlatform", info=None):
+    """Honor a platform override only when it is explicitly enabled."""
+    info = {} if info is None else info
+    info.update(
+        sourceSize=src.size, importedSize=src.size, platform="DefaultTexturePlatform"
+    )
     meta = png.with_name(png.name + ".meta")
     if not meta.is_file() or meta.is_symlink():
         return src, Image.Resampling.BILINEAR
@@ -91,6 +105,19 @@ def raw_import(src, png):
         if re.search(r"(?m)^ +filterMode: *0 *$", importer)
         else Image.Resampling.BILINEAR
     )
+
+    def wrap(key):
+        value = re.search(r"(?m)^ +" + key + r": *([0-3]) *$", importer)
+        return int(value[1]) if value else None
+
+    common = wrap("wrapMode")
+    u, v = wrap("wrapU"), wrap("wrapV")
+    if u is not None or v is not None or common is not None:
+        info["wrap"] = (
+            common or 0 if u is None else u,
+            common or 0 if v is None else v,
+        )
+    info["filter"] = "point" if mode == Image.Resampling.NEAREST else "bilinear"
     settings = re.split(
         r"(?m)^ +-[ ]+serializedVersion:", text.partition("platformSettings:")[2]
     )
@@ -102,6 +129,15 @@ def raw_import(src, png):
         ),
         importer,
     )
+    for entry in settings:
+        if re.search(
+            r"(?m)^ +buildTarget: *" + re.escape(platform) + r" *$", entry
+        ) and re.search(r"(?m)^ +overridden: *1 *$", entry):
+            default = entry
+            info["platform"] = platform
+            break
+    if re.search(r"(?m)^ +textureCompression: *[1-9]", default):
+        info["compression"] = "uncompressed approximation"
     match = re.search(r"(?m)^ +maxTextureSize: *(\d+) *$", default)
     if match and 0 < int(match[1]) < max(src.size):
         scale = int(match[1]) / max(src.size)
@@ -113,34 +149,77 @@ def raw_import(src, png):
             )
         else:
             src = src.resize(dims, Image.Resampling.BILINEAR)
+    info["importedSize"] = src.size
     return src, mode
 
 
-def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=100):
+def texture(
+    png,
+    size,
+    data,
+    scale,
+    warnings,
+    path,
+    pivot=None,
+    reference_ppu=100,
+    platform="DefaultTexturePlatform",
+    info=None,
+):
+    info = {} if info is None else info
     with Image.open(png) as original:
         if original.width * original.height > 32000000:
             raise ValueError("Texture exceeds pixel budget")
         src = original.convert("RGBA")
+    info.update(sourceSize=src.size, importedSize=src.size)
+    original_size = src.size
     mode = data.get("m_Type", 0)
     file_id = data.get("m_Sprite", {}).get("fileID", 0)
     region_border = None
-    if mode in (1, 2) or file_id not in (0, 21300000):
+    mesh = data.get("m_UseSpriteMesh") and not mode
+    if mesh or mode in (1, 2) or file_id not in (0, 21300000):
         metadata = png.with_name(png.name + ".meta")
         meta = (
             metadata.read_text("utf-8-sig")
-            if metadata.is_file() and not metadata.is_symlink()
+            if metadata.is_file()
+            and not metadata.is_symlink()
+            and metadata.stat().st_size <= 8_000_000
             else ""
         )
+        if file_id not in (0, 21300000) and "spriteSheet:" not in meta:
+            warnings.append(
+                path
+                + f": no sprite sheet metadata for fileID={file_id}; using full texture"
+            )
         if file_id not in (0, 21300000) and "spriteSheet:" in meta:
-            src, region_border = sprite_region(src, meta, file_id)
+            src, region_border = sprite_region(src, meta, file_id, info)
             if not src:
-                warnings.append(path + ": unresolved sprite region")
+                warnings.append(
+                    path
+                    + f": unresolved sprite region fileID={file_id}, candidates={info.get('spriteCandidates', [])}"
+                )
                 return Image.new("RGBA", size)
+    if mesh:
+        outline = info.pop("_outline", None)
+        if not outline and "spriteSheet:" in meta and file_id in (0, 21300000):
+            import yaml
+
+            outline = (
+                yaml.safe_load(meta).get("TextureImporter", {}).get("spriteSheet") or {}
+            ).get("outline")
+        if not outline or not mesh_clip(src, outline):
+            warnings.append(
+                path + ": sprite mesh unavailable, rectangular approximation"
+            )
+            info["geometry"] = "rectangle approximation"
+        else:
+            info["geometry"] = "sprite outline"
+    else:
+        info.pop("_outline", None)
     if "m_Texture" in data:
-        src, filter_mode = raw_import(src, png)
+        src, filter_mode = raw_import(src, png, platform, info)
         uv = data["m_UVRect"]
         x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
-        if 0 <= x < x + w <= 1 and 0 <= y < y + h <= 1:
+        if "wrap" not in info and 0 <= x < x + w <= 1 and 0 <= y < y + h <= 1:
             return src.resize(
                 size,
                 resample=filter_mode,
@@ -151,7 +230,14 @@ def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=10
                     (1 - y) * src.height,
                 ),
             )
-        return sample_uv(src, size, uv)
+        return sample_uv(src, size, uv, info.get("wrap", (0, 0)), filter_mode)
+    # Sprite rectangles reference the unscaled source. Apply the texture
+    # limit after selecting the region and maintain logical border widths.
+    before = src.size
+    src, filter_mode = raw_import(src, png, platform, info)
+    if original_size != before:
+        info["sheetSize"] = original_size
+    reduction = src.width / before[0]
     if mode in (1, 2):
         spec = re.search(r"spriteBorder: *\{([^}]+)", meta)
         if spec or region_border or mode == 2:
@@ -164,15 +250,15 @@ def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=10
             factor = (
                 scale
                 * reference_ppu
-                / (float(ppu[1]) if ppu else 100)
+                / (max(0.01, float(ppu[1])) if ppu else 100)
                 / max(0.01, data.get("m_PixelsPerUnitMultiplier", 1))
             )
             if mode == 2 or any(border):
                 return sliced(
                     src,
                     size,
-                    border,
-                    factor,
+                    [n * reduction for n in border],
+                    factor / reduction,
                     data.get("m_FillCenter", 1),
                     tiled=mode == 2,
                 )
@@ -191,20 +277,23 @@ def texture(png, size, data, scale, warnings, path, pivot=None, reference_ppu=10
             ),
         )
         return dest
-    return src.resize(size, Image.Resampling.BILINEAR)
+    return src.resize(size, filter_mode)
 
 
-def sprite_region(src, meta, file_id):
+def sprite_region(src, meta, file_id, info=None):
+    info = {} if info is None else info
     import yaml
 
     importer = yaml.safe_load(meta)["TextureImporter"]
-    sheet = importer["spriteSheet"]
+    sheet = importer.get("spriteSheet") or {}
     names = sheet.get("nameFileIdTable") or {}
     for item in importer.get("internalIDToNameTable") or []:
         names[item["second"]] = item["first"].get(213)
     for sprite in sheet.get("sprites") or []:
         if (sprite.get("internalID") or names.get(sprite["name"])) != file_id:
             continue
+        info["sprite"] = sprite.get("name", "")
+        info["_outline"] = sprite.get("outline")
         rect = sprite["rect"]
         x, y, w, h = [round(rect[k]) for k in ("x", "y", "width", "height")]
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > src.width or y + h > src.height:
@@ -212,20 +301,85 @@ def sprite_region(src, meta, file_id):
         return src.crop((x, src.height - y - h, x + w, src.height - y)), [
             sprite.get("border", {}).get(k, 0) for k in "xyzw"
         ]
+    info["spriteCandidates"] = [
+        x.get("name", "") for x in (sheet.get("sprites") or [])[:5]
+    ]
     return None, None
 
 
-def sample_uv(src, size, uv):
+def mesh_clip(image, outline):
+    """Unity sprite importer outlines are centered and y-up."""
+    from PIL import ImageChops, ImageDraw
+
+    mask = Image.new("L", image.size)
+    draw = ImageDraw.Draw(mask)
+    found = False
+    for polygon in outline:
+        if not isinstance(polygon, list) or not 3 <= len(polygon) <= 65536:
+            continue
+        vertices = [
+            (image.width / 2 + v["x"], image.height / 2 - v["y"]) for v in polygon
+        ]
+        draw.polygon(vertices, fill=255)
+        found = True
+    if found:
+        image.putalpha(ImageChops.multiply(image.getchannel("A"), mask))
+    return found
+
+
+def sample_uv(src, size, uv, wrap=(0, 0), mode=Image.Resampling.NEAREST):
+    """Address each tap independently across repeat, clamp and mirror seams."""
     import numpy as np
 
     x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
-    u = (((np.arange(size[0]) + 0.5) / size[0] * w + x) % 1 * src.width).astype(
-        int
-    ) % src.width
-    v = (
-        ((np.arange(size[1]) + 0.5) / size[1] * h + 1 - y - h) % 1 * src.height
-    ).astype(int) % src.height
-    return Image.fromarray(np.asarray(src)[v[:, None], u])
+    if not np.isfinite([x, y, w, h]).all() or max(abs(n) for n in (x, y, w, h)) > 1e8:
+        raise ValueError("Invalid texture coordinates")
+    if (x, y, w, h) == (0, 0, 1, 1) and size == src.size:
+        return src.copy()
+
+    def address(i, n, policy):
+        if policy == 1:
+            return np.clip(i, 0, n - 1)
+        if policy == 2:
+            pos = i % (2 * n)
+            return np.minimum(pos, 2 * n - 1 - pos)
+        if policy == 3:
+            return np.clip(np.where(i < 0, -i - 1, i), 0, n - 1)
+        return i % n
+
+    u = ((np.arange(size[0]) + 0.5) / size[0] * w + x) * src.width
+    v = ((np.arange(size[1]) + 0.5) / size[1] * h + 1 - y - h) * src.height
+    pixels = np.asarray(src)
+    if mode == Image.Resampling.NEAREST:
+        a = address(np.floor(u).astype(np.int64), src.width, wrap[0])
+        b = address(np.floor(v).astype(np.int64), src.height, wrap[1])
+        return Image.fromarray(pixels[b[:, None], a])
+
+    def taps(coords, n, policy):
+        coords = coords - 0.5
+        lower = np.floor(coords).astype(np.int64)
+        return (
+            address(lower, n, policy),
+            address(lower + 1, n, policy),
+            (coords - lower).astype(np.float32),
+        )
+
+    a, b, wx = taps(u, src.width, wrap[0])
+    c, d, wy = taps(v, src.height, wrap[1])
+    stride = max(1, 131072 // size[0])
+    out = np.empty((size[1], size[0], *pixels.shape[2:]), dtype=np.uint8)
+    if pixels.ndim == 3:
+        wx = wx[:, None]
+        wy = wy[:, None]
+    for start in range(0, size[1], stride):
+        part = slice(start, start + stride)
+        top = pixels[c[part, None], a] * (1 - wx) + pixels[c[part, None], b] * wx
+        lower = pixels[d[part, None], a] * (1 - wx) + pixels[d[part, None], b] * wx
+        frac = wy[part, None]
+        out[part] = np.clip(top * (1 - frac) + lower * frac + 0.5, 0, 255).astype(
+            np.uint8
+        )
+    return Image.fromarray(out)
 
 
 def fill_image(layer, data):
