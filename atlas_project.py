@@ -506,8 +506,14 @@ def main():
         answer = run(args)
         if getattr(args, "blocked", None):
             answer["blocked"] = args.blocked
+        if isinstance(answer, dict):
+            answer.setdefault("schemaVersion", 2)
         print(encode(answer))
         if getattr(args, "blocked", None):
             raise SystemExit(2)
     except Exception as e:
-        parser.exit(1, json.dumps(dict(error=str(e)[:900])) + "\n")
+        parser.exit(
+            1,
+            json.dumps(dict(schemaVersion=2, error=str(e)[:900], code=type(e).__name__))
+            + "\n",
+        )

@@ -619,6 +619,7 @@ class Preview:
                 fileID=str(obj),
                 rect=region,
                 stableId=_identity(scope, go.get("_origin", str(obj))),
+                sourceId=go.get("_origin", str(obj)),
             )
             if getattr(self, "item_key", None) is not None:
                 node["itemKey"] = self.item_key

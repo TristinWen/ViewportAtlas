@@ -48,7 +48,8 @@ def inspect_nodes(output, a, state):
 
     def identity(n):
         return str(
-            n.get("nodeId")
+            n.get("stableId")
+            or n.get("nodeId")
             or key([a.case, n.get("fileID"), n.get("instanceKey"), n["path"]])[:12]
         )
 
@@ -199,7 +200,9 @@ def focus(out, a, stats=None):
                         "other",
                         "expected",
                         "actual",
-                        "cause",
+                        "firstAffectedAncestor",
+                        "affectedDescendants",
+                        "riskReason",
                     )
                     if k in r
                 }
