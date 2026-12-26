@@ -1,0 +1,66 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from PIL import Image
+
+from atlas_checks import review, save, digest, read
+from atlas_baseline import manage
+
+
+class Baseline(TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def verify(self, cases="A", options=None, mode="auto", geometry=False, project="p",
+               nodes=None, color="white", environment=None):
+        if nodes is None:
+            nodes = [dict(path="a", fileID=1, rect=[-8, 0, 16, 16], graphic="image")]
+        rows = []
+        for case in cases:
+            folder = self.root / case / "50x50"
+            folder.mkdir(parents=True, exist_ok=True)
+            save(folder / "offline.json", dict(nodes=nodes, warnings=[]))
+            outputs = [digest(folder / "offline.json")]
+            if not geometry:
+                Image.new("RGB", (50, 50), color).save(folder / "offline.png")
+                outputs.insert(0, digest(folder / "offline.png"))
+            save(folder / "offline.stamp", dict(outputs=outputs))
+            rows.append(dict(case=case, width=50, height=50, projectId=project,
+                             conditions=environment, geometryOnly=geometry))
+        save(self.root / "suite.json", rows)
+        return review(self.root, options or {}, True, mode=mode)
+
+    def test_partial_recheck_keeps_untested(self):
+        self.verify("AB")
+        self.assertEqual(self.verify()["untested"], 1)
+        self.assertEqual(self.verify("AB")["added"], 0)
+        self.assertEqual(self.verify(project="q")["newScopes"], 1)
+        self.assertEqual(manage(self.root, "status")["approved"], 3)
+        self.assertEqual(self.verify(geometry=True)["newScopes"], 1)
+        self.assertEqual(read(self.root / "coverage.json")["cases"][0]["pixels"], "pending")
+
+    def test_freeze_and_change_reasons(self):
+        self.verify()
+        manage(self.root, "freeze")
+        base = dict(path="a", fileID=1, rect=[0, 0, 16, 16], graphic="image")
+        self.assertEqual(self.verify(nodes=[])["deleted"], 1)
+        self.assertEqual(self.verify(nodes=[dict(base, hidden=True)])["hidden"], 1)
+        self.assertEqual(self.verify(options={"ignore": ["a"]})["ignored"], 1)
+        self.assertEqual(self.verify(environment={"font": "other"})["rebaseline"], 1)
+        self.assertEqual(self.verify(nodes=[base])["resolved"], 1)
+        manage(self.root, "accept")
+        manage(self.root, "unfreeze")
+        self.assertEqual(self.verify(mode="compare")["added"], 1)
+        self.assertEqual(self.verify()["added"], 1)
+        self.assertEqual(manage(self.root, "reset")["approved"], 0)
+
+    def test_keyed_repeat_and_non_rule_changes(self):
+        nodes = [dict(path="List/row", fileID="X", itemKey=n, rect=[-8, n*16, 16, 16],
+                      graphic="text", textHash=str(n)) for n in range(2)]
+        self.assertEqual(self.verify(nodes=nodes)["groups"], 2)
+        nodes[0].update(textHash="abc", path="List/row-new")
+        result = self.verify(nodes=nodes[::-1], color="black")
+        self.assertEqual((result["added"], result["observations"], result["appearance"]),
+                         (0, 1, 1))
