@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
+from offline_geometry import effective_visibility
 from offline_blend import linear_project, over
 from offline_effects import OUTLINE, SHADOW, effect_layers, rect_clip
 from offline_controls import slider, tint, scrollbar, caption
@@ -101,6 +102,7 @@ class Preview:
         self.scrolls = {}
         self.scroll_axes = {}
         self.blocked = set()
+        self.no_raycast = set()
         self.scroll_positions = {}
         self.controls = {}
         self.components = {}
@@ -124,9 +126,9 @@ class Preview:
                 self.canvases[data["m_GameObject"]["fileID"]] = data
             elif kind == "CanvasGroup":
                 if data.get("m_Enabled", 1):
-                    if not data.get("m_Interactable", 1) or not data.get(
-                        "m_BlocksRaycasts", 1
-                    ):
+                    if not data.get("m_BlocksRaycasts", 1):
+                        self.no_raycast.add(data["m_GameObject"]["fileID"])
+                    if not data.get("m_Interactable", 1):
                         self.blocked.add(data["m_GameObject"]["fileID"])
                     self.opacity[data["m_GameObject"]["fileID"]] = (
                         data.get("m_Alpha", 1),
@@ -554,7 +556,7 @@ class Preview:
             matrix,
             order,
             scroll=(False, False),
-            blocked=False,
+            blocked=(False, False),
             stencil_bounds=None,
         ):
             obj = rect["m_GameObject"]["fileID"]
@@ -651,6 +653,7 @@ class Preview:
                         else "vertical"
                     )
                 )
+            graphics = []
             if obj in self.texts or self.images.get(obj):
                 node["graphic"] = "text" if obj in self.texts else "image"
                 graphics = [self.texts[obj]] if obj in self.texts else self.images[obj]
@@ -689,22 +692,23 @@ class Preview:
                 ]
             group_alpha, ignore = self.opacity.get(obj, (1, False))
             alpha = group_alpha if ignore else inherited * group_alpha
-            blocked = (blocked and not ignore) or obj in self.blocked
-            if (
-                obj in self.controls
-                and not blocked
-                and not self.controls[obj].get("_disabled")
-                and node.get("graphic")
-                and any(g.get("m_RaycastTarget", 1) for g in graphics)
-            ):
-                node["interactive"] = True
-            if alpha <= 0 or (
-                node.get("graphic") == "image"
-                and all(
-                    g["m_Color"]["a"] <= 0 and not g.get("_material")
-                    for g in self.images[obj]
-                )
-            ):
+            blocked = (
+                (blocked[0] and not ignore) or obj in self.blocked,
+                (blocked[1] and not ignore) or obj in self.no_raycast,
+            )
+            visibility = effective_visibility(
+                graphics,
+                node.get("clip", (0, 0, w, h)),
+                region,
+                alpha,
+                not self.elements.get(obj, {}).get("m_IgnoreLayout"),
+                self.stencils.get(obj, True),
+                not blocked[0],
+                not blocked[1],
+                self.controls.get(obj),
+            )
+            node.update(visibility.fields(), alpha=alpha)
+            if graphics and not visibility.drawn:
                 node["hidden"] = True
             stencil = None
 
@@ -746,7 +750,7 @@ class Preview:
                 composite(layer, x, y, clip, masks, graphic.get("m_Maskable", 1), order)
 
             for graphic in self.images[obj]:
-                if min(rw, rh) <= 0:
+                if not graphic.get("_visible", True) or min(rw, rh) <= 0:
                     continue
                 if rw * rh > 32000000:
                     raise ValueError("Image exceeds pixel budget")
@@ -828,7 +832,7 @@ class Preview:
                 if graphic.get("m_Type") == 3:
                     layer = fill_image(layer, graphic)
                 emit(layer, left, top, graphic)
-            if obj in self.texts and min(rw, rh) > 0:
+            if obj in self.texts and label.get("_visible", True) and min(rw, rh) > 0:
                 if rw * rh > 32000000:
                     raise ValueError("Text exceeds pixel budget")
                 layer, dx, dy = paint_text(
