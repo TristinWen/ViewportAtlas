@@ -625,7 +625,12 @@ def documents(path, index, warnings, chain=(), budget=None):
     if path in chain or len(chain) >= 16:
         raise ValueError("Cyclic or excessively deep prefab hierarchy")
     if budget is None:
-        budget = [50000]
+        budget = [50000, 64_000_000, 100000]
+    if len(budget) < 3:
+        budget.extend([64_000_000, 100000])
+    budget[1] -= path.stat().st_size
+    if budget[1] < 0:
+        raise ValueError(f"{path.name}: cumulative prefab byte budget exceeded")
     meta = path.with_name(path.name + ".meta")
     source = (
         path.relative_to(index.root).as_posix()
@@ -637,7 +642,10 @@ def documents(path, index, warnings, chain=(), budget=None):
             match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", handle.read(512))
         if match:
             source = match[1].decode()
-    parts = HEADER.split(prefab_text(path))
+    text = prefab_text(path)
+    if text.count("--- !u!") > budget[0]:
+        raise ValueError("Prefab expansion exceeds object budget")
+    parts = HEADER.split(text)
     additions = []
     seen = set()
     plain, instances, aliases = PrefabRecords(), {}, {}
@@ -650,7 +658,18 @@ def documents(path, index, warnings, chain=(), budget=None):
             raise ValueError(f"{path.name}: duplicate prefab fileID {key}")
         seen.add(key)
         try:
-            ((kind, data),) = index.parse_block(parts[i + 2]).items()
+            block = parts[i + 2]
+            if any(ch in block for ch in ("&", "*")) and re.search(
+                r"(?:^|:\s|[\[, ]\s*)[&*]\w+", block
+            ):
+                # Unity references use fileID, never YAML aliases. Check tokens to
+                # avoid rejecting quoted strings containing literal ampersands.
+                if any(
+                    isinstance(token, (yaml.tokens.AliasToken, yaml.tokens.AnchorToken))
+                    for token in yaml.scan(block, Loader=LOADER)
+                ):
+                    raise ValueError("Unexpected YAML alias")
+            ((kind, data),) = index.parse_block(block).items()
             if not isinstance(data, dict):
                 raise ValueError
         except (
@@ -663,13 +682,45 @@ def documents(path, index, warnings, chain=(), budget=None):
             raise ValueError(
                 f"{path.name}: malformed Unity YAML at fileID {key}"
             ) from exc
+        data.pop("_overrides", None)
+        data.pop("_overrideHistory", None)
         if parts[i + 1]:
+            if not all(
+                isinstance(data.get(field), dict)
+                and type(data[field].get("fileID")) is int
+                for field in ("m_PrefabInstance", "m_CorrespondingSourceObject")
+            ):
+                raise ValueError(
+                    f"{path.name}: invalid stripped reference at fileID {key}"
+                )
             aliases.setdefault(data["m_PrefabInstance"]["fileID"], {})[
                 data["m_CorrespondingSourceObject"]["fileID"]
             ] = key
         elif kind == "PrefabInstance":
+            mods = data.get("m_Modification")
+            if not isinstance(data.get("m_SourcePrefab"), dict) or not isinstance(
+                mods, dict
+            ):
+                raise ValueError(f"{path.name}: malformed PrefabInstance {key}")
+            rows = mods.get("m_Modifications") or []
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict)
+                or not isinstance(row.get("target"), dict)
+                or not isinstance(row.get("propertyPath"), str)
+                for row in rows
+            ):
+                raise ValueError(
+                    f"{path.name}: malformed overrides in PrefabInstance {key}"
+                )
+            budget[2] -= len(rows)
+            if budget[2] < 0:
+                raise ValueError(f"{path.name}: prefab override budget exceeded")
             instances[key] = data
         else:
+            if kind == "Prefab" and (data.get("m_ParentPrefab") or {}).get("fileID"):
+                raise ValueError(
+                    f"{path.name}: legacy linked Prefab requires Force Text migration"
+                )
             if kind == "GameObject":
                 data["_origin"] = f"{source}#{key}"
             plain[key] = (kind, data)
@@ -741,7 +792,9 @@ def documents(path, index, warnings, chain=(), budget=None):
                     if old:
                         data[field]["fileID"] = mapping.get(old, f"{instance}/{old}")
                     elif field == "m_Father":
-                        data[field]["fileID"] = changes["m_TransformParent"]["fileID"]
+                        data[field]["fileID"] = (
+                            changes.get("m_TransformParent") or {}
+                        ).get("fileID", 0)
             if kind == "RectTransform":
                 for child in data.get("m_Children") or []:
                     old = child["fileID"]
