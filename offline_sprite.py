@@ -56,9 +56,15 @@ def decoder_support():
     }
 
 
-def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
+def sampled_texture(
+    index, png, size, data, scale, warnings, path, pivot, ppu, window=None
+):
     """Cache pre-tint raster samples per request. Callers may mutate returned layers."""
-    cost = size[0] * size[1] * 4
+    cost = (
+        size[0] * size[1] * 4
+        if not window
+        else (window[2] - window[0]) * (window[3] - window[1]) * 4
+    )
     packed = None
     source = png
     if "m_Sprite" in data and png.suffix.lower() == ".asset":
@@ -105,6 +111,7 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
                 index.platform,
                 info,
                 packed,
+                window,
             )
         except PackedSpriteError as error:
             info = {"unresolved": str(error)}
@@ -158,6 +165,7 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     key = (
         png,
         index.platform,
+        window,
         data.get("m_UseSpriteMesh", 0),
         size,
         data.get("m_Type", 0),
@@ -322,6 +330,7 @@ def texture(
     platform="DefaultTexturePlatform",
     info=None,
     packed=None,
+    window=None,
 ):
     info = {} if info is None else info
     with Image.open(png) as original:
@@ -413,7 +422,7 @@ def texture(
                     (1 - y) * src.height,
                 ),
             )
-        return sample_uv(src, size, uv, info.get("wrap", (0, 0)), filter_mode)
+        return sample_uv(src, size, uv, info.get("wrap", (0, 0)), filter_mode, window)
     # Sprite rectangles reference the unscaled source. Apply the texture
     # limit after selecting the region and maintain logical border widths.
     before = src.size
@@ -820,7 +829,7 @@ def mesh_clip(image, outline):
     return found
 
 
-def sample_uv(src, size, uv, wrap=(0, 0), mode=Image.Resampling.NEAREST):
+def sample_uv(src, size, uv, wrap=(0, 0), mode=Image.Resampling.NEAREST, window=None):
     """Address each tap independently across repeat, clamp and mirror seams."""
     import numpy as np
 
@@ -828,7 +837,7 @@ def sample_uv(src, size, uv, wrap=(0, 0), mode=Image.Resampling.NEAREST):
     if not np.isfinite([x, y, w, h]).all() or max(abs(n) for n in (x, y, w, h)) > 1e8:
         raise ValueError("Invalid texture coordinates")
     if (x, y, w, h) == (0, 0, 1, 1) and size == src.size:
-        return src.copy()
+        return src.crop(window) if window else src.copy()
 
     def address(i, n, policy):
         if policy == 1:
@@ -842,6 +851,10 @@ def sample_uv(src, size, uv, wrap=(0, 0), mode=Image.Resampling.NEAREST):
 
     u = ((np.arange(size[0]) + 0.5) / size[0] * w + x) * src.width
     v = ((np.arange(size[1]) + 0.5) / size[1] * h + 1 - y - h) * src.height
+    if window:
+        l, t, r, b = window
+        u, v = u[l:r], v[t:b]
+        size = len(u), len(v)
     pixels = np.asarray(src)
     if mode == Image.Resampling.NEAREST:
         a = address(np.floor(u).astype(np.int64), src.width, wrap[0])
@@ -866,8 +879,16 @@ def sample_uv(src, size, uv, wrap=(0, 0), mode=Image.Resampling.NEAREST):
         wy = wy[:, None]
     for start in range(0, size[1], stride):
         part = slice(start, start + stride)
-        top = pixels[c[part, None], a] * (1 - wx) + pixels[c[part, None], b] * wx
-        lower = pixels[d[part, None], a] * (1 - wx) + pixels[d[part, None], b] * wx
+        # Upscaled or repeating textures share most horizontal tap pairs.
+        # Interpolate a row once within a bounded tile, without changing
+        # coordinate precision, sampling at seams, or rounding to 8 bits early.
+        indexes = np.concatenate((c[part], d[part]))
+        unique, inverse = np.unique(indexes, return_inverse=True)
+        row = unique[:, None]
+        merged = pixels[row, a] * (1 - wx) + pixels[row, b] * wx
+        split = len(indexes) // 2
+        top = merged[inverse[:split]]
+        lower = merged[inverse[split:]]
         frac = wy[part, None]
         out[part] = np.clip(top * (1 - frac) + lower * frac + 0.5, 0, 255).astype(
             np.uint8

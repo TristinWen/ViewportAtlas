@@ -926,8 +926,28 @@ class Preview:
                 if rw * rh > 32000000:
                     raise ValueError("Image exceeds pixel budget")
 
+                window = None
+                if (
+                    "m_Texture" in graphic
+                    and "m_Sprite" not in graphic
+                    and "m_UVRect" in graphic
+                    and matrix == IDENTITY
+                    and obj not in self.stencils
+                    and not self.effects.get(obj)
+                    and not graphic.get("_material")
+                    and not graphic.get("m_Type")
+                ):
+                    l, t, r, b = (
+                        max(0, -left),
+                        max(0, -top),
+                        min(rw, w - left),
+                        min(rh, h - top),
+                    )
+                    if r > l and b > t and (r - l) * (b - t) < rw * rh:
+                        window = (l, t, r, b)
+
                 def sample(source):
-                    return sampled_texture(
+                    pixels = sampled_texture(
                         self.index,
                         source,
                         (rw, rh),
@@ -937,7 +957,11 @@ class Preview:
                         path,
                         rect["m_Pivot"],
                         scale_info["referencePixelsPerUnit"],
+                        window,
                     )
+                    if window and pixels.size == (rw, rh):
+                        pixels = pixels.crop(window)
+                    return pixels
 
                 ref = graphic.get("m_Sprite", graphic.get("m_Texture", {}))
                 color = tuple(
@@ -970,7 +994,7 @@ class Preview:
                     if color == (255, 255, 255, 255):
                         return pixels
                     return ImageChops.multiply(
-                        pixels, Image.new("RGBA", (rw, rh), color)
+                        pixels, Image.new("RGBA", pixels.size, color)
                     )
 
                 layer = None
@@ -1016,7 +1040,10 @@ class Preview:
                     layer = material.apply(layer)
                 if graphic.get("m_Type") == 3:
                     layer = fill_image(layer, graphic)
-                emit(layer, left, top, graphic)
+                if window and layer.size != (rw, rh):
+                    emit(layer, left + window[0], top + window[1], graphic)
+                else:
+                    emit(layer, left, top, graphic)
             if (
                 canvas_enabled
                 and obj in self.texts
