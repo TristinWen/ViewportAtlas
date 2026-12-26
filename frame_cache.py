@@ -1,6 +1,9 @@
 """Content validated, per-backend suite artifacts. No pickle or project writes."""
 
-import hashlib, json
+import hashlib, json, os, platform, time
+from collections import Counter
+from PIL import __version__ as pillow, features
+from importlib.metadata import version
 from pathlib import Path
 from project_rules import save
 
@@ -38,27 +41,60 @@ class FrameCache:
         self.quality = {}
         self.hits = dict(offline=0, unity=0, compare=0)
         here = Path(__file__).parent
-        code = (
-            [
-                p
-                for p in here.glob("*.py")
-                if not p.name.startswith("test_")
-                and p.name
-                not in {"atlas_checks.py", "atlas_project.py", "atlas_relations.py"}
-            ]
-            + list(here.glob("*.cs.txt"))
-            + list((here / "adapters/ugui").glob("*.cs.txt"))
+        self.reasons = Counter()
+        self.first_miss = {}
+        self.bytes_read = 0
+        self.hash_seconds = 0
+        self.quality_code = self.digest(here / "atlas_quality.py")
+        self.proofs = {}
+        self.dependents = {}
+        self.project = key(os.path.normcase(str(self.root)))[:20]
+        self.environment = dict(
+            platform=platform.system(),
+            pillow=pillow,
+            numpy=version("numpy"),
+            fontEngine=features.version("freetype2"),
+            raqm=features.version("raqm"),
         )
-        code.extend(
-            [
-                index.rules.path,
-                index.rules.home / "candidates.json",
-                here / "adapters/__init__.py",
-            ]
+        common = [
+            here / x
+            for x in (
+                "composition_plan.py",
+                "atlas_devices.py",
+                "atlas_scenarios.py",
+                "frame_cache.py",
+            )
+        ]
+        offline = [
+            *here.glob("offline_*.py"),
+            index.rules.path,
+            index.rules.home / "candidates.json",
+            index.rules.home / "assets.local.json",
+            here / "project_rules.py",
+            here / "layout_rules.py",
+        ]
+        live = [
+            *here.glob("*.cs.txt"),
+            *(here / "adapters/ugui").glob("*.cs.txt"),
+            here / "adapters/__init__.py",
+            here / "native_batch.py",
+            here / "unity_capture.py",
+        ]
+
+        def fingerprint(files, env):
+            return key(
+                [self.project, env, [(f.name, self.digest(f)) for f in sorted(files)]]
+            )
+
+        self.engines = dict(
+            offline=fingerprint(common + offline, self.environment),
+            unity=fingerprint(
+                common + live,
+                [platform.system(), os.getenv("VIEWPORTATLAS_EDITOR_SIGNATURE", "")],
+            ),
+            compare=fingerprint([here / "compare_ui.py"], [pillow, version("numpy")]),
         )
-        self.version = key(
-            [str(self.root), [(p.name, self.digest(p)) for p in sorted(code)]]
-        )
+        self.version = self.project
         self.packages = {}
         for f in (self.root / "Packages").glob("*/package.json"):
             if f.resolve().is_relative_to(self.root):
@@ -66,11 +102,17 @@ class FrameCache:
 
     def digest(self, path):
         if path not in self.hashes:
-            self.hashes[path] = (
-                hashlib.sha256(path.read_bytes()).hexdigest()
-                if path.is_file()
-                else None
-            )
+            start = time.perf_counter()
+            if path.is_file():
+                h = hashlib.sha256()
+                with path.open("rb") as f:
+                    for block in iter(lambda: f.read(262144), b""):
+                        h.update(block)
+                        self.bytes_read += len(block)
+                self.hashes[path] = h.hexdigest()
+            else:
+                self.hashes[path] = None
+            self.hash_seconds += time.perf_counter() - start
         return self.hashes[path]
 
     def files(self, folder, kind):
@@ -81,33 +123,57 @@ class FrameCache:
         )
         return [folder / name for name in names]
 
+    def record(self, folder, kind, stamp):
+        frame = (folder.parent.name, folder.name)
+        if kind == "offline":
+            self.proofs[frame] = stamp["outputs"]
+        for rel in stamp["inputs"]:
+            self.dependents.setdefault(rel, set()).add("/".join(frame))
+
     def hit(self, folder, kind, signature):
-        if self.force:
+        def miss(reason, detail=None):
+            self.reasons[kind + "." + reason] += 1
+            self.first_miss.setdefault(
+                kind, [folder.parent.name, folder.name, reason, detail]
+            )
             return False
+
+        if self.force:
+            return miss("forced")
         try:
             stamp = json.loads((folder / (kind + ".stamp")).read_text("utf8"))
+            if stamp.get("engine") != self.engines[kind]:
+                return miss("engine")
             if stamp["key"] != signature:
-                return False
+                return miss("parameters")
             for rel, digest in stamp["inputs"].items():
-                # A negative lookup has no file whose digest would change on import.
                 if rel.startswith(".viewportatlas-unresolved-guid/"):
-                    return False
+                    return miss("unresolved", rel)
                 if rel not in self.resolved:
                     self.resolved[rel] = (self.root / rel).resolve()
                 p = self.resolved[rel]
                 if not p.is_relative_to(self.root) or self.digest(p) != digest:
-                    return False
-            if [self.digest(p) for p in self.files(folder, kind)] != stamp["outputs"]:
-                return False
+                    return miss("dependency", rel)
+            outputs = [self.digest(p) for p in self.files(folder, kind)]
+            if outputs != stamp["outputs"] or None in outputs:
+                return miss("artifacts")
+            if kind == "offline":
+                quality = stamp.get("quality")
+                if not isinstance(quality, dict) or stamp.get("qualityKey") != key(
+                    [outputs, quality]
+                ):
+                    return miss("quality")
+                if stamp.get("qualityCode") != self.quality_code:
+                    from atlas_quality import confidence
+
+                    data = json.loads((folder / "offline.json").read_bytes())
+                    quality = confidence(data["nodes"], data["warnings"])
+                self.quality[folder] = quality
+            self.record(folder, kind, stamp)
+        except FileNotFoundError:
+            return miss("absent")
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return False
-        if kind == "offline":
-            quality = stamp.get("quality")
-            if not isinstance(quality, dict) or stamp.get("qualityKey") != key(
-                [stamp["outputs"], quality]
-            ):
-                return False
-            self.quality[folder] = quality
+            return miss("invalid")
         self.hits[kind] += 1
         return True
 
@@ -140,8 +206,15 @@ class FrameCache:
         for p in self.files(folder, kind):
             self.hashes.pop(p, None)
             outputs.append(self.digest(p))
-        stamp = dict(key=signature, inputs=resolved, outputs=outputs)
+        stamp = dict(
+            engine=self.engines[kind], key=signature, inputs=resolved, outputs=outputs
+        )
+        self.record(owner or folder, kind, stamp)
         if kind == "offline" and (owner or folder) in self.quality:
             quality = self.quality[owner or folder]
-            stamp.update(quality=quality, qualityKey=key([outputs, quality]))
+            stamp.update(
+                qualityCode=self.quality_code,
+                quality=quality,
+                qualityKey=key([outputs, quality]),
+            )
         save(folder / (kind + ".stamp"), stamp)

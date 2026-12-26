@@ -139,7 +139,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx):
             data = read(manifest.parent / data)
         fill = case.get("fillRoot", True)
         preview = None
-        index.dependencies = set()
+        index.dependencies = {prefab}
         for attr in ("styles", "materials", "atlases"):
             getattr(index, attr).clear()
         for common in (
@@ -183,7 +183,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx):
             )
             row.update(offlineRendered=need_off, unityCaptured=need_live)
             try:
-                if (need_off or need_live) and preview is None:
+                if need_off and preview is None:
                     preview = Preview(root, prefab, index=index)
                     preview.configure(data)
                 if need_off:
@@ -213,7 +213,16 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx):
             elif backend != "unity":
                 row["quality"] = cache.quality[folder]
             if need_live:
-                deps[folder] = index.dependencies
+                deps[folder] = {
+                    prefab,
+                    *(
+                        p
+                        for p in index.dependencies
+                        if p.is_relative_to(root / "ProjectSettings")
+                        or p.is_relative_to(root / "Packages")
+                    ),
+                    *((root / d).resolve() for d in case.get("dependencies", [])),
+                }
                 native.append(((host, data, w, h, reference, fill), folder))
     while pending:
         commit()
@@ -316,6 +325,21 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx):
         while comparisons:
             finish_comparison()
     tx.publish(rows)
+    save(
+        output / "dependencies.json",
+        {k: sorted(v) for k, v in cache.dependents.items()},
+    )
+    save(
+        output / "performance.json",
+        dict(
+            hashSeconds=round(cache.hash_seconds, 5),
+            hashBytes=cache.bytes_read,
+            hashFiles=len(cache.hashes),
+            misses=cache.reasons,
+            firstMiss=cache.first_miss,
+            engines=cache.engines,
+        ),
+    )
     from output_retention import retain
 
     kinds = {
