@@ -584,7 +584,7 @@ def line_boxes(data, px, lines):
 
 
 def block_height(data, px, lines):
-    if not lines:
+    if not lines or ("m_text" in data and data.get("m_text") in ("", None)):
         return 0
     if "<" not in str(data.get("m_text", data.get("m_Text", ""))):
         return px + (len(lines) - 1) * line_step(data, px)
@@ -697,7 +697,9 @@ def layout_text(
         for line in lines:
             line[:] = [(c, rgba, a * ratio) for c, rgba, a in line]
     stride = line_step(data, px)
-    over_x = max(lengths) - w
+    if not legacy and data.get("m_text") in ("", None):
+        lines, lengths = [], []
+    over_x = max(lengths, default=0) - w
     exact_height = layout_height is not None and not legacy
     over_y = block_height(data, px, lines) - (layout_height if exact_height else h)
     vertical_overflow = over_y > (0.001 if exact_height else (0 if legacy else 1))
@@ -726,7 +728,7 @@ def layout_text(
             widthRisk=over_x > 1,
             excess=[round(over_x, 3), round(over_y, 3)],
         )
-    if overflow:
+    if overflow and lines:
         warnings.append(
             warning(
                 path + ": approximate text exceeds rect", "text-overflow", path, "Text"
@@ -765,11 +767,17 @@ def layout_text(
     if diagnostics is not None and not legacy:
         visible = sum(len(line) for line in lines) - int(ellipsis)
         diagnostics["tmp"].update(
+            measuredLines=diagnostics["tmp"]["lines"],
+            lines=len(lines),
             visibleLines=len(lines),
             truncated=visible < before,
             ellipsis=ellipsis,
             firstLostCluster=visible if visible < before else None,
         )
+        if mode in (1, 3) and visible < before:
+            # TMP terminates the mesh at the truncation marker. Lost content
+            # remains reportable separately from isTextOverflowing.
+            diagnostics["tmp"]["overflowFlag"] = False
     return font, px, lines, lengths, stride
 
 
