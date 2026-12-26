@@ -30,6 +30,53 @@ HEADER = re.compile(r"^--- !u!\d+ &(-?\d+)( stripped)?[ \t\r]*$", re.MULTILINE)
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
+class ElementCache:
+    """Bounded, request-scoped LRU. Store each sample with its own metadata."""
+
+    def __init__(self, enabled, unit, budget, max_entries=512):
+        self.enabled = enabled
+        self.unit = unit
+        self.max_entries = max_entries
+        self.budget = budget
+        self.entries = OrderedDict()
+        self.used = self.hits = self.misses = self.evictions = 0
+
+    def get(self, key):
+        if self.enabled and key in self.entries:
+            self.hits += 1
+            self.entries.move_to_end(key)
+            return self.entries[key][0]
+        self.misses += 1
+        return None
+
+    def put(self, key, result, cost):
+        if not self.enabled or cost > self.budget // 2 or key in self.entries:
+            return
+        while self.entries and (
+            self.used + cost > self.budget or len(self.entries) >= self.max_entries
+        ):
+            _, (_, old) = self.entries.popitem(last=False)
+            self.used -= old
+            self.evictions += 1
+        self.entries[key] = (result, cost)
+        self.used += cost
+
+    def stats(self):
+        return {
+            "hits": self.hits,
+            "misses": self.misses,
+            "evictions": self.evictions,
+            "hitRate": round(self.hits / max(1, self.hits + self.misses), 4),
+            "entries": len(self.entries),
+            "maxEntries": self.max_entries,
+            self.unit: self.used,
+            "max" + self.unit.title(): self.budget,
+        }
+
+    def __deepcopy__(self, memo):
+        return self
+
+
 class AssetIndex:
     def __init__(self, root):
         self.root = Path(root).resolve()
@@ -48,14 +95,21 @@ class AssetIndex:
         self.inputs = {}
         self.blocks = OrderedDict()
         self.texture_sizes = {}
-        self.samples = OrderedDict()
-        self.sample_bytes = 0
+        self.samples = ElementCache(self.policy.render_cache, "bytes", 48 * 1024 * 1024)
+        self.measures = ElementCache(self.policy.render_cache, "clusters", 16384)
         self.ledger = None
         self.dependencies = set()
         self.styles = {}
         self.atlases = {}
         self.materials = {}
         self.remaining = self._scan()
+
+    @property
+    def sample_bytes(self):
+        return self.samples.used
+
+    def render_cache_stats(self):
+        return {"texture": self.samples.stats(), "text": self.measures.stats()}
 
     def parse_block(self, block):
         if len(block) > 16384:
@@ -160,6 +214,7 @@ class AssetIndex:
                 style.update(
                     fallbacks=fallbacks, breaks=self.policy.breaks, inline=inline
                 )
+                style.update(_measure_cache=self.measures, _style_key=key)
                 self.styles[key] = style
         self.dependencies.update(self.inputs["font", key])
         return self.styles[key]

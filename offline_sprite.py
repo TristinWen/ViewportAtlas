@@ -42,7 +42,6 @@ def sliced(src, size, border, scale, center, tiled=False):
 
 def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     """Cache pre-tint raster samples per request. Callers may mutate returned layers."""
-    limit = 48 * 1024 * 1024
     cost = size[0] * size[1] * 4
 
     def render():
@@ -53,8 +52,6 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
         index.texture_info[png] = info
         return image
 
-    if cost > limit // 2:
-        return render()
     key = (
         png,
         index.platform,
@@ -72,19 +69,19 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
         scale,
         ppu,
     )
-    if key in index.samples:
-        index.samples.move_to_end(key)
-        return index.samples[key].copy()
+    sample = index.samples.get(key)
+    if sample is not None:
+        image, info = sample
+        index.texture_info[png] = info.copy()
+        return image.copy()
     count = len(warnings)
     image = render()
-    if len(warnings) == count:
-        while index.samples and (
-            index.sample_bytes + cost > limit or len(index.samples) >= 512
-        ):
-            _, old = index.samples.popitem(last=False)
-            index.sample_bytes -= old.width * old.height * 4
-        index.samples[key] = image.copy()
-        index.sample_bytes += cost
+    if (
+        len(warnings) == count
+        and index.samples.enabled
+        and cost <= index.samples.budget // 2
+    ):
+        index.samples.put(key, (image.copy(), index.texture_info[png].copy()), cost)
     return image
 
 

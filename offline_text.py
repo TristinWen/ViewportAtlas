@@ -117,6 +117,50 @@ def wrap_before(lines, lengths, c, advance, w, rules):
 
 
 def measure_lines(data, w, scale, custom, warnings, path):
+    style = data.get("_preview_style", {})
+    cache = style.get("_measure_cache")
+    if cache is None or custom:
+        return _measure(data, w, scale, custom, warnings, path)
+    # Ignore host names and instance IDs. Include every field that changes
+    # parsing, measurement or run colors. Never persist the key or label.
+    fields = (
+        "m_text",
+        "m_Text",
+        "m_FontData",
+        "m_fontSize",
+        "m_fontStyle",
+        "m_fontColor",
+        "m_Color",
+        "m_enableWordWrapping",
+        "m_isRichText",
+        "m_parseCtrlCharacters",
+        "m_wordSpacing",
+        "m_characterSpacing",
+    )
+    values = repr(tuple(data.get(field) for field in fields))
+    if len(values) > 8192:
+        return _measure(data, w, scale, custom, warnings, path)
+    key = (style["_style_key"], w, scale, values)
+    hit = cache.get(key)
+    if hit is None:
+        notes = []
+        output = _measure(data, w, scale, custom, notes, "")
+        hit = output, notes
+        _, _, lines, _ = output
+        cost = sum(max(1, len(line)) for line in lines)
+        if len(notes) <= 32:
+            cache.put(key, hit, cost)
+    (font, px, lines, lengths), notes = hit
+    for note in notes:
+        if note.startswith(":"):
+            warnings.append(path + note)
+        elif note not in warnings:
+            warnings.append(note)
+    # Truncation and ellipsis may modify lists during layout.
+    return font, px, [list(line) for line in lines], list(lengths)
+
+
+def _measure(data, w, scale, custom, warnings, path):
     legacy = data.get("m_FontData", {})
     exact = data.get("m_fontSize", legacy.get("m_FontSize", 14)) * scale
     px = round(exact)
