@@ -1,6 +1,8 @@
 """Texture sampling for simple sprites, 9-slice borders and RawImage."""
 
+import math
 import re
+import struct
 
 import yaml
 from PIL import Image
@@ -209,7 +211,7 @@ def texture(
     mode = data.get("m_Type", 0)
     file_id = data.get("m_Sprite", {}).get("fileID", 0)
     region_border = None
-    mesh = data.get("m_UseSpriteMesh") and not mode
+    mesh = data.get("m_UseSpriteMesh") and not mode and "m_Texture" not in data
     if mesh or mode in (1, 2) or file_id:
         meta = read_sprite_meta(png)
         if is_region(meta, file_id) and "spriteSheet:" not in meta:
@@ -226,21 +228,22 @@ def texture(
                     + f": unresolved sprite region fileID={file_id}, candidates={info.get('spriteCandidates', [])}"
                 )
                 return Image.new("RGBA", size)
+    sprite = info.pop("_sprite", None)
+    triangles = None
     if mesh:
-        outline = info.pop("_outline", None)
-        if not outline and "spriteSheet:" in meta and file_id in (0, 21300000):
-            outline = (
-                yaml.safe_load(meta).get("TextureImporter", {}).get("spriteSheet") or {}
-            ).get("outline")
-        if not outline or not mesh_clip(src, outline):
+        if sprite is None and "spriteSheet:" in meta and not is_region(meta, file_id):
+            sprite = sprite_importer(meta).get("spriteSheet")
+        triangles = triangle_geometry(sprite, src.size)
+        if triangles:
+            info["geometry"] = "sprite triangles"
+            info["triangleCount"] = len(triangles)
+        elif isinstance(sprite, dict) and mesh_clip(src, sprite.get("outline") or []):
+            info["geometry"] = "sprite outline"
+        else:
             warnings.append(
                 path + ": sprite mesh unavailable, rectangular approximation"
             )
             info["geometry"] = "rectangle approximation"
-        else:
-            info["geometry"] = "sprite outline"
-    else:
-        info.pop("_outline", None)
     if "m_Texture" in data:
         src, filter_mode = raw_import(src, png, platform, info)
         uv = data["m_UVRect"]
@@ -296,19 +299,26 @@ def texture(
         dest = Image.new("RGBA", size)
         pivot = pivot or dict(x=0.5, y=0.5)
         dest.paste(
-            src.resize(dims),
+            clip_triangles(src.resize(dims), triangles),
             (
                 round((size[0] - dims[0]) * pivot["x"]),
                 round((size[1] - dims[1]) * (1 - pivot["y"])),
             ),
         )
         return dest
-    return src.resize(size, filter_mode)
+    return clip_triangles(src.resize(size, filter_mode), triangles)
+
+
+def sprite_importer(meta):
+    # Digit-only index buffers must not be coerced to integers by YAML.
+    if "indices:" in meta:
+        meta = re.sub(r"(?m)^( +indices: *)([0-9a-fA-F]{12,}) *\r?$", r"\1'\2'", meta)
+    return yaml.safe_load(meta)["TextureImporter"]
 
 
 def sprite_region(src, meta, file_id, info=None):
     info = {} if info is None else info
-    importer = yaml.safe_load(meta)["TextureImporter"]
+    importer = sprite_importer(meta)
     sheet = importer.get("spriteSheet") or {}
     names = sheet.get("nameFileIdTable") or {}
     for item in importer.get("internalIDToNameTable") or []:
@@ -317,7 +327,7 @@ def sprite_region(src, meta, file_id, info=None):
         if (sprite.get("internalID") or names.get(sprite["name"])) != file_id:
             continue
         info["sprite"] = str(sprite.get("name", ""))[:96]
-        info["_outline"] = sprite.get("outline")
+        info["_sprite"] = sprite
         rect = sprite["rect"]
         x, y, w, h = [round(rect[k]) for k in ("x", "y", "width", "height")]
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > src.width or y + h > src.height:
@@ -332,6 +342,68 @@ def sprite_region(src, meta, file_id, info=None):
     return None, None
 
 
+def triangle_geometry(sprite, size):
+    """Validate Unity importer geometry in sprite-local pixel coordinates."""
+    if not isinstance(sprite, dict):
+        return None
+    vertices = sprite.get("vertices")
+    indices = sprite.get("indices")
+    if not isinstance(vertices, list) or not 3 <= len(vertices) <= 65536:
+        return None
+    if isinstance(indices, str) and 12 <= len(indices) <= 393216:
+        try:
+            raw = bytes.fromhex(indices)
+        except ValueError:
+            return None
+        # TextureImporter stores int32 indices. Sprite render data also
+        # occurs with 16-bit indices. Reject ambiguous or malformed buffers.
+        if len(raw) % 12 == 0:
+            indices = [n for (n,) in struct.iter_unpack("<I", raw)]
+        elif len(raw) % 6 == 0:
+            indices = [n for (n,) in struct.iter_unpack("<H", raw)]
+    if (
+        not isinstance(indices, list)
+        or not 3 <= len(indices) <= 98304
+        or len(indices) % 3
+    ):
+        return None
+    if any(type(i) is not int or not 0 <= i < len(vertices) for i in indices):
+        return None
+    try:
+        points = [
+            (float(v["x"]) / size[0], 1 - float(v["y"]) / size[1]) for v in vertices
+        ]
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    if any(
+        not math.isfinite(n) or not -0.001 <= n <= 1.001 for xy in points for n in xy
+    ):
+        return None
+    result = []
+    for i in range(0, len(indices), 3):
+        a, b, c = (points[n] for n in indices[i : i + 3])
+        if abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) > 1e-12:
+            result.append((a, b, c))
+    return result or None
+
+
+def clip_triangles(image, triangles):
+    """Rasterize at output size so enlarging a small sprite keeps a sharp edge."""
+    if not triangles:
+        return image
+    from PIL import ImageChops, ImageDraw
+
+    mask = Image.new("L", image.size)
+    draw = ImageDraw.Draw(mask)
+    for triangle in triangles:
+        draw.polygon(
+            [(x * image.width - 0.5, y * image.height - 0.5) for x, y in triangle],
+            fill=255,
+        )
+    image.putalpha(ImageChops.multiply(image.getchannel("A"), mask))
+    return image
+
+
 def mesh_clip(image, outline):
     """Unity sprite importer outlines are centered and y-up."""
     from PIL import ImageChops, ImageDraw
@@ -342,9 +414,15 @@ def mesh_clip(image, outline):
     for polygon in outline:
         if not isinstance(polygon, list) or not 3 <= len(polygon) <= 65536:
             continue
-        vertices = [
-            (image.width / 2 + v["x"], image.height / 2 - v["y"]) for v in polygon
-        ]
+        try:
+            vertices = [
+                (image.width / 2 + float(v["x"]), image.height / 2 - float(v["y"]))
+                for v in polygon
+            ]
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if any(not math.isfinite(n) or abs(n) > 1e7 for pt in vertices for n in pt):
+            continue
         draw.polygon(vertices, fill=255)
         found = True
     if found:
