@@ -72,3 +72,30 @@ class ScopedRules(unittest.TestCase):
         self.assertEqual(
             scoped["dependencies"], {"Assets/Script1.cs": ["Assets/Script2.cs"]}
         )
+
+    def test_export_import_and_rollback(self):
+        self.store.register([dict(self.spec, note="C:/private/name")])
+        bundle = self.store.export()
+        self.assertNotIn("private", str(bundle))
+        self.store.forget("1" * 32)
+        self.assertEqual(self.store.import_rules(bundle)["added"], ["1" * 32])
+        self.assertFalse(self.store.rules)
+        self.store.import_rules(bundle, preview=False)
+        self.assertTrue(self.store.lookup("1" * 32))
+        self.assertEqual(self.store.rollback()["restored"], 0)
+        self.assertFalse(self.store.rules)
+        bundle["rules"]["1" * 32]["source"] = "../private.cs"
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            self.store.import_rules(bundle, preview=False)
+        bundle["sha256"] = self.store._checksum(bundle["rules"])
+        with self.assertRaisesRegex(ValueError, "private"):
+            self.store.import_rules(bundle, preview=False)
+
+    def test_export_rejects_stale_dependencies(self):
+        self.store.register([self.spec])
+        bundle = self.store.export()
+        (self.assets / "Script2.cs").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            self.store.import_rules(bundle)
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            self.store.export()

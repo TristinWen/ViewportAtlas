@@ -79,6 +79,128 @@ class ProjectRules:
             self.checked[guid] = entry
         return self.checked[guid]
 
+    def _replace(self, rules):
+        previous = self.home / "previous.json"
+        save(previous, self.rules)
+        save(self.path, rules)
+        self.rules = rules
+        self.checked.clear()
+
+    def rollback(self):
+        previous = load(self.home / "previous.json", None)
+        if not isinstance(previous, dict):
+            raise ValueError("No saved rules to restore")
+        self._replace(previous)
+        stale = []
+        for guid, entry in self.rules.items():
+            try:
+                self.lookup(guid)
+            except ValueError:
+                stale.append(entry["source"])
+        return dict(restored=len(self.rules), stale=stale)
+
+    @staticmethod
+    def _checksum(rules):
+        data = json.dumps(
+            rules,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        return hashlib.sha256(data.encode()).hexdigest()
+
+    def _portable(self, entry):
+        paths = [entry["source"], *entry["dependencies"]]
+        for value in paths:
+            if (
+                not isinstance(value, str)
+                or Path(value).is_absolute()
+                or "\\" in value
+                or ":" in value
+                or any(
+                    part in ("", ".", "..") or part.startswith(".")
+                    for part in value.split("/")
+                )
+                or value.split("/")[0] not in ("Assets", "Packages")
+            ):
+                raise ValueError("Refused private or invalid path in rule")
+            self.local(value)
+
+        def check(value, depth=0):
+            if depth > 48:
+                raise ValueError("Rule nesting limit exceeded")
+            if isinstance(value, str):
+                if (
+                    any(char in value for char in ("\\", ":", "~"))
+                    or "/" in value
+                    and value != "/"
+                ):
+                    raise ValueError("Refused path in layout expression")
+            elif isinstance(value, dict):
+                for key, v in value.items():
+                    check(key, depth + 1)
+                    check(v, depth + 1)
+            elif isinstance(value, list):
+                for v in value:
+                    check(v, depth + 1)
+
+        check(entry["steps"])
+        return {k: entry[k] for k in ("source", "hash", "dependencies", "steps")}
+
+    def export(self):
+        self.checked.clear()
+        rows = {guid: self._portable(self.lookup(guid)) for guid in sorted(self.rules)}
+        return dict(version=1, rules=rows, sha256=self._checksum(rows))
+
+    def import_rules(self, bundle, preview=True):
+        if (
+            not isinstance(bundle, dict)
+            or bundle.get("version") != 1
+            or not isinstance(bundle.get("rules"), dict)
+        ):
+            raise ValueError("Invalid rules bundle")
+        rules = bundle["rules"]
+        if bundle.get("sha256") != self._checksum(rules):
+            raise ValueError("Layout bundle checksum mismatch")
+        updates = {}
+        for guid, entry in rules.items():
+            if (
+                not isinstance(entry, dict)
+                or set(entry) != {"source", "hash", "dependencies", "steps"}
+                or not isinstance(entry.get("dependencies"), dict)
+            ):
+                raise ValueError("Invalid portable rule")
+            clean = self._portable(entry)
+            if self.inspect(clean["source"]) != (guid, clean["hash"]) or any(
+                digest(self.local(p)) != expected
+                for p, expected in clean["dependencies"].items()
+            ):
+                raise ValueError("Stale imported rule: " + clean["source"])
+            steps = clean["steps"]
+            if (
+                not isinstance(steps, list)
+                or not steps
+                or any(
+                    not isinstance(s, dict) or not isinstance(s.get("set"), dict)
+                    for s in steps
+                )
+            ):
+                raise ValueError("Invalid imported steps")
+            updates[guid] = dict(clean, note="")
+        result = dict(
+            preview=preview,
+            added=sorted(set(updates) - set(self.rules)),
+            changed=sorted(
+                g
+                for g in updates.keys() & self.rules.keys()
+                if self._portable(self.rules[g]) != self._portable(updates[g])
+            ),
+        )
+        if not preview:
+            self._replace(self.rules | updates)
+        return result
+
     def register(self, specs):
         updates = {}
         for spec in specs:
@@ -100,17 +222,13 @@ class ProjectRules:
                 steps=steps,
                 note=spec.get("note", ""),
             )
-        self.rules.update(updates)
-        save(self.path, self.rules)
-        self.checked.clear()
+        self._replace(self.rules | updates)
         return {"registered": len(updates), "file": str(self.path)}
 
     def forget(self, guid):
         if guid not in self.rules:
             raise ValueError("Unknown registered GUID")
-        del self.rules[guid]
-        self.checked.pop(guid, None)
-        save(self.path, self.rules)
+        self._replace({k: v for k, v in self.rules.items() if k != guid})
         return {"removed": guid}
 
     def _host_scripts(self, hosts):
@@ -233,22 +351,45 @@ class ProjectRules:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["scan", "register", "forget"])
+    parser.add_argument(
+        "command",
+        choices=[
+            "scan",
+            "register",
+            "forget",
+            "rollback",
+            "export",
+            "preview",
+            "import",
+        ],
+    )
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--file", type=Path)
     parser.add_argument("--guid")
     parser.add_argument("--host", action="append")
     args = parser.parse_args()
     rules = ProjectRules(args.root)
-    if args.command == "forget":
-        print(json.dumps(rules.forget(args.guid)))
-        raise SystemExit(0)
-    if args.command == "register" and (not args.file or not args.file.is_file()):
-        parser.error("register requires --file")
-    print(
-        json.dumps(
-            rules.scan(args.host)
-            if args.command == "scan"
-            else rules.register(load(args.file, []))
+    if args.command == "scan":
+        result = rules.scan(args.host)
+    elif args.command == "forget":
+        result = rules.forget(args.guid)
+    elif args.command == "rollback":
+        result = rules.rollback()
+    elif args.command == "export":
+        if not args.file or args.file.suffix.lower() != ".json" or args.file.exists():
+            parser.error("export requires a fresh .json --file")
+        from atlas_guard import protect
+
+        bundle = rules.export()
+        save(protect(rules.root, args.file), bundle)
+        result = dict(exported=len(bundle["rules"]), sha256=bundle["sha256"])
+    else:
+        if not args.file or not args.file.is_file():
+            parser.error(args.command + " requires --file")
+        data = load(args.file, None)
+        result = (
+            rules.register(data)
+            if args.command == "register"
+            else rules.import_rules(data, preview=args.command == "preview")
         )
-    )
+    print(json.dumps(result))
