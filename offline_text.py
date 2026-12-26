@@ -232,15 +232,24 @@ def fit_text(data, box, pivot, fitter, scale, custom, warnings, path):
     horizontal = fitter.get("m_HorizontalFit") == 2
     vertical = fitter.get("m_VerticalFit") == 2
     if horizontal or vertical:
+        margin = data.get("m_margin", {})
+        mx, my = (
+            scale * (margin.get(i, 0) + margin.get(j, 0)) for i, j in ("xz", "yw")
+        )
         _, px, lines, lengths = measure_lines(
-            data, math.inf if horizontal else w, scale, custom, warnings, path
+            data,
+            math.inf if horizontal else max(1, w - mx),
+            scale,
+            custom,
+            warnings,
+            path,
         )
         if horizontal:
-            width = math.ceil(max(lengths))
+            width = math.ceil(max(lengths) + mx)
             x += (w - width) * pivot["x"]
             w = width
         if vertical:
-            height = px + (len(lines) - 1) * line_step(data, px)
+            height = my + px + (len(lines) - 1) * line_step(data, px)
             y += (h - height) * pivot["y"]
             h = height
     return x, y, w, h
@@ -262,7 +271,10 @@ def layout_text(
 ):
     legacy = data.get("m_FontData", {})
 
+    requested = data.get("m_fontSize", legacy.get("m_FontSize", 14))
     auto = data.get("m_enableAutoSizing", legacy.get("m_BestFit", 0))
+    ratio = 1.0
+    reason = "fixed"
     if auto:
         low = max(
             1, round(scale * data.get("m_fontSizeMin", legacy.get("m_MinSize", 1)))
@@ -270,19 +282,55 @@ def layout_text(
         high = min(
             2048, round(scale * data.get("m_fontSizeMax", legacy.get("m_MaxSize", 72)))
         )
+        initial = low, high
         best = low
+        limit = min(50, max(0, data.get("m_charWidthMaxAdj", 0)))
+
+        def fits(candidate, compression):
+            _, _, trial, widths = measure_lines(
+                dict(data, m_fontSize=candidate / scale),
+                w / compression,
+                scale,
+                custom,
+                [],
+                path,
+            )
+            return (
+                max(widths) * compression <= w
+                and candidate + line_step(data, candidate) * (len(trial) - 1) <= h
+            )
+
         while low <= high:
             mid = (low + high) // 2
-            _, _, lines, lengths = measure_lines(
-                dict(data, m_fontSize=mid / scale), w, scale, custom, [], path
-            )
-            if max(lengths) <= w and mid + line_step(data, mid) * (len(lines) - 1) <= h:
+            if fits(mid, 1 - limit / 100):
                 best = mid
                 low = mid + 1
             else:
                 high = mid - 1
+        reason = (
+            "maximum"
+            if best == initial[1]
+            else "minimum"
+            if best == initial[0]
+            else "fit"
+        )
+        if limit > 0 and not fits(best, 1):
+            # TMP applies delta compression in percentage steps before reducing size.
+            lo, hi = 1, math.ceil(limit)
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if fits(best, 1 - mid / 100):
+                    hi = mid
+                else:
+                    lo = mid + 1
+            ratio = 1 - min(lo, limit) / 100
         data = dict(data, m_fontSize=best / scale)
-    font, px, lines, lengths = measure_lines(data, w, scale, custom, warnings, path)
+    font, px, lines, lengths = measure_lines(
+        data, w / ratio, scale, custom, warnings, path
+    )
+    if ratio != 1:
+        lengths = [length * ratio for length in lengths]
+        lines = [[(c, rgba, a * ratio) for c, rgba, a in line] for line in lines]
     stride = line_step(data, px)
     over_x = max(lengths) - w
     exact_height = layout_height is not None and not legacy
@@ -290,8 +338,18 @@ def layout_text(
     vertical_overflow = over_y > (0.001 if exact_height else (0 if legacy else 1))
     # Rounded RectTransform edges carry up to one pixel of uncertainty.
     overflow = vertical_overflow or over_x > (0 if legacy else 1)
+    mode = data.get("m_overflowMode", 0)
+    before = sum(len(line) for line in lines)
+    ellipsis = False
+    if diagnostics is not None:
+        diagnostics.update(fontSize=round(px / scale, 3), requestedFontSize=requested)
     if diagnostics is not None and not legacy:
         diagnostics["tmp"] = dict(
+            requestedFontSize=requested,
+            fontSize=round(px / scale, 3),
+            sizeReason=reason,
+            widthScale=round(ratio, 4),
+            overflowMode=mode,
             **font_evidence(lines),
             lines=len(lines),
             fontPixels=round(px, 3),
@@ -305,7 +363,6 @@ def layout_text(
         )
     if overflow:
         warnings.append(path + ": approximate text exceeds rect")
-        mode = data.get("m_overflowMode", 0)
         if mode in (1, 3):
             count = max(1, 1 + int((h - px) // stride))
             count = min(
@@ -313,13 +370,29 @@ def layout_text(
             )
             lines, lengths = lines[:count], lengths[:count]
             last = lines[-1]
-            extra = font.getlength("…") if mode == 1 else 0
+            extra = 0
+            if mode == 1:
+                dot, extra = select_glyph(
+                    "…", px, False, font, font, data.get("_preview_style", {}), custom
+                )
+                extra *= ratio
             fill = last[-1][1] if last else (255, 255, 255, 255)
             while last and lengths[-1] + extra > w:
                 lengths[-1] -= last.pop()[2]
-            if mode == 1 and extra <= w:
-                last.append(("…", fill, extra))
+            if h < px:
+                lines, lengths = [], []
+            elif mode == 1 and extra <= w:
+                ellipsis = True
+                last.append((dot, fill, extra))
                 lengths[-1] += extra
+    if diagnostics is not None and not legacy:
+        visible = sum(len(line) for line in lines) - int(ellipsis)
+        diagnostics["tmp"].update(
+            visibleLines=len(lines),
+            truncated=visible < before,
+            ellipsis=ellipsis,
+            firstLostCluster=visible if visible < before else None,
+        )
     return font, px, lines, lengths, stride
 
 
@@ -341,6 +414,8 @@ def paint_text(
     if min(w, h) <= 0:
         image = Image.new("RGBA", size)
         return (image, 0, 0) if positioned else image
+    if diagnostics is None and data.get("m_charWidthMaxAdj"):
+        diagnostics = {}
     font, px, lines, lengths, step = layout_text(
         data,
         w,
@@ -375,7 +450,12 @@ def paint_text(
             raise ValueError("Text overflow exceeds pixel budget")
         l += dx
         t += dy
-    image = Image.new("RGBA", size)
+    detail = diagnostics.get("tmp") if diagnostics is not None else None
+    ratio = detail["widthScale"] if detail else 1
+    surface = math.ceil(size[0] / ratio), size[1]
+    if surface[0] * surface[1] > 32000000:
+        raise ValueError("Adjusted text exceeds pixel budget")
+    image = Image.new("RGBA", surface)
     draw = ImageDraw.Draw(image)
     ax, ay = alignment(data)
     total = px + (len(lines) - 1) * step
@@ -387,11 +467,26 @@ def paint_text(
         y += px * baseline
     weight = round(px * style.get("bold", 0)) if data.get("m_fontStyle", 0) & 1 else 0
     shadow = style.get("shadow")
+    records = []
+    ascent, descent = (
+        font.getmetrics() if hasattr(font, "getmetrics") else (px * 0.8, px * 0.2)
+    )
     for line, length in zip(lines, lengths):
-        x = l + (w - length) * ax
+        x = (l + (w - length) * ax) / ratio
+        if detail and len(records) < 64:
+            base = y if baseline is not None else y + ascent / 2
+            records.append(
+                dict(
+                    x=round(x * ratio - dx, 3),
+                    baseline=round(base - dy, 3),
+                    ascent=ascent,
+                    descent=descent,
+                    advance=round(length, 3),
+                )
+            )
         for c, fill, advance in line:
             if c in ("\u200b", "\u2060", "\ufeff"):
-                x += advance
+                x += advance / ratio
                 continue
             face = getattr(c, "font", font)
             atlas = getattr(c, "atlas", None)
@@ -402,7 +497,7 @@ def paint_text(
                 and not weight
                 and atlas.paint(image, c, x, y, px, fill)
             ):
-                x += advance
+                x += advance / ratio
                 continue
             if shadow:
                 color, width, sx, sy = shadow
@@ -422,12 +517,23 @@ def paint_text(
                 anchor=anchor_mode,
                 stroke_width=weight,
             )
-            x += advance
+            x += advance / ratio
         y += step
+    if surface != size:
+        image = image.resize(size, Image.Resampling.BILINEAR)
     if "face" in style:
         from PIL import ImageChops
 
         image = ImageChops.multiply(image, Image.new("RGBA", size, style["face"]))
+    if detail:
+        ink = image.getbbox()
+        detail["inkBounds"] = (
+            [ink[0] - dx, ink[1] - dy, ink[2] - ink[0], ink[3] - ink[1]]
+            if ink
+            else None
+        )
+        detail["lineMetrics"] = records
+        detail["lineMetricsTruncated"] = len(lines) > len(records)
     return (image, -dx, -dy) if positioned else image
 
 
