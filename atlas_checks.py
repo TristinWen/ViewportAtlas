@@ -318,9 +318,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
                 raise ValueError("Invalid preview, run verify")
         if geometry_only:
             outputs = [None, outputs[-1]]
-        layout = options.get("layoutGroups", {}).get(
-            size, "landscape" if row["width"] >= row["height"] else "portrait"
-        )
+        layout = relations.layout_group(row, size, options)
         batch = (row["case"], layout)
         prepared.append((row, size, folder, outputs, batch))
         if not layout:
@@ -397,7 +395,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
                 current.append(issue)
         constraints.causes(current)
         issues.extend(current)
-        comparable = len(batches.get(batch, {})) >= 3
+        comparable = relations.comparable(batches.get(batch, {}), options)
         token, sample = baseline.sample(row, size, nodes, current, version, outputs, batch[1], comparable)
         if token in samples:
             raise ValueError("Duplicate verification scope")
