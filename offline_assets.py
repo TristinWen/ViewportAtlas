@@ -4,6 +4,8 @@ import re
 from copy import deepcopy
 from collections import OrderedDict
 from pathlib import Path
+from contextlib import contextmanager
+from offline_sources import SourcePolicy
 
 import yaml
 
@@ -39,7 +41,10 @@ class AssetIndex:
             self.rules.scan()
         self.paths = {}
         self.warnings = []
+        self.policy = SourcePolicy(self.root, self.rules.home, self.warnings)
+        self.platform = self.policy.platform
         self.texture_info = {}
+        self.inputs = {}
         self.blocks = OrderedDict()
         self.texture_sizes = {}
         self.samples = OrderedDict()
@@ -62,28 +67,49 @@ class AssetIndex:
         return deepcopy(self.blocks[block])
 
     def _scan(self):
-        for base in (self.root / "Assets", self.root / "Packages"):
+        for base in self.policy.roots:
+            if base.is_symlink() or not base.resolve().is_relative_to(base):
+                continue
             for meta in base.rglob("*.meta"):
                 if not meta.name.lower().endswith(META_SUFFIXES):
                     continue
-                if not meta.resolve().is_relative_to(self.root):
+                if not meta.resolve().is_relative_to(base):
                     continue
                 asset = meta.with_suffix("").resolve()
-                if not asset.is_relative_to(self.root) or not asset.is_file():
+                if not asset.is_relative_to(base) or not asset.is_file():
                     continue
                 with meta.open("rb") as stream:
                     match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", stream.read(512))
                 if match:
                     guid = match[1].decode()
+                    if guid in self.paths and self.paths[guid] != asset:
+                        self.warnings.append(
+                            f"Duplicate GUID {guid}, retaining {self.paths[guid].name} before {asset.name}"
+                        )
+                        continue
                     self.paths[guid] = asset
                     yield guid
+
+    @contextmanager
+    def capture(self, key):
+        # The suite replaces dependencies for every case. Replay the complete
+        # input set even when a parsed style or material is reused.
+        outer, self.dependencies = self.dependencies, set()
+        try:
+            yield
+            self.inputs[key] = self.dependencies
+        finally:
+            outer.update(self.dependencies)
+            self.dependencies = outer
 
     def material(self, ref):
         key = ref.get("guid"), ref["fileID"]
         if key not in self.materials:
             from offline_material import read_material
 
-            self.materials[key] = read_material(self, ref)
+            with self.capture(("mat", key)):
+                self.materials[key] = read_material(self, ref)
+        self.dependencies.update(self.inputs["mat", key])
         return self.materials[key]
 
     def text_style(self, data):
@@ -103,28 +129,30 @@ class AssetIndex:
 
             from offline_atlas import load_atlas
 
-            style = resolve_style(self, guid, material)
-            if guid not in self.atlases:
-                path = self.get(guid)
-                self.atlases[guid] = None
-                if path and path.suffix == ".asset":
-                    try:
-                        self.atlases[guid] = load_atlas(path, self.warnings)
-                    except (
-                        KeyError,
-                        ValueError,
-                        TypeError,
-                        ZeroDivisionError,
-                        yaml.YAMLError,
-                    ):
-                        self.warnings.append(
-                            f"{path.name}: invalid TMP atlas, using font fallback"
-                        )
-            if self.atlases[guid]:
-                style.update(
-                    atlas=self.atlases[guid], baseline=self.atlases[guid].baseline
-                )
-            self.styles[key] = style
+            with self.capture(("font", key)):
+                style = resolve_style(self, guid, material)
+                if guid not in self.atlases:
+                    path = self.get(guid)
+                    self.atlases[guid] = None
+                    if path and path.suffix == ".asset":
+                        try:
+                            self.atlases[guid] = load_atlas(path, self.warnings)
+                        except (
+                            KeyError,
+                            ValueError,
+                            TypeError,
+                            ZeroDivisionError,
+                            yaml.YAMLError,
+                        ):
+                            self.warnings.append(
+                                f"{path.name}: invalid TMP atlas, using font fallback"
+                            )
+                if self.atlases[guid]:
+                    style.update(
+                        atlas=self.atlases[guid], baseline=self.atlases[guid].baseline
+                    )
+                self.styles[key] = style
+        self.dependencies.update(self.inputs["font", key])
         return self.styles[key]
 
     def start_index(self):
@@ -138,11 +166,32 @@ class AssetIndex:
 
         if self.ledger is not None:
             for guid, p in self.paths.items():
-                if p is not None:
+                if (
+                    p is not None
+                    and p.is_relative_to(self.root)
+                    and guid not in self.policy.aliases
+                ):
                     self.ledger[guid] = p.relative_to(self.root).as_posix()
             save(self.rules.home / "assets.json", self.ledger)
 
+    def track(self, path, key):
+        if path:
+            self.dependencies.add(path)
+        if not path or not path.is_relative_to(self.root):
+            from hashlib import sha256
+
+            key = sha256(str(key).encode()).hexdigest()
+            self.dependencies.add(self.root / ".viewportatlas-unresolved-guid" / key)
+        return path
+
     def get(self, guid):
+        if not guid:
+            return None
+        if guid in self.policy.aliases:
+            path = self.policy.alias(
+                guid, (*IMAGE_SUFFIXES, *FONT_SUFFIXES, ".asset", ".mat")
+            )
+            return self.track(path, guid)
         if guid not in self.paths and self.ledger and guid in self.ledger:
             p = (self.root / self.ledger[guid]).resolve()
             meta = Path(str(p) + ".meta")
@@ -160,14 +209,7 @@ class AssetIndex:
             for current in self.remaining:
                 if current == guid:
                     break
-        if self.paths.get(guid):
-            self.dependencies.add(self.paths[guid])
-        elif guid:
-            from hashlib import sha256
-
-            key = sha256(str(guid).encode()).hexdigest()
-            self.dependencies.add(self.root / ".viewportatlas-unresolved-guid" / key)
-        return self.paths.get(guid)
+        return self.track(self.paths.get(guid), guid)
 
 
 def apply_override(data, patch):
