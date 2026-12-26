@@ -8,6 +8,36 @@ from offline_sprite import sampled_texture
 
 
 class Cache(unittest.TestCase):
+    def test_raw_import_reuses_only_unmodified_pixels_on_same_platform(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            idx = AssetIndex(tmp)
+            source = Path(tmp) / "raw.png"
+            image = Image.new("RGBA", (20, 8), "red")
+            image.paste("blue", (10, 0, 20, 8))
+            image.save(source)
+
+            def sample(x, width):
+                return sampled_texture(
+                    idx,
+                    source,
+                    (width, 8),
+                    dict(m_Texture={}, m_UVRect=dict(x=x, y=0, width=0.5, height=1)),
+                    1,
+                    [],
+                    "Panel",
+                    dict(x=0.5, y=0.5),
+                    100,
+                )
+
+            sample(0, 10).putalpha(0)
+            self.assertEqual(sample(0.5, 16).getpixel((8, 4)), (0, 0, 255, 255))
+            self.assertEqual(idx.texture_info[source]["sourceSize"], (20, 8))
+            self.assertEqual(idx.raw_cache.hits, 1)
+            idx.platform = "Android"
+            sample(0, 11)
+            self.assertEqual(idx.raw_cache.hits, 1)
+            self.assertEqual(idx.raw_cache.misses, 2)
+
     def test_pixel_identity_and_reclamation(self):
         with tempfile.TemporaryDirectory() as tmp:
             idx = AssetIndex(tmp)

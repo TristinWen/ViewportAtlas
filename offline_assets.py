@@ -109,6 +109,9 @@ class AssetIndex:
         self.blocks = OrderedDict()
         self.texture_sizes = {}
         self.samples = ElementCache(self.policy.render_cache, "bytes", 48 * 1024 * 1024)
+        self.raw_cache = ElementCache(
+            self.policy.render_cache, "bytes", 12 * 1024 * 1024, 64
+        )
         self.branches = ElementCache(
             self.policy.render_cache, "bytes", 4 * 1024 * 1024, 64
         )
@@ -126,6 +129,8 @@ class AssetIndex:
 
     def render_cache_stats(self):
         stats = {"texture": self.samples.stats(), "text": self.measures.stats()}
+        if self.raw_cache.hits or self.raw_cache.misses:
+            stats["rawImport"] = self.raw_cache.stats()
         if self.branches.hits or self.branches.misses:
             stats["branch"] = self.branches.stats()
         return stats

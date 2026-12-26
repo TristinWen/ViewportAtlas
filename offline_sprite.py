@@ -112,6 +112,7 @@ def sampled_texture(
                 info,
                 packed,
                 window,
+                getattr(index, "raw_cache", None),
             )
         except PackedSpriteError as error:
             info = {"unresolved": str(error)}
@@ -318,6 +319,23 @@ def is_region(text, file_id):
     )
 
 
+def raw_uv(src, size, data, info, filter_mode, window):
+    uv = data["m_UVRect"]
+    x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
+    if "wrap" not in info and 0 <= x < x + w <= 1 and 0 <= y < y + h <= 1:
+        return src.resize(
+            size,
+            resample=filter_mode,
+            box=(
+                x * src.width,
+                (1 - y - h) * src.height,
+                (x + w) * src.width,
+                (1 - y) * src.height,
+            ),
+        )
+    return sample_uv(src, size, uv, info.get("wrap", (0, 0)), filter_mode, window)
+
+
 def texture(
     png,
     size,
@@ -331,8 +349,23 @@ def texture(
     info=None,
     packed=None,
     window=None,
+    raw_cache=None,
 ):
     info = {} if info is None else info
+    reuse = (
+        raw_cache is not None
+        and "m_Texture" in data
+        and "m_Sprite" not in data
+        and not packed
+        and not data.get("m_Type")
+    )
+    if reuse:
+        cached = raw_cache.get((png, platform))
+        if cached is not None:
+            pixels, filter_mode, metadata = cached
+            info.update(metadata)
+            return raw_uv(pixels, size, data, info, filter_mode, window)
+    warning_count = len(warnings)
     with Image.open(png) as original:
         if original.width * original.height > 32000000:
             raise ValueError("Texture exceeds pixel budget")
@@ -409,20 +442,13 @@ def texture(
             info["geometry"] = "rectangle approximation"
     if "m_Texture" in data:
         src, filter_mode = raw_import(src, png, platform, info)
-        uv = data["m_UVRect"]
-        x, y, w, h = (uv[k] for k in ("x", "y", "width", "height"))
-        if "wrap" not in info and 0 <= x < x + w <= 1 and 0 <= y < y + h <= 1:
-            return src.resize(
-                size,
-                resample=filter_mode,
-                box=(
-                    x * src.width,
-                    (1 - y - h) * src.height,
-                    (x + w) * src.width,
-                    (1 - y) * src.height,
-                ),
+        if reuse and len(warnings) == warning_count:
+            raw_cache.put(
+                (png, platform),
+                (src, filter_mode, info.copy()),
+                src.width * src.height * 4,
             )
-        return sample_uv(src, size, uv, info.get("wrap", (0, 0)), filter_mode, window)
+        return raw_uv(src, size, data, info, filter_mode, window)
     # Sprite rectangles reference the unscaled source. Apply the texture
     # limit after selecting the region and maintain logical border widths.
     before = src.size
