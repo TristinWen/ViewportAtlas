@@ -1,13 +1,14 @@
 """Read-only, request-scoped Unity asset lookup and prefab expansion."""
 
 import re
-from copy import deepcopy
 from collections import OrderedDict
-from pathlib import Path
 from contextlib import contextmanager
-from offline_sources import SourcePolicy
+from copy import deepcopy
+from pathlib import Path
 
 import yaml
+
+from offline_sources import SourcePolicy
 
 IMAGE_SUFFIXES = (
     ".png",
@@ -114,46 +115,72 @@ class AssetIndex:
 
     def text_style(self, data):
         guid = data.get("m_fontAsset", {}).get("guid")
-        if not guid:
-            legacy = data.get("m_FontData", {}).get("m_Font", {}).get("guid")
-            font = self.get(legacy) if legacy else None
-            return (
-                {"font": str(font)}
-                if font and font.suffix.lower() in FONT_SUFFIXES
-                else {}
-            )
+        legacy = data.get("m_FontData", {}).get("m_Font", {}).get("guid")
         material = data.get("m_sharedMaterial", {}).get("guid", guid)
-        key = guid, material
+        key = guid or legacy, material
         if key not in self.styles:
-            from offline_text import resolve_style
-
-            from offline_atlas import load_atlas
-
             with self.capture(("font", key)):
-                style = resolve_style(self, guid, material)
-                if guid not in self.atlases:
-                    path = self.get(guid)
-                    self.atlases[guid] = None
-                    if path and path.suffix == ".asset":
-                        try:
-                            self.atlases[guid] = load_atlas(path, self.warnings)
-                        except (
-                            KeyError,
-                            ValueError,
-                            TypeError,
-                            ZeroDivisionError,
-                            yaml.YAMLError,
-                        ):
-                            self.warnings.append(
-                                f"{path.name}: invalid TMP atlas, using font fallback"
-                            )
-                if self.atlases[guid]:
-                    style.update(
-                        atlas=self.atlases[guid], baseline=self.atlases[guid].baseline
+                fallbacks = []
+                if guid:
+                    style = self.single_style(guid, material)
+                    seen = {guid}
+                    pending = list(style.get("fallback_guids", ()))
+                    while pending and len(seen) < 16:
+                        child = pending.pop(0)
+                        if child in seen:
+                            continue
+                        seen.add(child)
+                        alt = self.single_style(child, child)
+                        pending[:0] = alt.get("fallback_guids", ())
+                        if alt.get("atlas") or alt.get("font"):
+                            fallbacks.append(alt)
+                    if pending:
+                        self.warnings.append("TMP fallback chain hit 16-font limit")
+                else:
+                    font = self.get(legacy) if legacy else None
+                    style = (
+                        {"font": str(font)}
+                        if font and font.suffix.lower() in FONT_SUFFIXES
+                        else {}
                     )
+                for entry in self.policy.fonts:
+                    font = self.track(self.policy.resolve(entry, FONT_SUFFIXES), entry)
+                    if font:
+                        fallbacks.append({"font": str(font)})
+                    else:
+                        self.warnings.append(
+                            f"Unresolved fallback font: {Path(entry).name}"
+                        )
+                style.update(fallbacks=fallbacks, breaks=self.policy.breaks)
                 self.styles[key] = style
         self.dependencies.update(self.inputs["font", key])
         return self.styles[key]
+
+    def single_style(self, guid, material):
+        from offline_atlas import load_atlas
+        from offline_text import resolve_style
+
+        style = resolve_style(self, guid, material)
+        if guid not in self.atlases:
+            path = self.get(guid)
+            self.atlases[guid] = None
+            if path and path.suffix == ".asset":
+                try:
+                    self.atlases[guid] = load_atlas(path, self.warnings)
+                except (
+                    KeyError,
+                    ValueError,
+                    TypeError,
+                    ZeroDivisionError,
+                    yaml.YAMLError,
+                ):
+                    self.warnings.append(
+                        f"{path.name}: invalid TMP atlas, using font fallback"
+                    )
+        if self.atlases[guid]:
+            style.update(atlas=self.atlases[guid], baseline=self.atlases[guid].baseline)
+            style["atlas_path"] = str(self.get(guid))
+        return style
 
     def start_index(self):
         """Read only validated positive mappings. Missing assets still use discovery."""

@@ -1,0 +1,149 @@
+"""Grapheme-level font selection and break opportunities for offline labels."""
+
+import hashlib
+import unicodedata
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import ImageFont
+
+JOINERS = "\u00a0\u202f\u2060\ufeff\u2011"
+OPENING = "（《「『【〔〈［｛“‘([{"
+CLOSING = "，。、：；？！）》」』】〕〉］｝”’…,.!?;:)]}"
+
+
+def clusters(text):
+    """Keep combining marks, flags, variation selectors and emoji ZWJ sequences together."""
+    cluster = ""
+    for char in text:
+        cp = ord(char)
+        extend = (
+            char == "\u200d"
+            or cluster.endswith("\u200d")
+            or unicodedata.category(char) in {"Mc", "Me", "Mn"}
+            or 0x1F3FB <= cp <= 0x1F3FF
+            or 0xE0020 <= cp <= 0xE007F
+            or (
+                0x1F1E6 <= cp <= 0x1F1FF
+                and len(cluster) == 1
+                and 0x1F1E6 <= ord(cluster) <= 0x1F1FF
+            )
+        )
+        if cluster and (not extend or char == "\n" or cluster == "\n"):
+            yield cluster
+            cluster = ""
+        cluster += char
+    if cluster:
+        yield cluster
+
+
+def break_strength(left, right, rules):
+    """0 means prohibited, 1 emergency within a word, 2 normal line break."""
+    a, b = left[-1], right[0]
+    if (
+        a in JOINERS
+        or b in JOINERS
+        or a in rules.get("noEnd", OPENING)
+        or b in rules.get("noStart", CLOSING)
+    ):
+        return 0
+    if a.isspace() or a in "-/\u200b":
+        return 2
+    return 1 if a.isascii() and b.isascii() else 2
+
+
+class Glyph(str):
+    """Keep compatibility with consumers of (text, rgba, advance) tuples."""
+
+    def __new__(cls, value, **kwargs):
+        obj = str.__new__(cls, value)
+        obj.__dict__.update(kwargs)
+        return obj
+
+
+@lru_cache(maxsize=1024)
+def _supported(font, c):
+    # Pillow doesn't expose FT_Get_Char_Index. Compare the raster with .notdef
+    # at a fixed size, avoiding false matches on tiny output glyphs.
+    if (
+        not isinstance(font, ImageFont.FreeTypeFont)
+        or c.isspace()
+        or unicodedata.category(c) in {"Cf", "Mn"}
+    ):
+        return True
+    probe = _probe(font)
+    if probe.getbbox(c) != probe.getbbox("\U0010ffff"):
+        return True
+    return bytes(probe.getmask(c)) != bytes(probe.getmask("\U0010ffff"))
+
+
+@lru_cache(maxsize=16)
+def _probe(font):
+    return (
+        font.font_variant(size=32)
+        if isinstance(getattr(font, "path", None), (str, Path))
+        else font
+    )
+
+
+def supports(font, text):
+    return all(_supported(font, c) for c in text)
+
+
+@lru_cache(maxsize=64)
+def _hash(name, size, mtime):
+    h = hashlib.sha256()
+    if size > 128 * 1024 * 1024:
+        return None
+    with Path(name).open("rb") as stream:
+        for block in iter(lambda: stream.read(128 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def describe(path):
+    if not isinstance(path, (str, Path)):
+        return {"file": "Pillow default", "sha256": None}
+    p = Path(path)
+    try:
+        stat = p.stat()
+        digest = _hash(str(p), stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        digest = None
+    return {"file": p.name, "sha256": digest}
+
+
+def font_evidence(lines):
+    """Run-length encode source and replacement decisions, without logging user text."""
+    fonts = {}
+    runs = []
+    missing = 0
+    total = 0
+    previous = None
+    truncated = False
+    for line in lines:
+        for char, _, _ in line:
+            source = getattr(char, "source", None)
+            absent = bool(getattr(char, "missing", False))
+            missing += absent
+            key = source, absent
+            if key != previous:
+                if len(runs) >= 128:
+                    truncated = True
+                else:
+                    if source not in fonts:
+                        fonts[source] = describe(source)
+                    runs.append(
+                        dict(
+                            start=total, font=list(fonts).index(source), missing=absent
+                        )
+                    )
+                previous = key
+            total += 1
+    return dict(
+        fonts=list(fonts.values()),
+        fontRuns=runs,
+        fontRunsTruncated=truncated,
+        missingGlyphs=missing,
+        clusters=total,
+    )

@@ -3,8 +3,11 @@
 import math
 import re
 from functools import lru_cache
+from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
+
+from offline_glyphs import Glyph, break_strength, clusters, font_evidence, supports
 
 
 @lru_cache(maxsize=32)
@@ -29,6 +32,83 @@ def font_for(size, bold, custom):
     return ImageFont.load_default(size=size)
 
 
+def select_glyph(c, size, is_bold, font, metrics, style, forced):
+    if not forced:
+        for candidate in (style, *style.get("fallbacks", ())):
+            atlas = candidate.get("atlas")
+            width = atlas.advance(c, size) if atlas else None
+            if width is not None:
+                return Glyph(
+                    c,
+                    font=font,
+                    atlas=atlas,
+                    source=candidate.get("atlas_path"),
+                    size=size,
+                ), width
+            source = candidate.get("font")
+            if not source:
+                continue
+            try:
+                face = (
+                    font
+                    if source == getattr(font, "path", None)
+                    else font_for(round(size), is_bold, source)
+                )
+            except ValueError:
+                continue
+            if supports(face, c):
+                design = metrics if face is font else face
+                return Glyph(c, font=face, source=source, size=size), design.getlength(
+                    c
+                ) * size / design.size
+    # The project chain is exhausted. Always expose replacement, even if
+    # the host font has a visible glyph for a character the project lacks.
+    face = (
+        font
+        if forced or not style.get("font")
+        else font_for(round(size), is_bold, None)
+    )
+    missing = not supports(face, c)
+    replacement = "�" if missing else c
+    return Glyph(
+        c,
+        font=face,
+        source=getattr(face, "path", None),
+        size=size,
+        missing=missing,
+        display=replacement,
+    ), face.getlength(replacement) * size / face.size
+
+
+def wrap_before(lines, lengths, c, advance, w, rules):
+    line = lines[-1]
+    right = c
+    emergency = None
+    carried = 0
+    cut = None
+    for i in range(len(line), 0, -1):
+        strength = break_strength(line[i - 1][0], right, rules)
+        if strength == 2:
+            cut = i
+            break
+        if strength == 1 and emergency is None:
+            emergency = i
+        right = line[i - 1][0]
+        carried += line[i - 1][2]
+        if carried + advance > w and emergency is not None:
+            break
+    cut = cut or emergency
+    if cut is None:
+        return
+    tail = line[cut:]
+    del line[cut:]
+    while line and line[-1][0] in (" ", "\t", "\u200b"):
+        line.pop()
+    lengths[-1] = sum(item[2] for item in line)
+    lines.append(tail)
+    lengths.append(sum(item[2] for item in tail))
+
+
 def measure_lines(data, w, scale, custom, warnings, path):
     legacy = data.get("m_FontData", {})
     exact = data.get("m_fontSize", legacy.get("m_FontSize", 14)) * scale
@@ -36,7 +116,8 @@ def measure_lines(data, w, scale, custom, warnings, path):
     if not 0 < px <= 2048:
         raise ValueError("Font size outside supported range")
     bold = bool(data.get("m_fontStyle", legacy.get("m_FontStyle", 0)) & 1)
-    source = data.get("_preview_style", {}).get("font")
+    style = data.get("_preview_style", {})
+    source = style.get("font")
     try:
         font = font_for(px, bold, custom or source)
     except ValueError:
@@ -44,7 +125,10 @@ def measure_lines(data, w, scale, custom, warnings, path):
             raise
         warnings.append(path + ": project font unavailable")
         font = font_for(px, bold, None)
-    fallback = "Approximate text using " + str(getattr(font, "path", "Pillow default"))
+    font_name = getattr(font, "path", None)
+    fallback = "Approximate text using " + (
+        Path(font_name).name if isinstance(font_name, (Path, str)) else "Pillow default"
+    )
     if fallback not in warnings:
         warnings.append(fallback)
     value = data.get("m_text", data.get("m_Text", ""))
@@ -57,7 +141,7 @@ def measure_lines(data, w, scale, custom, warnings, path):
     wrap = data.get("m_enableWordWrapping", legacy.get("m_HorizontalOverflow", 0) == 0)
     lines = [[]]
     lengths = [0.0]
-    word_start = 0
+    missing = False
     widths = {}
     atlas = data.get("_preview_style", {}).get("atlas")
     units = data.get("_preview_style", {}).get("units", 0)
@@ -103,16 +187,17 @@ def measure_lines(data, w, scale, custom, warnings, path):
                 warnings.append(path + ": ignored rich text tag")
             if part != "\n":
                 continue
-        for c in part:
+        for c in clusters(part):
+            if c == "\n":
+                lines.append([])
+                lengths.append(0.0)
+                continue
             if c not in widths:
-                advance = atlas.advance(c, px) if atlas else None
-                widths[c] = (
-                    advance
-                    if advance is not None
-                    else (metrics.getlength(c) * px / metrics.size if c != "\n" else 0)
-                )
+                widths[c] = select_glyph(c, px, bold, font, metrics, style, custom)
+            glyph, advance = widths[c]
+            missing |= getattr(glyph, "missing", False)
             advance = (
-                widths[c]
+                advance
                 + (
                     data.get("m_characterSpacing", 0)
                     + (data.get("m_wordSpacing", 0) if c.isspace() else 0)
@@ -120,31 +205,14 @@ def measure_lines(data, w, scale, custom, warnings, path):
                 * px
                 / 100
             )
-            if c == "\n":
-                lines.append([])
-                lengths.append(0.0)
-            elif wrap and lines[-1] and lengths[-1] + advance > w and not c.isspace():
-                # Carry an unfinished Latin word (including rich text colors)
-                # across the break. Fall back to glyph breaks for long tokens.
-                line = lines[-1]
-                cut = word_start if c.isascii() and c.isalnum() else len(line)
-                tail = line[cut:] if cut else []
-                carried = sum(item[2] for item in tail)
-                if carried + advance > w:
-                    tail, carried = [], 0
-                if tail:
-                    del line[cut:]
-                while line and line[-1][0] in (" ", "\t"):
-                    line.pop()
-                lengths[-1] = sum(item[2] for item in line)
-                lines.append(tail)
-                lengths.append(carried)
-                word_start = 0
-            if not (c.isascii() and c.isalnum()):
-                word_start = 0 if c == "\n" else len(lines[-1]) + 1
-            if c != "\n":
-                lines[-1].append((c, rgba, advance))
-                lengths[-1] += advance
+            if c in ("\u200b", "\u2060", "\ufeff"):
+                advance = 0
+            if wrap and lines[-1] and lengths[-1] + advance > w and not c.isspace():
+                wrap_before(lines, lengths, c, advance, w, style.get("breaks", {}))
+            lines[-1].append((glyph, rgba, advance))
+            lengths[-1] += advance
+    if missing:
+        warnings.append(path + ": missing glyphs, using replacement")
     # A terminal TMP line feed finishes the current line without another line box.
     if not legacy and len(lines) > 1 and not lines[-1]:
         lines.pop()
@@ -224,6 +292,7 @@ def layout_text(
     overflow = vertical_overflow or over_x > (0 if legacy else 1)
     if diagnostics is not None and not legacy:
         diagnostics["tmp"] = dict(
+            **font_evidence(lines),
             lines=len(lines),
             fontPixels=round(px, 3),
             overflow=overflow,
@@ -321,11 +390,17 @@ def paint_text(
     for line, length in zip(lines, lengths):
         x = l + (w - length) * ax
         for c, fill, advance in line:
+            if c in ("\u200b", "\u2060", "\ufeff"):
+                x += advance
+                continue
+            face = getattr(c, "font", font)
+            atlas = getattr(c, "atlas", None)
+            display = getattr(c, "display", str(c))
             if (
-                style.get("atlas")
+                atlas
                 and not shadow
                 and not weight
-                and style["atlas"].paint(image, c, x, y, px, fill)
+                and atlas.paint(image, c, x, y, px, fill)
             ):
                 x += advance
                 continue
@@ -333,14 +408,19 @@ def paint_text(
                 color, width, sx, sy = shadow
                 draw.text(
                     (x + sx * px, y + sy * px),
-                    c,
-                    font=font,
+                    display,
+                    font=face,
                     fill=color,
                     stroke_width=round(width * px),
                     anchor=anchor_mode,
                 )
             draw.text(
-                (x, y), c, font=font, fill=fill, anchor=anchor_mode, stroke_width=weight
+                (x, y),
+                display,
+                font=face,
+                fill=fill,
+                anchor=anchor_mode,
+                stroke_width=weight,
             )
             x += advance
         y += step
@@ -359,18 +439,25 @@ def resolve_style(index, guid, material):
     with asset.open("rb") as stream:
         text = stream.read(512 * 1024).decode("utf8", "ignore")
     match = re.search(r"(?m)^\s*m_SourceFontFileGUID:\s*([a-f0-9]{32})", text)
+    table = re.search(
+        r"(?m)^ *m_FallbackFontAssetTable: *([^\n]*(?:\n *-[^\n]*)*)", text
+    )
+    style = (
+        {"fallback_guids": re.findall(r"guid: *([a-f0-9]{32})", table[1])[:32]}
+        if table
+        else {}
+    )
     if not match:
-        return {}
-    font = index.get(match[1])
-    if not font or font.suffix.lower() not in (".ttf", ".otf"):
-        return {}
+        match = re.search(r"m_SourceFontFile:\s*\{[^}]*guid:\s*([a-f0-9]{32})", text)
+    font = index.get(match[1]) if match else None
+    if font and font.suffix.lower() in (".ttf", ".otf", ".ttc"):
+        style["font"] = str(font)
 
     def number(field, default):
         m = re.search(r"(?m)^\s*(?:- )?" + field + r":\s*(-?\d+(?:\.\d+)?)", text)
         return float(m[1]) if m else default
 
     point = number("m_PointSize", 0)
-    style = {"font": str(font)}
     if point > 0:
         style["units"] = int(number("m_UnitsPerEM", 0))
         style["line_height"] = number("m_LineHeight", point * 1.2) / point
