@@ -36,6 +36,8 @@ def classify(item):
         "touch-size",
         "missing-glyph",
         "small-text",
+        "compressed-text",
+        "text-truncated",
     ):
         return "medium", "estimate"
     if kind in ("offscreen", "collapsed", "control-clipped") and item.get(
@@ -145,7 +147,9 @@ def detect(frame, w, h, options):
             continue
         important = n.get("interactive") or n.get("graphic") == "text"
         if n["graphic"] == "text":
-            issues.extend(constraints.font_issues(n, options))
+            for finding in constraints.font_issues(n,options):
+                issues.append(finding)
+                warnings[path].discard(finding["kind"])
         if important and safe != screen and not sx and not sy:
             losses = constraints.loss(n, safe, "safeArea")
             if (
@@ -184,7 +188,7 @@ def detect(frame, w, h, options):
                 add("text-clipped", clip=n["clip"], **losses)
         tmp = n.get("tmp")
         if tmp and tmp.get("overflowFlag"):
-            add("text-overflow", excess=tmp["excess"])
+            add("text-overflow", excess=tmp["excess"],**constraints.font_metrics(n,options))
         visible = (max(l, x), max(t, y), min(r, x + a), min(cb, y + b))
         if n.get("interactive"):
             losses = [
@@ -279,7 +283,7 @@ def detect(frame, w, h, options):
             and not tmp.get("overflowFlag")
             and tmp["excess"][0] > tolerance
         ):
-            add("text-width", excess=tmp["excess"])
+            add("text-width", excess=tmp["excess"],**constraints.font_metrics(n,options))
         for kind in sorted(warnings[path]):
             if kind != "text-overflow" or not tmp:
                 add(kind)
@@ -474,8 +478,7 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
     }
     for row, size, folder, outputs, batch in prepared:
         drift = comparisons.get(batch, {}).get(size, [])
-        local = dict(options)
-        local.update(options.get("localeFonts", {}).get(row.get("locale"), {}))
+        local = constraints.locale_options(options, row.get("locale"))
         local["assertions"] = [
             rule
             for rule in options.get("assertions", [])
@@ -645,6 +648,15 @@ def review(output, options, verify=False, force=False, *, mode="auto", trusted=N
                         "riskReason",
                         "rect",
                         "visibleRatio",
+                        "minimum",
+                        "fontSize",
+                        "requested",
+                        "ratio",
+                        "widthScale",
+                        "reason",
+                        "firstMissingCluster",
+                        "coverageMethod",
+                        "sampledPixels",
                         "pixels",
                         "sides",
                         "evidenceType",

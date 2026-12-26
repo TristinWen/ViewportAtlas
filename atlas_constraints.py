@@ -124,11 +124,15 @@ def _coverage(node, overlap):
         if "alphaCoverage" in node:
             return node["alphaCoverage"], "layer-average"
         return node.get("alpha", 1), "rect-alpha"
-    x, y, w, h = node["rect"]
+    x, y, w, h = node.get("alphaRect",node["rect"])
     l, t, r, b = overlap
-    indices = [min(7,max(0,int((l+(u+0.5)*(r-l)/8-x)*8/w))) +
-               8*min(7,max(0,int((t+(v+0.5)*(b-t)/8-y)*8/h))) for u in range(8) for v in range(8)]
-    return sum(grid[i] for i in indices) / (64*255), "layer-alpha"
+    sampled = 0
+    for u in range(8):
+        for v in range(8):
+            cx, cy = l+(u+.5)*(r-l)/8, t+(v+.5)*(b-t)/8
+            if x <= cx < x+w and y <= cy < y+h:
+                sampled += grid[min(7,int((cx-x)*8/w))+8*min(7,int((cy-y)*8/h))]
+    return sampled / (64*255), "layer-alpha"
 
 
 def interaction(nodes, screen, options):
@@ -172,32 +176,73 @@ def interaction(nodes, screen, options):
             elif (options.get("checkOcclusion", True) and n["graphic"] == "image"
                   and other["graphic"] == "text" and "drawOrder" in n
                   and n["drawOrder"] > other.get("drawOrder", 0)):
+                if n.get("hidden") or n.get("drawn") is False or other.get("hidden"):
+                    continue
+                ink = other.get("inkRect",other["rect"])
+                if not ink:
+                    continue
+                text_box = intersection(edges(ink),old)
+                common = intersection(common,text_box)
+                if not area(common):
+                    continue
                 alpha, basis = _coverage(n, common)
-                fraction *= alpha
+                fraction = area(common) / area(text_box) * alpha
                 if fraction >= options.get("occlusionRatio", 0.5):
                     kind = "text-obscured"
             if kind:
                 yield dict(kind=kind, path=other["path"], fileID=other["fileID"],
                            rect=other["rect"], interactive=bool(other.get("interactive")),
                            other=n["path"], otherID=n["fileID"], fraction=round(fraction, 3),
-                           coverageMethod=basis)
+                           coverageMethod=basis, sampledPixels=64 if basis=="layer-alpha" else 0,
+                           overlapRect=[common[0],common[1],common[2]-common[0],common[3]-common[1]])
+
+
+def locale_options(options, locale):
+    fonts = options.get("localeFonts", {})
+    lookup = {k.replace("_","-").lower():v for k,v in fonts.items()}
+    language = str(locale or "").replace("_","-").lower()
+    result = dict(options)
+    for key in dict.fromkeys(("*",language.split("-")[0],language)):
+        overrides = lookup.get(key,{})
+        if set(overrides)-{"minFont","minFontRatio","minWidthScale"}:
+            raise ValueError("Only font thresholds can be assigned per locale")
+        result.update(overrides)
+    for field in ("minFont","minFontRatio","minWidthScale"):
+        value = result.get(field,0)
+        if type(value) not in (float,int) or not 0<=value<=(4096 if field=="minFont" else 1):
+            raise ValueError("Invalid font threshold: "+field)
+    return result
+
+
+def font_metrics(n,options):
+    tmp = n.get("tmp") or {}
+    actual = tmp.get("fontSize") or n.get("fontSize")
+    target = tmp.get("requestedFontSize") or n.get("requestedFontSize")
+    minimum = max(options.get("minFont",0), (target or 0)*options.get("minFontRatio",0))
+    ratio = actual/target if actual and target else None
+    first = tmp.get("firstLostCluster")
+    if first is None:
+        first = next((r["start"] for r in tmp.get("fontRuns",[]) if r.get("missing")),None)
+    return dict(fontSize=actual, requested=target, minimum=round(minimum,3),
+                ratio=round(ratio,3) if ratio is not None else None,
+                widthScale=tmp.get("widthScale",1), firstMissingCluster=first,
+                reason=tmp.get("sizeReason") or ("auto-size" if ratio is not None and ratio<1 else "configured size"))
 
 
 def font_issues(n, options):
     tmp = n.get("tmp") or {}
-    actual = tmp.get("fontSize") or n.get("fontSize")
-    target = tmp.get("requestedFontSize") or n.get("requestedFontSize")
-    minimum = options.get("minFont", 0)
-    ratio = actual / target if actual and target else None
-    if actual and (actual < minimum or (ratio is not None and ratio < options.get("minFontRatio", 0))):
-        yield dict(kind="small-text", path=n["path"], fileID=n["fileID"], rect=n["rect"],
-                   expected=max(minimum, (target or 0)*options.get("minFontRatio", 0)),
-                   actual=actual, requested=target, ratio=round(ratio, 3) if ratio else None,
-                   reason="auto-size" if ratio is not None and ratio < 1 else "configured size")
-    missing = tmp.get("firstMissing") or n.get("firstMissing") or n.get("missingGlyphs")
+    metrics = font_metrics(n,options)
+    base = dict(path=n["path"],fileID=n["fileID"],rect=n["rect"],**metrics)
+    actual = metrics["fontSize"]
+    if actual and actual<metrics["minimum"]:
+        yield dict(base,kind="small-text",expected=metrics["minimum"],actual=actual)
+    if metrics["widthScale"]<options.get("minWidthScale",0):
+        yield dict(base,kind="compressed-text",expected=options["minWidthScale"],actual=metrics["widthScale"])
+    missing = tmp.get("missingGlyphs") or tmp.get("firstMissing") or n.get("firstMissing") or n.get("missingGlyphs")
     if missing:
-        yield dict(kind="missing-glyph", path=n["path"], fileID=n["fileID"], rect=n["rect"],
-                   actual=missing[0] if isinstance(missing, list) else missing, expected="glyph")
+        yield dict(base,kind="missing-glyph",actual=missing[0] if isinstance(missing,list) else missing,expected="glyph")
+    if tmp.get("truncated") and not tmp.get("overflowFlag"):
+        yield dict(base,kind="text-truncated",actual=tmp.get("firstLostCluster"),expected="all clusters")
 
 
 def causes(items):
