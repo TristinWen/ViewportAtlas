@@ -360,6 +360,11 @@ def _run(a):
                 renderSeconds=result["seconds"],
                 reviewFrames=result["reviewFrames"],
             )
+        from time import perf_counter
+        from atlas_io import counters, delta
+
+        io_before = counters()
+        review_start = perf_counter()
         answer = dict(
             **stats,
             **review(
@@ -372,8 +377,16 @@ def _run(a):
             ),
         )
         if a.command == "verify":
+            finished = perf_counter()
             rows = read(output / "suite.json")
             save(output / "review-run.json", dict(runId=rows[0]["runId"], stats=answer))
+            perf = read(output / "performance.json")
+            perf["stageSeconds"].update(
+                checksAndEvidence=round(finished - review_start, 6),
+                summary=round(perf_counter() - finished, 6),
+            )
+            perf["reviewIO"] = delta(io_before)
+            save(output / "performance.json", perf)
             policy = getattr(a, "fail_on", None)
             if policy:
                 blocked = []

@@ -25,7 +25,9 @@ def measure(root, manifest, checks, repeat=1, extended=False):
         trusted = {}
         with RssSampler() as sampler:
             t = perf_counter()
-            render = execute(project, path, output, "offline", force=force, trusted=trusted)
+            render = execute(
+                project, path, output, "offline", force=force, trusted=trusted
+            )
             painted = perf_counter()
             sampler.sample()
             result = review(output, options, True, force=force, trusted=trusted)
@@ -36,7 +38,9 @@ def measure(root, manifest, checks, repeat=1, extended=False):
             for row in rows
             for suffix in ("png", "json")
         ]
-        hashes = list(map(digest, [*files, output / "issues.json", output / "groups.json"]))
+        hashes = list(
+            map(digest, [*files, output / "issues.json", output / "groups.json"])
+        )
         perf = read(output / "performance.json")
         info = dict(
             seconds=round(checked - t, 5),
@@ -50,6 +54,8 @@ def measure(root, manifest, checks, repeat=1, extended=False):
             checked=result["checked"],
             issues=result["issues"],
             frames=len(rows),
+            stages=perf["stageSeconds"],
+            processIO=perf.get("processIO"),
             hashBytes=perf["hashBytes"],
             hashSeconds=perf["hashSeconds"],
             evidenceBytes=sum(p.stat().st_size for p in files),
@@ -122,17 +128,30 @@ def measure(root, manifest, checks, repeat=1, extended=False):
                 image.close()
                 altered = one("sharedImage", spec, fixture=probe)
                 if before == altered or samples["sharedImage"][-1]["rendered"] < 2:
-                    raise ValueError("Shared image did not invalidate both fixture frames")
+                    raise ValueError(
+                        "Shared image did not invalidate both fixture frames"
+                    )
                 if altered != one("sharedForce", spec, force=True, fixture=probe):
                     raise ValueError("Shared image results differ from force")
     warm = samples["warm"][-1]
     stages = {}
     for name, runs in samples.items():
         times = sorted(x["seconds"] for x in runs)
+        phase = {}
+        for key in set().union(*(x["stages"] for x in runs)):
+            values = sorted(x["stages"].get(key, 0) for x in runs)
+            phase[key] = dict(
+                p50=median(values), p95=values[math.ceil(len(values) * 0.95) - 1]
+            )
         stages[name] = dict(
+            phaseSeconds=phase,
             p50=median(times),
             sampledPeakRssBytes=max(
-                (x["sampledPeakRssBytes"] for x in runs if x["sampledPeakRssBytes"] is not None),
+                (
+                    x["sampledPeakRssBytes"]
+                    for x in runs
+                    if x["sampledPeakRssBytes"] is not None
+                ),
                 default=None,
             ),
             p95=times[math.ceil(len(times) * 0.95) - 1],

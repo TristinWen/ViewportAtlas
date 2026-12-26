@@ -11,6 +11,7 @@ from atlas_inputs import load_manifest
 from uuid import uuid4
 from atlas_quality import confidence, diagnostics
 from atlas_memory import MemoryBudget
+from atlas_io import counters, delta
 from atlas_devices import device_for
 from frame_cache import FrameCache, key, screen_data
 from offline_ui import Preview, AssetIndex
@@ -129,14 +130,21 @@ def execute(
 
 def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     start = time.monotonic()
+    io_start = counters()
     pending = deque()
     compared = {}
     timings = Counter()
     memory = MemoryBudget(tx.workers)
 
+    def encode_timed(*args):
+        tick = time.perf_counter()
+        result = encode_frame(*args)
+        return result, time.perf_counter() - tick
+
     def commit():
         future, directory, signature, inputs, _ = pending.popleft()
-        metrics = future.result()
+        metrics, seconds = future.result()
+        timings["encodeAndInlineCompare"] += seconds
         if metrics is not None:
             compared[directory] = metrics
         cache.store(
@@ -176,6 +184,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     drawn = 0
     failures = []
     used = set()
+    timings["setupAndDiscovery"] = time.monotonic() - start
     for case in config["cases"]:
         name = case["id"]
         if (
@@ -317,7 +326,11 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                         geometry_only=tx.geometry,
                         trace=tx.trace,
                     )
-                    timings["layoutAndDraw"] += time.perf_counter() - tick
+                    span = time.perf_counter() - tick
+                    blend = getattr(preview, "blend_seconds", 0)
+                    timings["layoutAndDraw"] += span
+                    timings["blend"] += blend
+                    timings["layoutAndLayers"] += max(0, span - blend)
             except Exception as exc:
                 if backend != "offline" or isinstance(exc, MemoryError):
                     raise
@@ -351,7 +364,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     )
                     continue
                 inline = backend == "both" and not need_live and w * h <= 8000000
-                future = pool.submit(encode_frame, im, stage, inline, folder)
+                future = pool.submit(encode_timed, im, stage, inline, folder)
                 pending.append(
                     (future, folder, signature, index.dependencies.copy(), w * h)
                 )
@@ -396,14 +409,17 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             f"Baseline unchanged. See {output / 'failures.json'}. First: {failures[0]}"
         )
     batches = 0
+    editor_runs = []
+    pixel_limit = 32_000_000
 
     def capture(group):
-        nonlocal batches
+        nonlocal batches, pixel_limit
         from native_batch import capture_batch, EditorUnavailable
         from subprocess import TimeoutExpired
 
         with tempfile.TemporaryDirectory() as tmp:
             batches += 1
+            started = time.perf_counter()
             try:
                 pairs = list(
                     capture_batch(root, [item[0] for item in group], Path(tmp))
@@ -440,6 +456,15 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                         )
                     )
                 return
+            elapsed = max(0.001, time.perf_counter() - started)
+            area = sum(frame[2] * frame[3] for frame, _ in group)
+            editor_runs.append(
+                dict(frames=len(group), pixels=area, seconds=round(elapsed, 4))
+            )
+            timings["editor"] += elapsed
+            # Keep subsequent batches comfortably within the transport deadline.
+            if elapsed >= 12:
+                pixel_limit = max(1_000_000, min(32_000_000, int(area * 20 / elapsed)))
             for (frame, folder), (png, boxes) in zip(group, pairs, strict=True):
                 try:
                     with Image.open(png) as im:
@@ -473,7 +498,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     pixels = 0
     for item in native:
         cost = item[0][2] * item[0][3]
-        if group and (len(group) >= chunk or pixels + cost > 32000000):
+        if group and (len(group) >= chunk or pixels + cost > pixel_limit):
             capture(group)
             group = []
             pixels = 0
@@ -559,8 +584,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             finish_comparison()
     if trusted is not None:
         trusted.update(cache.proofs)
+    before_publish = time.perf_counter()
     tx.publish(rows)
     tx.retire(rows)
+    timings["publish"] = time.perf_counter() - before_publish
     for (case_name, frame_size, kind), stamp in cache.staged.items():
         cache.records.remember(
             output / case_name / frame_size / (kind + ".stamp"), stamp
@@ -574,6 +601,8 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
         output / "performance.json",
         dict(
             resumed=tx.resumed,
+            editorBatches=editor_runs,
+            processIO=delta(io_start),
             renderCache=index.render_cache_stats()
             if hasattr(index, "render_cache_stats")
             else {},
