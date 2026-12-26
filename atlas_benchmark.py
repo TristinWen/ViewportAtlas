@@ -5,6 +5,7 @@ from statistics import median
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from time import perf_counter
+from atlas_memory import RssSampler, process_bytes
 import os, shutil, json, math
 
 
@@ -19,24 +20,31 @@ def measure(root, manifest, checks, repeat=1, extended=False):
     home = ProjectRules(root).home
     samples = {}
 
-    def one(name, path, force=False):
-        t = perf_counter()
+    def one(name, path, force=False, fixture=None):
+        project, output, options = (root, out, checks) if fixture is None else fixture
         trusted = {}
-        render = execute(root, path, out, "offline", force=force, trusted=trusted)
-        painted = perf_counter()
-        result = review(out, checks, True, force=force, trusted=trusted)
-        checked = perf_counter()
-        rows = read(out / "suite.json")
+        with RssSampler() as sampler:
+            t = perf_counter()
+            render = execute(project, path, output, "offline", force=force, trusted=trusted)
+            painted = perf_counter()
+            sampler.sample()
+            result = review(output, options, True, force=force, trusted=trusted)
+            checked = perf_counter()
+        rows = read(output / "suite.json")
         files = [
             Path(row["folder"]) / f"offline.{suffix}"
             for row in rows
             for suffix in ("png", "json")
         ]
-        hashes = list(map(digest, [*files, out / "issues.json", out / "groups.json"]))
-        perf = read(out / "performance.json")
+        hashes = list(map(digest, [*files, output / "issues.json", output / "groups.json"]))
+        perf = read(output / "performance.json")
         info = dict(
             seconds=round(checked - t, 5),
             render=round(painted - t, 5),
+            workload="project" if fixture is None else "orbit-shared-texture",
+            sampledPeakRssBytes=sampler.peak,
+            peakProcessBytes=process_bytes()[1],
+            minimumWorkers=perf["memory"]["minimumLimit"],
             checks=round(checked - painted, 5),
             rendered=render["offlineRendered"],
             checked=result["checked"],
@@ -98,12 +106,35 @@ def measure(root, manifest, checks, repeat=1, extended=False):
                     raise ValueError("Incremental changes differ from force")
                 if one("restore", manifest) != original:
                     raise ValueError("Restored results differ")
+                # Exercise a real shared texture invalidation without changing
+                # project assets or cloning a potentially very large checkout.
+                from PIL import Image
+
+                example = Path(__file__).resolve().parent / "examples/orbit"
+                shared = Path(t) / "shared"
+                shutil.copytree(example / "Assets", shared / "Assets")
+                probe = (shared, Path(t) / "texture-output", {})
+                spec = shared / "suite.json"
+                shutil.copyfile(example / "suite.json", spec)
+                before = one("sharedSeed", spec, fixture=probe)
+                image = Image.new("RGB", (1600, 900), (16, 33, 80))
+                image.save(shared / "Assets/Aster.png")
+                image.close()
+                altered = one("sharedImage", spec, fixture=probe)
+                if before == altered or samples["sharedImage"][-1]["rendered"] < 2:
+                    raise ValueError("Shared image did not invalidate both fixture frames")
+                if altered != one("sharedForce", spec, force=True, fixture=probe):
+                    raise ValueError("Shared image results differ from force")
     warm = samples["warm"][-1]
     stages = {}
     for name, runs in samples.items():
         times = sorted(x["seconds"] for x in runs)
         stages[name] = dict(
             p50=median(times),
+            sampledPeakRssBytes=max(
+                (x["sampledPeakRssBytes"] for x in runs if x["sampledPeakRssBytes"] is not None),
+                default=None,
+            ),
             p95=times[math.ceil(len(times) * 0.95) - 1],
             last=runs[-1],
         )
@@ -118,5 +149,7 @@ def measure(root, manifest, checks, repeat=1, extended=False):
         evidenceBytes=warm["evidenceBytes"],
         summaryBytes=warm["summaryBytes"],
         repeat=repeat,
+        peakProcessBytes=process_bytes()[1],
+        rssSampleIntervalMs=round(RssSampler.interval * 1000),
         stages=stages,
     )

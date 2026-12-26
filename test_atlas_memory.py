@@ -47,3 +47,18 @@ class ProcessMemory(TestCase):
                 self.assertEqual((high["minimumLimit"], low["minimumLimit"]), (4, 1))
                 self.assertEqual((len(reference), low["serialFrames"]), (4, 2))
                 self.assertEqual(reference, serial)
+
+    def test_extended_probe_reports_rss_and_shared_image_change(self):
+        from atlas_benchmark import measure
+
+        root = Path(__file__).resolve().parent / "examples/orbit"
+        result = measure(root, root / "suite.json", {}, extended=True)
+        self.assertTrue(result["identical"])
+        self.assertEqual(result["stages"]["sharedImage"]["last"]["rendered"], 2)
+        self.assertEqual(result["stages"]["warm"]["last"]["rendered"], 0)
+        self.assertEqual(result["stages"]["sharedImage"]["last"]["workload"],
+                         "orbit-shared-texture")
+        for name in ("cold", "warm", "force", "edited", "sharedImage"):
+            stage = result["stages"][name]
+            self.assertIn("sampledPeakRssBytes", stage)
+            self.assertIn("peakProcessBytes", stage["last"])
