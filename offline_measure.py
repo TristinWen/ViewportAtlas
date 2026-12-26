@@ -208,16 +208,33 @@ class GroupMeasure:
             return self.fitted[token]
         source, inset, minimum = frame.fit_height
         target = next(
-            r for r in frame.rects.values() if r["m_GameObject"]["fileID"] == source
+            (r for r in frame.rects.values() if r["m_GameObject"]["fileID"] == source),
+            None,
         )
+        if target is None:
+            raise ValueError(f"Missing fitHeight target at {path}: object {source}")
         # Descendants can inherit only part of the mounted root width.
         current = target
         chain = []
+        labels = []
+        seen = set()
         while current is not frame.root:
-            if len(chain) >= len(frame.rects):
-                raise ValueError("Cyclic fitHeight path: " + path)
+            key = current["m_GameObject"]["fileID"]
+            labels.append(
+                str(getattr(frame, "objects", {}).get(key, {}).get("m_Name", key))
+            )
+            if key in seen:
+                raise ValueError(
+                    f"Cyclic fitHeight path: {path} ({' -> '.join(labels)})"
+                )
+            seen.add(key)
             chain.append(current)
-            current = frame.rects[current["m_Father"]["fileID"]]
+            parent = (current.get("m_Father") or {}).get("fileID")
+            current = frame.rects.get(parent)
+            if current is None:
+                raise ValueError(
+                    f"Missing fitHeight parent at {path} ({' -> '.join(labels)} -> {parent})"
+                )
         for rect in reversed(chain):
             width = (
                 width * (rect["m_AnchorMax"]["x"] - rect["m_AnchorMin"]["x"])
