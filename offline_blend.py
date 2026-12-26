@@ -19,6 +19,24 @@ def over(canvas, layer, dest, source, linear):
         return
     x, y = dest
     l, t, r, b = source
+    # A solid scrim over a uniform canvas needs just one transfer.
+    if (b - t) * (r - l) >= 65536:
+        solid = layer.getcolors(1)
+        if solid:
+            color = solid[0][1]
+            if not color[3]:
+                return
+            if color[3] == 255:
+                canvas.paste(color, (x, y, x + r - l, y + b - t))
+                return
+            base = canvas.getcolors(1)
+            if base and base[0][1][3] == 255:
+                pixel = reference_over(
+                    Image.new("RGBA", (1, 1), color),
+                    Image.new("RGBA", (1, 1), base[0][1]),
+                )
+                canvas.paste(pixel.getpixel((0, 0)), (x, y, x + r - l, y + b - t))
+                return
     for offset in range(0, b - t, 128):
         rows = min(128, b - t - offset)
         fg = layer.crop((l, t + offset, r, t + offset + rows))
@@ -58,9 +76,9 @@ def linear_over(foreground, background):
     if background.getchannel("A").getextrema() != (255, 255):
         return reference_over(foreground, background)
     if foreground.width * foreground.height >= 4096:
-        ranges = foreground.getextrema()
-        if all(low == high for low, high in ranges):
-            return background.point(solid_map(tuple(low for low, _ in ranges)))
+        colors = foreground.getcolors(1)
+        if colors:
+            return background.point(solid_map(colors[0][1]))
     if (
         foreground.width * foreground.height < 4096
         and not opaque_table.cache_info().currsize
@@ -71,9 +89,13 @@ def linear_over(foreground, background):
     src = np.asarray(foreground)
     dst = np.asarray(background)
     out = np.empty_like(src)
-    lut = opaque_table()
+    lut = opaque_table().reshape(-1)
+    alpha = np.left_shift(src[:, :, 3], 16, dtype=np.int32)
     for channel in range(3):
-        out[:, :, channel] = lut[src[:, :, 3], src[:, :, channel], dst[:, :, channel]]
+        index = np.left_shift(src[:, :, channel], 8, dtype=np.int32)
+        index |= alpha
+        index |= dst[:, :, channel]
+        out[:, :, channel] = lut[index]
     out[:, :, 3] = 255
     return Image.fromarray(out)
 

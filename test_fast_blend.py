@@ -5,6 +5,22 @@ from offline_blend import linear_over, reference_over
 
 
 class ExactBlend(unittest.TestCase):
+    def test_solid_partial_region(self):
+        from offline_blend import over
+
+        for alpha in (0, 110, 255):
+            for opaque in (True, False):
+                src = Image.new("RGBA", (320, 270), (10, 244, 124, alpha))
+                dst = Image.new(
+                    "RGBA", (328, 300), (77, 111, 190, 255 if opaque else 110)
+                )
+                expected = dst.copy()
+                region = (8, 6, 310, 256)
+                box = (5, 8, 307, 258)
+                expected.paste(reference_over(src.crop(region), dst.crop(box)), box)
+                over(dst, src, box[:2], region, True)
+                self.assertEqual(dst.tobytes(), expected.tobytes())
+
     def test_pixels(self):
         rng = np.random.default_rng(321)
         for opaque in (True, False):
