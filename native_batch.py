@@ -54,10 +54,10 @@ def capture_batch(root, frames, folder):
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     jobs = []
-    for i, (host, data, w, h, ref, fill) in enumerate(frames):
+    for i, (host, data, w, h, ref, fill, *extra) in enumerate(frames):
         path = unity_path(root, host)
         plan = folder / f"{i}.ops"
-        ops = operations(root, data, w, h)
+        ops = operations(root, data, w, h, extra[0] if extra else None)
         assets = {path} | {op[2] for op in ops if op[0] in ("mount", "image")}
         Path(str(plan) + ".assets").write_text(
             "\n".join(sorted(assets)), encoding="utf8"

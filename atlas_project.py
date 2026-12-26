@@ -114,6 +114,8 @@ def run(a):
     root, output, manifest = [
         (file.parent / config[k]).resolve() for k in ("root", "output", "manifest")
     ]
+    if getattr(a, "geometry_only", False):
+        output = output / ".layout"
     protect(root, file)
     protect(root, output, tree=a.command in ("check", "scan"))
     for target in (file, output):
@@ -196,10 +198,19 @@ def run(a):
         trusted = {}
         if a.command == "verify":
             result = execute(
-                root, manifest, output, "offline", force=a.force, trusted=trusted
+                root,
+                manifest,
+                output,
+                "offline",
+                force=a.force,
+                trusted=trusted,
+                geometry=getattr(a, "geometry_only", False),
+                trace=getattr(a, "trace", False),
+                workers=getattr(a, "workers", 2),
             )
             stats.update(
                 rendered=result["offlineRendered"],
+                geometryOnly=getattr(a, "geometry_only", False),
                 renderSeconds=result["seconds"],
                 reviewFrames=result["reviewFrames"],
             )
@@ -242,7 +253,15 @@ def run(a):
 
                 answer = focus(output, a, answer)
         return answer
-    return execute(root, manifest, output, a.backend, force=a.force)
+    return execute(
+        root,
+        manifest,
+        output,
+        a.backend,
+        force=a.force,
+        trace=a.trace,
+        workers=a.workers,
+    )
 
 
 def main():
@@ -251,6 +270,19 @@ def main():
     for cmd in COMMANDS:
         p = sub.add_parser(cmd)
         p.add_argument("--config", type=Path, default=Path("viewportatlas.local.json"))
+        if cmd in (
+            "inspect",
+            "status",
+            "verify",
+            "check",
+            "focus",
+            "baseline",
+            "costs",
+        ):
+            p.add_argument("--geometry-only", action="store_true")
+        if cmd in ("preview", "verify"):
+            p.add_argument("--workers", type=int, default=2)
+            p.add_argument("--trace", action="store_true")
         if cmd == "demo":
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))
         if cmd == "init":

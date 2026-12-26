@@ -12,6 +12,9 @@ def load_manifest(path):
     for case in config["cases"]:
         if isinstance(case.get("data"), str):
             case["data"] = json.loads((path.parent / case["data"]).read_bytes())
+    from atlas_devices import profile_sizes
+
+    config["sizes"] = profile_sizes(config)
     return config
 
 

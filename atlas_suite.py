@@ -9,7 +9,8 @@ from PIL import Image
 from viewportatlas import size
 from atlas_inputs import load_manifest
 from uuid import uuid4
-from atlas_quality import confidence
+from atlas_quality import confidence, diagnostics
+from atlas_devices import device_for
 from frame_cache import FrameCache, key, screen_data
 from offline_ui import Preview, AssetIndex
 from compare_ui import CLEAR, delta_stats, layout_stats
@@ -77,11 +78,31 @@ def agreement(rows):
 
 
 def execute(
-    root, manifest, output, backend="both", chunk=12, force=False, *, trusted=None
+    root,
+    manifest,
+    output,
+    backend="both",
+    chunk=12,
+    force=False,
+    *,
+    trusted=None,
+    geometry=False,
+    trace=False,
+    workers=2,
 ):
     from atlas_transaction import transaction
 
-    with transaction(root, output) as tx, ThreadPoolExecutor(max_workers=2) as pool:
+    if geometry and backend != "offline":
+        raise ValueError("Geometry mode is offline only")
+    if not 1 <= workers <= 4:
+        raise ValueError("workers must be 1..4")
+    with (
+        transaction(root, output) as tx,
+        ThreadPoolExecutor(max_workers=workers) as pool,
+    ):
+        tx.geometry = geometry
+        tx.trace = trace
+        tx.workers = workers
         return _run(root, manifest, output, backend, chunk, force, pool, tx, trusted)
 
 
@@ -120,6 +141,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     index = AssetIndex(root)
     index.start_index()
     cache = FrameCache(index, force)
+    cache.geometry = tx.geometry
     signatures = {}
     deps = {}
     drawn = 0
@@ -166,7 +188,16 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             if not folder.resolve().is_relative_to(output):
                 raise ValueError("Invalid output")
 
-            row = dict(case=name, width=w, height=h, folder=str(folder))
+            device = device_for(config, w, h)
+            row = dict(
+                case=name,
+                width=w,
+                height=h,
+                folder=str(folder),
+                geometryOnly=tx.geometry,
+                trace=tx.trace,
+                device=device,
+            )
             rows.append(row)
             signature = key(
                 [
@@ -176,7 +207,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     h,
                     reference,
                     fill,
-                    screen_data(data, w, h),
+                    screen_data(data, w, h, device),
+                    device,
+                    tx.geometry,
+                    tx.trace,
                     case.get("dependencies", []),
                 ]
             )
@@ -190,7 +224,10 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 state=case.get("state"),
                 locale=case.get("locale"),
                 conditions=dict(
-                    platform=cache.environment, reference=reference, fillRoot=fill
+                    platform=cache.environment,
+                    reference=reference,
+                    fillRoot=fill,
+                    device=device,
                 ),
             )
             signatures[folder] = signature
@@ -208,7 +245,15 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 if need_off:
                     ref = reference[::-1] if w >= h else reference
                     im, warnings, nodes = preview.draw(
-                        w, h, fill, ref, int(h / ref[1] < w / ref[0]), background=CLEAR
+                        w,
+                        h,
+                        fill,
+                        ref,
+                        int(h / ref[1] < w / ref[0]),
+                        background=CLEAR,
+                        device=device,
+                        geometry_only=tx.geometry,
+                        trace=tx.trace,
                     )
             except Exception as exc:
                 if backend != "offline" or isinstance(exc, MemoryError):
@@ -220,12 +265,28 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             if need_off:
                 drawn += 1
                 row["quality"] = cache.quality[folder] = confidence(nodes, warnings)
-                if len(pending) >= 2:
+                if len(pending) >= max(1, min(tx.workers, 12000000 // (w * h))):
                     commit()
                 stage = tx.stage(folder)
                 (stage / "offline.json").write_text(
-                    json.dumps(dict(warnings=warnings, nodes=nodes)), encoding="utf8"
+                    json.dumps(
+                        dict(
+                            warnings=warnings,
+                            nodes=nodes,
+                            diagnostics=list(diagnostics(nodes, warnings)),
+                        )
+                    ),
+                    encoding="utf8",
                 )
+                if tx.geometry:
+                    cache.store(
+                        stage,
+                        "offline",
+                        signature,
+                        index.dependencies.copy(),
+                        owner=folder,
+                    )
+                    continue
                 inline = backend == "both" and not need_live and w * h <= 8000000
                 future = pool.submit(encode_frame, im, stage, inline, folder)
                 pending.append((future, folder, signature, index.dependencies.copy()))
@@ -242,7 +303,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     ),
                     *((root / d).resolve() for d in case.get("dependencies", [])),
                 }
-                native.append(((host, data, w, h, reference, fill), folder))
+                native.append(((host, data, w, h, reference, fill, device), folder))
     while pending:
         commit()
     index.flush_index()
@@ -368,7 +429,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
         "unity": ["unity"],
         "both": ["offline", "unity", "diff"],
     }[backend]
-    for kind in kinds:
+    for kind in [] if tx.geometry else kinds:
         retain(
             output,
             "suite-" + kind,
@@ -396,7 +457,7 @@ def main():
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--backend", choices=["offline", "unity", "both"], default="both")
+    p.add_argument("--backend", choices=["offline", "unity", "both"], default="offline")
     p.add_argument("--chunk", type=int, default=12)
     p.add_argument("--force", action="store_true")
     args = p.parse_args()

@@ -14,18 +14,19 @@ def key(value):
     ).hexdigest()
 
 
-def screen_data(data, w, h):
-    active = dict(width=w, height=h, orientation="landscape" if w >= h else "portrait")
+def screen_data(data, w, h, device=None):
+    from atlas_devices import matches
+
     result = data.copy()
     if "overrides" in data:
         result["overrides"] = [
             rule
             for rule in data["overrides"]
-            if all(active.get(k) == v for k, v in rule.get("when", {}).items())
+            if matches(rule.get("when", {}), w, h, device)
         ]
     for field in ("composition", "children"):
         if field in data:
-            result[field] = [screen_data(c, w, h) for c in data[field]]
+            result[field] = [screen_data(c, w, h, device) for c in data[field]]
     if not result.get("overrides"):
         result.pop("overrides", None)
     return result
@@ -35,6 +36,7 @@ class FrameCache:
     def __init__(self, index, force):
         self.root = index.root
         self.force = force
+        self.geometry = False
         self.hashes = {}
         self.resolved = {}
         self.trusted = set()
@@ -116,6 +118,8 @@ class FrameCache:
         return self.hashes[path]
 
     def files(self, folder, kind):
+        if kind == "offline" and self.geometry:
+            return [folder / "offline.json"]
         names = (
             ["diff.png", "metrics.json"]
             if kind == "compare"
