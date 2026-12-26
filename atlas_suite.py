@@ -148,6 +148,9 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     if any(output.is_relative_to(root / d) for d in ("Assets", "Packages")):
         raise ValueError("Use an output folder outside project assets")
     config = load_manifest(manifest, root)
+    font_policy = config.get("fontPolicy", "project")
+    if font_policy not in ("project", "pillow"):
+        raise ValueError("Expected project or pillow fontPolicy")
     run_id = uuid4().hex[:12]
     manifest_key = key(config)
     reference = size(config.get("reference", "1125x2436"))
@@ -233,6 +236,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                     device,
                     tx.geometry,
                     tx.trace,
+                    font_policy,
                     case.get("dependencies", []),
                 ]
             )
@@ -248,6 +252,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 scenario=case.get("scenario"),
                 conditions=dict(
                     platform=cache.environment,
+                    fontPolicy=font_policy,
                     reference=reference,
                     fillRoot=fill,
                     device=device,
@@ -279,7 +284,12 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             try:
                 tick = time.perf_counter()
                 if need_off and preview is None:
-                    preview = Preview(root, prefab, index=index)
+                    preview = Preview(
+                        root,
+                        prefab,
+                        font="pillow:default" if font_policy == "pillow" else None,
+                        index=index,
+                    )
                     preview.configure(data)
                     timings["parseAndBind"] += time.perf_counter() - tick
                 if need_off:

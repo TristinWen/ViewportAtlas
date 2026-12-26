@@ -51,6 +51,7 @@ def compare(base, dest, expected):
                 if failure:
                     diff.point(lambda x: min(x * 5, 255)).save(dest / (slug + ".png"))
                 metrics[slug] = dict(edge=edge, mae=mae, failed=failure)
+    print(json.dumps(metrics))
     (dest / "parity.json").write_text(json.dumps(metrics, indent=2), encoding="utf8")
     return any(r["failed"] for r in metrics.values())
 

@@ -19,6 +19,8 @@ from offline_glyphs import (
 
 @lru_cache(maxsize=32)
 def font_for(size, bold, custom):
+    if custom == "pillow:default":
+        return ImageFont.load_default(size=size)
     names = (
         [custom]
         if custom
