@@ -497,7 +497,9 @@ class Preview:
                     self.linear,
                 )
 
-        measure = GroupMeasure(scale, instances_by_host, warnings)
+        measure = GroupMeasure(
+            scale, instances_by_host, warnings, scale_info["referencePixelsPerUnit"]
+        )
 
         def visit(
             self,
@@ -718,7 +720,7 @@ class Preview:
                 not self.elements.get(obj, {}).get("m_IgnoreLayout"),
                 canvas_enabled and self.stencils.get(obj, True),
                 not blocked[0],
-                not blocked[1],
+                canvas_enabled and not blocked[1],
                 self.controls.get(obj),
             )
             node.update(
@@ -747,7 +749,11 @@ class Preview:
             def emit(layer, x, y, graphic):
                 nonlocal stencil
                 if matrix != IDENTITY:
-                    bounds = envelope(matrix, x, y, *layer.size)
+                    bounds = (
+                        region
+                        if (x, y, *layer.size) == layout.local
+                        else envelope(matrix, x, y, *layer.size)
+                    )
                     layer = warp(layer, matrix, x, y, bounds)
                     if layer is None:
                         return
@@ -1010,7 +1016,7 @@ class Preview:
                         row.root,
                         box,
                         f"{path}/[{i}]/",
-                        positions[str(i)],
+                        positions.get(str(i)),
                         clip,
                         set(),
                         override,

@@ -99,3 +99,13 @@ class GroupMeasureTests(unittest.TestCase):
         self.assertEqual(node["textLines"], [6, 4])
         self.assertEqual(node["textLength"], 12)
         self.assertNotIn("secret", str(node))
+
+    def test_horizontal_remeasure_never_changes_width(self):
+        from offline_measure import preferred_text
+
+        label = dict(m_text="A long name, small cell", m_fontSize=16)
+        rect = dict(m_SizeDelta=dict(x=200, y=14))
+        first = preferred_text(label, rect, {}, {}, 1, None, [], "Name")
+        second = preferred_text(label, rect, first, {}, 1, None, [], "Name", width=40)
+        self.assertEqual(first["m_PreferredWidth"], second["m_PreferredWidth"])
+        self.assertGreater(second["m_PreferredHeight"], 16)

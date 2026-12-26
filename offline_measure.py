@@ -13,7 +13,10 @@ def preferred_text(
         for axis, field in enumerate(("Width", "Height"))
         if group.get("m_ChildControl" + field, 1)
         and element.get("m_Preferred" + field, -1) < 0
-        and (width is not None or rect["m_SizeDelta"]["xy"[axis]] <= 0)
+        and (
+            (width is None and (axis == 0 or rect["m_SizeDelta"]["y"] <= 0))
+            or (width is not None and axis == 1)
+        )
     ]
     if not missing:
         return element
@@ -47,7 +50,8 @@ def preferred_text(
 
 
 class GroupMeasure:
-    def __init__(self, scale, instances, warnings):
+    def __init__(self, scale, instances, warnings, reference_ppu=100):
+        self.reference_ppu = reference_ppu
         self.scale = scale
         self.instances = instances
         self.warnings = warnings
@@ -127,7 +131,7 @@ class GroupMeasure:
                         target,
                         element,
                         group,
-                        child.scaler.get("m_ReferencePixelsPerUnit", 100),
+                        self.reference_ppu,
                     )
             entries.append((slot, target, element))
             pending.append((child, key, bindings, child_path, label))
