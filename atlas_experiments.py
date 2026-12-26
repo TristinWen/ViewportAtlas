@@ -7,7 +7,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import os, subprocess
 
-from atlas_devices import find_breakpoint
 from atlas_focus import read
 from atlas_inputs import load_manifest
 from frame_cache import key
@@ -121,6 +120,219 @@ def changed(data, patch):
     return result
 
 
+def _brackets(test, low, high, samples):
+    """Sample the entire interval, then bisect each observed state transition."""
+    if any(type(n) is not int for n in (low, high, samples)) or not (
+        0 <= low <= high and 2 <= samples <= 128
+    ):
+        raise ValueError("Invalid probe range or samples")
+    seen = {}
+
+    def failed(n):
+        if n not in seen:
+            seen[n] = bool(test(n))
+        return seen[n]
+
+    grid = sorted({low + (high - low) * i // (samples - 1) for i in range(samples)})
+    for n in grid:
+        failed(n)
+    brackets = []
+    for a, b in zip(grid, grid[1:]):
+        if failed(a) == failed(b):
+            continue
+        while b - a > 1:
+            mid = (a + b) // 2
+            if failed(mid) == failed(a):
+                a = mid
+            else:
+                b = mid
+        passed, failure = (b, a) if failed(a) else (a, b)
+        brackets.append(dict(passed=passed, failed=failure))
+    first = min((v for v, bad in seen.items() if bad), default=None)
+    previous = first - 1 if first is not None and first > low else None
+    return dict(
+        failure=first,
+        previousPass=previous,
+        brackets=brackets,
+        nonMonotonic=len(brackets) > 1,
+        sampled=len(seen),
+        exhaustive=len(seen) == high - low + 1,
+        scope="sampled brackets only",
+    )
+
+
+def _input_probe(data, options):
+    """Build patches from an existing, already expanded manifest case."""
+    axis = options.get("axis")
+    fields = {"text": {"text", "path"}, "items": {"mount"}}
+    if axis not in fields or options.keys() - fields[axis] - {
+        "axis",
+        "size",
+        "range",
+        "scope",
+    }:
+        raise ValueError("Expected text or items breakpoint options")
+    scope = options.get("scope", [])
+    if not isinstance(scope, list) or len(scope) > 16:
+        raise ValueError("Invalid composition scope")
+
+    def locate(root):
+        current = root
+        for i, index in enumerate(scope):
+            children = current.get("children" if i else "composition", [])
+            if type(index) is not int or not 0 <= index < len(children):
+                raise ValueError("Unknown composition scope")
+            current = children[index]
+        return current
+
+    target = locate(data)
+    if axis == "text":
+        path = options.get("path")
+        if not isinstance(path, str) or not path:
+            raise ValueError("Text breakpoint requires a node path")
+        original = target.get("nodes", {}).get(path)
+        source = options.get(
+            "text", original.get("text") if isinstance(original, dict) else original
+        )
+        if not isinstance(source, str) or len(source) > 16384:
+            raise ValueError("Provide a text fixture up to 16384 characters")
+        length = len(source)
+
+        def update(current, n):
+            nodes = current.setdefault("nodes", {})
+            fields = nodes.get(path)
+            nodes[path] = (
+                dict(fields, text=source[:n])
+                if isinstance(fields, dict)
+                else source[:n]
+            )
+
+    else:
+        mount = options.get("mount")
+        if not isinstance(mount, str) or not mount:
+            raise ValueError("Items breakpoint requires a mount")
+        key = "children" if scope else "composition"
+        count = sum(entry["mount"] == mount for entry in target.get(key, []))
+        repeaters = [
+            i
+            for i, row in enumerate(target.get("repeaters", []))
+            if row["container"] == mount
+        ]
+        if bool(count) + len(repeaters) != 1:
+            raise ValueError("Expected a single populated list at mount " + mount)
+        length = count or len(target["repeaters"][repeaters[0]]["items"])
+
+        def update(current, n):
+            if repeaters:
+                index = repeaters[0]
+                row = current["repeaters"][index]
+                if n:
+                    row["items"] = row["items"][:n]
+                else:
+                    current["repeaters"].pop(index)
+                    if "layout" in row:
+                        current.setdefault("layouts", {})[mount] = row["layout"]
+            else:
+                keep = []
+                for child in current[key]:
+                    if child["mount"] == mount:
+                        if not n:
+                            continue
+                        n -= 1
+                    keep.append(child)
+                current[key] = keep
+
+    bounds = options.get("range", [0, length])
+    if (
+        not isinstance(bounds, list)
+        or len(bounds) != 2
+        or any(type(n) is not int or not 0 <= n <= length for n in bounds)
+    ):
+        raise ValueError("Breakpoint range exceeds fixture length")
+
+    def patch(n):
+        if scope:
+            result = {"composition": deepcopy(data["composition"])}
+        elif axis == "text":
+            result = {}
+        elif repeaters:
+            result = {"repeaters": deepcopy(data["repeaters"])}
+        else:
+            result = {"composition": list(data["composition"])}
+        update(locate(result), n)
+        return dict(data=result)
+
+    return bounds, patch
+
+
+def _breakpoint(base, args, probe, trace):
+    from viewportatlas import size
+
+    options = read(args.options) if getattr(args, "options", None) else None
+    if options is None:
+        axis = "width"
+        bounds = args.width
+        height = args.height
+        if not bounds or not height:
+            raise ValueError(
+                "Specify --width and --height, or --options for text/items"
+            )
+        for w in bounds:
+            size(f"{w}x{height}")
+
+        def patch(n):
+            return {}
+
+        def sizes(n):
+            return [f"{n}x{height}"]
+    else:
+        if (
+            not isinstance(options, dict)
+            or getattr(args, "width", None)
+            or getattr(args, "height", None) is not None
+        ):
+            raise ValueError("Use either --options or --width and --height")
+        axis = options.get("axis")
+        bounds, patch = _input_probe(base["cases"][0].get("data", {}), options)
+        selected = options.get("size", base["sizes"][0])
+        if not isinstance(selected, str):
+            raise ValueError("Expected a size string")
+        width, height = size(selected)
+
+        def sizes(n):
+            return [f"{width}x{height}"]
+
+    def fails(n):
+        issues = probe(str(n), patch(n), sizes(n))
+        item = trace[-1]
+        if item["unknown"]:
+            raise ValueError(f"Missing evidence at {axis} {n}")
+        hit = any(
+            i["kind"] == args.kind and args.match.casefold() in i["path"].casefold()
+            for i in issues.values()
+        )
+        item.update(value=n, failed=hit)
+        # Keep full inputs only for the reproducible adjacent witnesses.
+        item.pop("input", None)
+        return hit
+
+    result = _brackets(fails, *bounds, args.samples)
+    result.update(axis=axis, kind=args.kind, match=args.match)
+    witnesses = {result["failure"], result["previousPass"]}
+    if result["brackets"]:
+        witnesses.update(result["brackets"][0].values())
+    for row in trace:
+        if row["value"] in witnesses:
+            row["input"] = patch(row["value"])
+    if axis == "width":
+        for field in ("failure", "previousPass"):
+            if result[field] is not None:
+                result[field] = [result[field], height]
+    else:
+        result["size"] = sizes(0)[0]
+    return result
+
+
 def experiment(root, manifest, out, checks, args):
     from atlas_suite import execute
     from atlas_checks import review
@@ -206,22 +418,7 @@ def experiment(root, manifest, out, checks, args):
             return index
 
         if args.command == "breakpoint":
-
-            def fails(w, h):
-                issues = probe(str(w), {}, [f"{w}x{h}"])
-                if trace[-1]["unknown"]:
-                    raise ValueError("Missing evidence at width " + str(w))
-                return any(
-                    i["kind"] == args.kind
-                    and args.match.casefold() in i["path"].casefold()
-                    for i in issues.values()
-                )
-
-            bounds = args.width
-            result = find_breakpoint(
-                fails, bounds[0], bounds[1], args.height, args.samples
-            )
-            result["scope"] = "sampled brackets only"
+            result = _breakpoint(base, args, probe, trace)
         else:
             spec = read(args.options)
             if not isinstance(spec, dict) or not 1 <= len(spec) <= 24:
