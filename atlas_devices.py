@@ -57,7 +57,32 @@ def device_bounds(device, w, h):
     if min(left, top, right, bottom) < 0 or left + right >= w or top + bottom >= h:
         raise ValueError("Invalid safeInsets for device")
     occlusions, types = [], []
-    for region in device.get("occlusions", []):
+    boxes = list(device.get("occlusions", []))
+    if "hinge" in device:
+        boxes.append(dict(kind="hinge", rect=device["hinge"]))
+    if "keyboardHeight" in device:
+        amount = _numeric(device["keyboardHeight"])
+        if not 0 <= amount <= h:
+            raise ValueError("Invalid keyboardHeight")
+        if amount:
+            boxes.append(dict(kind="keyboard", rect=[0, h - amount, w, amount]))
+    for window in device.get("floatingWindows", []):
+        boxes.append(dict(kind="floating", rect=window))
+    if "splitViewport" in device:
+        x, y, a, b = _vector(device["splitViewport"])
+        if min(x, y) < 0 or min(a, b) <= 0 or x + a > w or y + b > h:
+            raise ValueError("Invalid splitViewport")
+        for rect in (
+            [0, 0, w, y],
+            [0, y + b, w, h - y - b],
+            [0, y, x, b],
+            [x + a, y, w - x - a, b],
+        ):
+            if min(rect[2:]) > 0:
+                boxes.append(dict(kind="split", rect=rect))
+    if len(boxes) > 32:
+        raise ValueError("Too many occlusion regions")
+    for region in boxes:
         box = region.get("rect") if isinstance(region, dict) else region
         x, y, a, b = _vector(box)
         if min(a, b) <= 0:
@@ -66,6 +91,8 @@ def device_bounds(device, w, h):
         types.append(
             region.get("kind", "overlay") if isinstance(region, dict) else "overlay"
         )
+    if any(not isinstance(k, str) or len(k) > 80 for k in types):
+        raise ValueError("Invalid occlusion kind")
     return dict(
         safeRect=[left, top, w - left - right, h - top - bottom],
         occlusions=occlusions,

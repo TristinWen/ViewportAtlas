@@ -193,10 +193,56 @@ def control_kind(component):
     return "button"
 
 
+def _subtract(rect, box):
+    x, y, w, h = rect
+    a, b, c, d = box
+    l, t, r, end = max(x, a), max(y, b), min(x + w, a + c), min(y + h, b + d)
+    if l >= r or t >= end:
+        return [rect]
+    return [
+        part
+        for part in (
+            (x, y, w, t - y),
+            (x, end, w, y + h - end),
+            (x, t, l - x, end - t),
+            (r, t, x + w - r, end - t),
+        )
+        if min(part[2:]) > 0
+    ]
+
+
+def control_access(node, boxes, kinds):
+    """Subtract occlusions as a union. Distinguish visible area from clickability."""
+    base = node.get("visibleRect", node["rect"])
+    fragments = [base] if min(base[2:]) > 0 else []
+    affected = []
+    for box, kind in zip(boxes, kinds):
+        rest = [piece for rect in fragments for piece in _subtract(rect, box)]
+        if rest != fragments:
+            affected.append(kind)
+        fragments = rest
+    area = sum(p[2] * p[3] for p in fragments)
+    original = max(0, node["rect"][2]) * max(0, node["rect"][3])
+    return dict(
+        kind=node["controlKind"],
+        status="hidden" if not area else "partial" if area < original else "visible",
+        uncoveredPixels=area,
+        ratio=round(area / original, 5) if original else 0,
+        largestRegion=max(fragments, key=lambda r: r[2] * r[3], default=None),
+        blockers=list(dict.fromkeys(affected)),
+        canInteract=bool(area and node.get("interactive")),
+        basis="projected rectangles",
+    )
+
+
 def finish_scene(nodes, scene, trace):
     if not nodes:
         return
+    root = nodes[0]
+    boxes = root.get("occlusions", [])
     for node in nodes:
+        if node.get("controlKind"):
+            node["access"] = control_access(node, boxes, root.get("occlusionTypes", []))
         if trace and node.get("graphic") == "text":
             metrics = node.get("tmp", {})
             node["trace"]["textMeasure"] = {

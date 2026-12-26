@@ -109,6 +109,10 @@ def _coordinate_view(root, row, groups, base, size, frame):
     if not row.get("geometryOnly"):
         parts.append(f'<img loading="lazy" alt="Offline" src="{base}.png">')
     parts.append(tag)
+    for rect,kind in zip(nodes[0].get("occlusions",[]),nodes[0].get("occlusionTypes",[])):
+        x,y,w,h=map(float,rect)
+        parts.append(f'<rect class="obstruction" x="{x}" y="{y}" width="{w}" height="{h}"/>'
+                     f'<text x="{x+3}" y="{y+width*.025}" font-size="{width*.02}">{escape(str(kind))}</text>')
     pixel = max(width, height) * 0.014
     for step in range(1, 4):
         v = step / 4
@@ -157,8 +161,10 @@ def _coordinate_view(root, row, groups, base, size, frame):
                 f'<path class="anchor" d="M{ax},0V{height}M0,{ay}H{width}"/>'
                 f'<circle cx="{ax}" cy="{ay}" r="{pixel * 0.35}"/>'
             )
+        status=node.get("access",{})
+        hint=escape(f" · {status['kind']} {status['status']} ({status['ratio']:.1%})") if status else ""
         parts.append(
-            "</g></svg>"
+            "</g></svg>"+hint
             + escape(str(node["path"]))
             + f'<small class="space-px"> · x, y, w, h = {values(node["rect"])}</small>'
             f'<small class="space-units"> · x, y, w, h = {values(n / scale for n in (x, bottom, w, h))}'
@@ -209,6 +215,7 @@ details:not(:has(.outline:checked)) .stack svg{display:none}
 .coord-list label:has(input:checked){background:#294355}
 .coordinates svg text{fill:#fff;stroke:#0a1520;stroke-width:2px;paint-order:stroke}
 .coordinates .ruler{stroke:#adbecb;opacity:.62;stroke-width:1px;stroke-dasharray:3 5}
+.coordinates .obstruction{stroke:#f18389;fill:#ff66874a;stroke-width:1px}
 .coordinates .anchor{stroke:#77e8ce;stroke-width:1.5px;stroke-dasharray:5 3}
 .coordinates circle{fill:#77e8ce}
 .coordinates .coord-list input:not(:checked)+svg,
