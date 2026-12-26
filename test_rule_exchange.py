@@ -1,4 +1,9 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import os
+from project_rules import ProjectRules
 
 from layout_rules import apply, number
 
@@ -29,3 +34,41 @@ class RuleTraceTests(unittest.TestCase):
         for item in (expr, ["/", 1, 0], ["exec", 1, 1]):
             with self.assertRaises(ValueError):
                 number(item, {})
+
+
+class ScopedRules(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "project"
+        self.assets = self.root / "Assets"
+        self.assets.mkdir(parents=True)
+        env = patch.dict(os.environ, VIEWPORTATLAS_HOME=str(Path(tmp.name) / "store"))
+        env.start()
+        self.addCleanup(env.stop)
+        for i in (1, 2):
+            (self.assets / f"Script{i}.cs").write_text("RectTransform rect;")
+            (self.assets / f"Script{i}.cs.meta").write_text("guid: " + str(i) * 32)
+        self.store = ProjectRules(self.root)
+        self.spec = dict(
+            source="Assets/Script1.cs",
+            dependencies=["Assets/Script2.cs"],
+            steps=[{"set": {"pivot": [1, 0]}}],
+        )
+
+    def test_changed_scope_and_dependency(self):
+        from test_offline import CARD
+
+        (self.assets / "Card.prefab").write_text(
+            CARD.replace("fe87c0e1cc204ed48ad3b37840f39efc", "1" * 32)
+        )
+        hosts = ["Assets/Card.prefab"]
+        self.assertEqual(self.store.scan(hosts)["changed"], 1)
+        self.assertEqual(self.store.scan(hosts)["changed"], 0)
+        self.store.register([self.spec])
+        (self.assets / "Script2.cs").write_text("RectTransform changed;")
+        scoped = self.store.scan(hosts)
+        self.assertEqual(scoped["stale"], ["Assets/Script1.cs"])
+        self.assertEqual(
+            scoped["dependencies"], {"Assets/Script1.cs": ["Assets/Script2.cs"]}
+        )

@@ -113,7 +113,27 @@ class ProjectRules:
         save(self.path, self.rules)
         return {"removed": guid}
 
-    def scan(self):
+    def _host_scripts(self, hosts):
+        from offline_assets import AssetIndex, documents
+
+        index = AssetIndex(self.root)
+        scripts, notes = set(), []
+        for name in hosts:
+            path = (self.root / name).resolve()
+            if (
+                not any(
+                    path.is_relative_to(self.root / d) for d in ("Assets", "Packages")
+                )
+                or path.suffix != ".prefab"
+                or not path.is_file()
+            ):
+                raise ValueError("Expected project host prefab")
+            for kind, data in documents(path, index, notes).values():
+                if kind == "MonoBehaviour":
+                    scripts.add(str(data.get("m_Script", {}).get("guid")))
+        return scripts, list(dict.fromkeys(notes))
+
+    def scan(self, hosts=None):
         path = self.home / "scan.json"
         self.checked.clear()
         old = load(path, {})
@@ -166,14 +186,47 @@ class ProjectRules:
             for p, x in entries.items()
             if x["signals"] and x["guid"] not in self.rules
         ]
+        notes = []
+        if hosts:
+            scripts, notes = self._host_scripts(hosts)
+            relevant = {
+                path for path, entry in entries.items() if entry["guid"] in scripts
+            }
+            for guid in scripts.intersection(self.rules):
+                relevant.add(self.rules[guid]["source"])
+                relevant.update(self.rules[guid]["dependencies"])
+            pending = [p for p in pending if p in relevant]
+            changed = [p for p in changed if p in relevant]
+            stale = [p for p in stale if p in relevant]
+        stale_dependencies = {}
+        for entry in self.rules.values():
+            if entry["source"] in stale:
+                for file, expected in entry["dependencies"].items():
+                    try:
+                        same = digest(self.local(file)) == expected
+                    except (ValueError, OSError):
+                        same = False
+                    if not same:
+                        stale_dependencies.setdefault(entry["source"], []).append(file)
         report = self.home / "review.json"
-        save(report, dict(stale=stale, changed=changed, pending=pending))
+        save(
+            report,
+            dict(
+                stale=stale,
+                changed=changed,
+                pending=pending,
+                dependencies=stale_dependencies,
+                warnings=notes,
+            ),
+        )
         return dict(
             scripts=len(entries),
             changed=len(changed),
             pending=len(pending),
             registered=len(self.rules),
             stale=stale,
+            dependencies=stale_dependencies,
+            warnings=notes,
             report=str(report),
         )
 
@@ -184,6 +237,7 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--file", type=Path)
     parser.add_argument("--guid")
+    parser.add_argument("--host", action="append")
     args = parser.parse_args()
     rules = ProjectRules(args.root)
     if args.command == "forget":
@@ -193,7 +247,7 @@ if __name__ == "__main__":
         parser.error("register requires --file")
     print(
         json.dumps(
-            rules.scan()
+            rules.scan(args.host)
             if args.command == "scan"
             else rules.register(load(args.file, []))
         )
