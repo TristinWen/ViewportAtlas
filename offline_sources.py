@@ -24,7 +24,18 @@ class SourcePolicy:
             if (
                 not isinstance(values, list)
                 or len(values) > 32
-                or any(not isinstance(x, str) or not x for x in values)
+                or any(
+                    not (
+                        isinstance(x, str)
+                        and x
+                        or field == "fonts"
+                        and isinstance(x, dict)
+                        and isinstance(x.get("file"), str)
+                        and type(x.get("index", 0)) is int
+                        and 0 <= x.get("index", 0) <= 255
+                    )
+                    for x in values
+                )
             ):
                 raise ValueError("Invalid assets.local.json " + field)
         for entry in settings.get("roots", []):
@@ -45,6 +56,9 @@ class SourcePolicy:
         self.state = str(settings.get("state", ""))
         self.platform = str(settings.get("platform", "DefaultTexturePlatform"))
         self.fonts = settings.get("fonts", [])
+        self.tmp_settings = settings.get("tmpSettings")
+        if self.tmp_settings is not None and not isinstance(self.tmp_settings, str):
+            raise ValueError("Invalid assets.local.json tmpSettings")
         self.render_cache = settings.get("renderCache", True) is not False
         self.contrast = float(settings.get("minContrast", 0))
         if self.contrast and not 1 <= self.contrast <= 21:

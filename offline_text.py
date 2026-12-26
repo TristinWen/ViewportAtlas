@@ -33,6 +33,8 @@ def font_for(size, bold, custom):
     )
     for name in names:
         try:
+            if isinstance(name, tuple):
+                return ImageFont.truetype(name[0], size, index=name[1])
             return ImageFont.truetype(name, size)
         except OSError:
             continue
@@ -52,24 +54,35 @@ def select_glyph(c, size, is_bold, font, metrics, style, forced):
                     font=font,
                     atlas=atlas,
                     source=candidate.get("atlas_path"),
+                    origin="static-atlas",
                     size=size,
                 ), width
             source = candidate.get("font")
             if not source:
                 continue
+            face_index = candidate.get("faceIndex", 0)
             try:
                 face = (
                     font
-                    if source == getattr(font, "path", None)
-                    else font_for(round(size), is_bold, source)
+                    if not face_index and source == getattr(font, "path", None)
+                    else font_for(
+                        round(size),
+                        is_bold,
+                        (source, face_index) if face_index else source,
+                    )
                 )
             except ValueError:
                 continue
             if supports(face, c):
                 design = metrics if face is font else face
-                return Glyph(c, font=face, source=source, size=size), design.getlength(
-                    c
-                ) * size / design.size
+                return Glyph(
+                    c,
+                    font=face,
+                    source=source,
+                    size=size,
+                    face_index=face_index,
+                    origin=candidate.get("origin", "project-source"),
+                ), design.getlength(c) * size / design.size
     # The project chain is exhausted. Always expose replacement, even if
     # the host font has a visible glyph for a character the project lacks.
     face = (
@@ -83,6 +96,7 @@ def select_glyph(c, size, is_bold, font, metrics, style, forced):
         c,
         font=face,
         source=getattr(face, "path", None),
+        origin="explicit" if forced else "system-fallback",
         size=size,
         missing=missing,
         display=replacement,
@@ -909,6 +923,8 @@ def resolve_style(index, guid, material):
     font = index.get(match[1]) if match else None
     if font and font.suffix.lower() in (".ttf", ".otf", ".ttc"):
         style["font"] = str(font)
+        if re.search(r"(?m)^ *m_AtlasPopulationMode: *[12]", text):
+            style["origin"] = "dynamic-source"
 
     def number(field, default):
         m = re.search(r"(?m)^\s*(?:- )?" + field + r":\s*(-?\d+(?:\.\d+)?)", text)

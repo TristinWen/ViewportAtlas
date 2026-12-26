@@ -47,7 +47,12 @@ def break_strength(left, right, rules):
         or b in rules.get("noStart", CLOSING)
     ):
         return 0
-    if a.isspace() or a in "-/\u200b":
+    if (
+        a.isspace()
+        or a in "-/\u200b"
+        or a in rules.get("breakAfter", "")
+        or b in rules.get("breakBefore", "")
+    ):
         return 2
     return 1 if a.isascii() and b.isascii() else 2
 
@@ -126,21 +131,35 @@ def font_evidence(lines):
             source = getattr(char, "source", None)
             absent = bool(getattr(char, "missing", False))
             missing += absent
-            key = source, absent
+            identity = (
+                source,
+                getattr(char, "face_index", 0),
+                getattr(char, "origin", "inline"),
+            )
+            key = identity, absent
             if key != previous:
                 if len(runs) >= 128:
                     truncated = True
                 else:
-                    if source not in fonts:
-                        fonts[source] = describe(source)
+                    if identity not in fonts:
+                        fonts[identity] = dict(
+                            describe(source), faceIndex=identity[1], origin=identity[2]
+                        )
                     runs.append(
                         dict(
-                            start=total, font=list(fonts).index(source), missing=absent
+                            start=total,
+                            font=list(fonts).index(identity),
+                            missing=absent,
                         )
                     )
                 previous = key
             total += 1
     return dict(
+        fontModel="approximation"
+        if any(f["origin"] != "static-atlas" for f in fonts.values()) or missing
+        else "static-sdf"
+        if fonts
+        else "empty",
         fonts=list(fonts.values()),
         fontRuns=runs,
         fontRunsTruncated=truncated,

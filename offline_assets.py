@@ -23,7 +23,8 @@ IMAGE_SUFFIXES = (
 )
 FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
 META_SUFFIXES = tuple(
-    f"{s}.meta" for s in (*IMAGE_SUFFIXES, *FONT_SUFFIXES, ".mat", ".prefab", ".asset")
+    f"{s}.meta"
+    for s in (*IMAGE_SUFFIXES, *FONT_SUFFIXES, ".mat", ".prefab", ".asset", ".txt")
 )
 
 HEADER = re.compile(r"^--- !u!\d+ &(-?\d+)( stripped)?[ \t\r]*$", re.MULTILINE)
@@ -171,11 +172,93 @@ class AssetIndex:
         self.dependencies.update(self.inputs["mat", key])
         return self.materials[key]
 
+    def project_tmp(self):
+        """Read TMP Resources settings once, including indirect text tables."""
+        if hasattr(self, "_tmp_settings"):
+            self.dependencies.update(self.inputs["tmp"])
+            return self._tmp_settings
+        with self.capture("tmp"):
+            settings = {}
+            names = (
+                [self.policy.tmp_settings]
+                if self.policy.tmp_settings
+                else [
+                    "TextMesh Pro/Resources/TMP Settings.asset",
+                    "Resources/TMP Settings.asset",
+                ]
+            )
+            for name in names:
+                asset = self.policy.resolve(name, (".asset",))
+                if not asset:
+                    if self.policy.tmp_settings:
+                        self.track(None, name)
+                        self.warnings.append("Configured TMP settings unavailable")
+                    else:
+                        self.dependencies.add(self.root / "Assets" / name)
+                    continue
+                self.track(asset, name)
+                try:
+                    if asset.stat().st_size > 1_000_000:
+                        raise ValueError
+                    parts = HEADER.split(asset.read_text("utf-8-sig"))
+                    settings = yaml.load(
+                        parts[3] if len(parts) > 3 else parts[0], Loader=LOADER
+                    )["MonoBehaviour"]
+                    if not isinstance(settings, dict):
+                        raise ValueError
+                except (
+                    OSError,
+                    KeyError,
+                    ValueError,
+                    TypeError,
+                    yaml.YAMLError,
+                    RecursionError,
+                ):
+                    self.warnings.append(
+                        "Unreadable TMP settings; using local defaults"
+                    )
+                    settings = {}
+                break
+            tables = {}
+            for field, key in (
+                ("m_leadingCharacters", "noEnd"),
+                ("m_followingCharacters", "noStart"),
+            ):
+                link = settings.get(field)
+                override = self.policy.breaks.get(key + "File")
+                if override:
+                    text = self.track(
+                        self.policy.resolve(override, (".txt",)), override
+                    )
+                elif isinstance(link, dict) and link.get("guid"):
+                    text = self.get(link["guid"])
+                else:
+                    continue
+                try:
+                    if (
+                        not text
+                        or text.suffix.lower() != ".txt"
+                        or text.stat().st_size > 65536
+                    ):
+                        raise ValueError
+                    tables[key] = text.read_text("utf-8-sig").replace("\n", "")
+                except (OSError, ValueError):
+                    self.warnings.append(f"TMP line break table unavailable: {key}")
+            tables.update(self.policy.breaks)
+            self._tmp_settings = settings, tables
+        return self._tmp_settings
+
     def text_style(self, data):
         guid = data.get("m_fontAsset", {}).get("guid")
         legacy = data.get("m_FontData", {}).get("m_Font", {}).get("guid")
+        settings, breaks = (
+            self.project_tmp() if "m_FontData" not in data else ({}, self.policy.breaks)
+        )
+        default = settings.get("m_defaultFontAsset")
+        if not guid and isinstance(default, dict):
+            guid = default.get("guid")
         material = data.get("m_sharedMaterial", {}).get("guid", guid)
-        key = guid or legacy, material
+        key = guid or legacy, material, "m_FontData" in data
         if key not in self.styles:
             with self.capture(("font", key)):
                 fallbacks = []
@@ -201,10 +284,24 @@ class AssetIndex:
                         if font and font.suffix.lower() in FONT_SUFFIXES
                         else {}
                     )
-                for entry in self.policy.fonts:
+                for link in (settings.get("m_fallbackFontAssets") or [])[:16]:
+                    ref = link.get("guid") if isinstance(link, dict) else None
+                    if ref and (not guid or ref not in seen):
+                        alt = self.single_style(ref, ref)
+                        if alt.get("atlas") or alt.get("font"):
+                            fallbacks.append(alt)
+                for spec in self.policy.fonts:
+                    entry = spec if isinstance(spec, str) else spec["file"]
+                    face = 0 if isinstance(spec, str) else spec.get("index", 0)
                     font = self.track(self.policy.resolve(entry, FONT_SUFFIXES), entry)
                     if font:
-                        fallbacks.append({"font": str(font)})
+                        fallbacks.append(
+                            {
+                                "font": str(font),
+                                "faceIndex": face,
+                                "origin": "configured",
+                            }
+                        )
                     else:
                         self.warnings.append(
                             f"Unresolved fallback font: {Path(entry).name}"
@@ -215,9 +312,7 @@ class AssetIndex:
                         texture = self.get(key_name)
                         if texture and texture.suffix.lower() in IMAGE_SUFFIXES:
                             inline[key_name[7:]] = texture
-                style.update(
-                    fallbacks=fallbacks, breaks=self.policy.breaks, inline=inline
-                )
+                style.update(fallbacks=fallbacks, breaks=breaks, inline=inline)
                 style.update(_measure_cache=self.measures, _style_key=key)
                 self.styles[key] = style
         self.dependencies.update(self.inputs["font", key])
