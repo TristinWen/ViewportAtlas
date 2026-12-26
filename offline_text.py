@@ -235,6 +235,12 @@ def measure_lines(data, w, scale, custom, warnings, path):
         return _measure(data, w, scale, custom, warnings, path)
     key = (style["_style_key"], w, scale, values)
     hit = cache.get(key)
+    if (
+        hit is not None
+        and style.get("spriteLookup")
+        and "<sprite" in str(data.get("m_text", "")).lower()
+    ):
+        style["spriteLookup"](None)  # replay table dependencies for this host
     if hit is None:
         notes = []
         output = _measure(data, w, scale, custom, notes, "")
@@ -384,6 +390,8 @@ def _measure(data, w, scale, custom, warnings, path):
                 _, span = stack.pop()
             elif sprite_tag:
                 inline = style.get("inline", {}).get(sprite_tag[1])
+                if not inline and style.get("spriteLookup"):
+                    inline = style["spriteLookup"](sprite_tag[1])
                 if not inline:
                     warnings.append(
                         warning(

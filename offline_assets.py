@@ -278,6 +278,19 @@ class AssetIndex:
             self._tmp_settings = settings, tables
         return self._tmp_settings
 
+    def inline_sprite(self, guid, name):
+        # Bind lazily so authored plain text and overrides without <sprite>
+        # need neither the serialized glyph table nor its texture.
+        tables = vars(self).setdefault("_sprite_tables", {})
+        key = ("inline", guid)
+        if guid not in tables:
+            with self.capture(key):
+                if len(tables) >= 16:
+                    tables.clear()
+                tables[guid] = self.inline_sprites(guid)
+        self.dependencies.update(self.inputs[key])
+        return tables[guid].get(name)
+
     def inline_sprites(self, guid):
         source = self.get(guid)
         if (
@@ -408,7 +421,11 @@ class AssetIndex:
                         self.warnings.append(
                             f"Unresolved fallback font: {Path(entry).name}"
                         )
-                inline = self.inline_sprites(sprite_guid) if sprite_guid else {}
+                inline = {}
+                if sprite_guid:
+                    style["spriteLookup"] = lambda name: self.inline_sprite(
+                        sprite_guid, name
+                    )
                 for key_name in self.policy.aliases:
                     if key_name.startswith("sprite:") and len(inline) < 8256:
                         texture = self.get(key_name)
