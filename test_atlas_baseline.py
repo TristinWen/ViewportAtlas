@@ -113,3 +113,24 @@ class Baseline(TestCase):
         before = stamps()
         self.assertEqual(self.verify()["checked"], 0)
         self.assertEqual(before, stamps())
+
+    def test_fixture_preview_redaction_and_replay(self):
+        from atlas_feedback import run
+        label = dict(path="private/team/title",fileID="private-file",rect=[-15,5,40,16],
+                     graphic="text",text="private name",textLength=12,textLines=[12])
+        self.verify(nodes=[label])
+        group = read(self.root / "groups.json")[0]["groupId"]
+        preview = run(self.root,"fixture",group=group)
+        self.assertTrue(Path(preview["preview"]).exists())
+        self.assertIsNone(preview["path"])
+        for mode in ("geometry","lengths"):
+            output = self.root / (mode+".json")
+            result = run(self.root,"fixture",group=group,redaction=mode,destination=output)
+            self.assertTrue(result["reproduced"])
+            self.assertNotIn("private",output.read_text())
+            self.assertEqual("textLines" in output.read_text(), mode=="lengths")
+            self.assertTrue(run(self.root,"replay",destination=output)["reproduced"])
+            fixture = read(output)
+            fixture["frames"][0]["nodes"][0]["rect"][0] = 0
+            save(output,fixture)
+            self.assertFalse(run(self.root,"replay",destination=output)["reproduced"])

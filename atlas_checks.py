@@ -426,7 +426,12 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
             for item in items:
                 if "crop" in item:
                     item["sha256"] = digest(folder / item["crop"])
-            save(cache, dict(signature=signature, items=items, nodes=nodes, checksum=key([items, nodes])))
+            replay_options = {k:v for k,v in local.items() if type(v) in (int,float,bool) or k=="referenceSize"}
+            replay_assertions = [
+                dict({k:v for k,v in rule.items() if k in ("kind","edge","axis","value","tolerance")},
+                     id=rule.get("id", str(i))) for i,rule in enumerate(local["assertions"])]
+            save(cache, dict(signature=signature, items=items, nodes=nodes, checksum=key([items, nodes]),
+                             replayOptions=replay_options, assertions=replay_assertions, layout=batch[1]))
         current = []
         waived = []
         for item in items:
@@ -489,7 +494,7 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
                 basis=item["basis"],
                 **{
                     k: item[k]
-                    for k in ("other", "otherID", "relation", "expected", "actual",
+                    for k in ("other", "otherID", "assertion", "relation", "expected", "actual",
                               "firstAffectedAncestor","affectedDescendants","riskReason","rect",
                               "visibleRatio","pixels","sides","evidenceType","edgeDistance","node")
                     if k in item
