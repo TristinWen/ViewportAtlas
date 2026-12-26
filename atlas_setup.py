@@ -73,33 +73,133 @@ def classify(file):
     return ("ui" if len(present) > 1 else "empty"), refs
 
 
-def inventory(root, paths, previous):
+def _stamp(path):
+    stat = path.stat()
+    return [stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino]
+
+
+def inventory(root, paths, previous, *, stats=None):
+    """Reuse unchanged YAML and metadata, then reconnect all current owners."""
     import re
+    from collections import defaultdict
 
     result = {}
-    owners = {}
+    owners = defaultdict(list)
+    reused = read_meta = 0
     for rel in paths:
         file = root / rel
-        st = file.stat()
-        meta = Path(str(file) + ".meta")
-        stamp = [st.st_size, st.st_mtime_ns]
+        if not file.resolve().is_relative_to(root):
+            raise ValueError("Prefab outside project")
+        meta = file.with_name(file.name + ".meta")
+        stamp = _stamp(file)
         old = previous.get(rel, {})
         if old.get("stamp") == stamp:
             kind, refs = old["kind"], old["refs"]
+            reused += 1
         else:
             kind, refs = classify(file)
-        result[rel] = dict(kind=kind, refs=sorted(refs), stamp=stamp, hosts=[])
-        if meta.is_file() and meta.resolve().is_relative_to(root):
-            match = re.search(rb"(?m)^guid:\s*([0-9a-f]{32})", meta.read_bytes()[:4096])
-            if match:
-                owners[match[1].decode()] = rel
+        meta_stamp = (
+            _stamp(meta)
+            if meta.is_file() and meta.resolve().is_relative_to(root)
+            else None
+        )
+        guid = None
+        if meta_stamp:
+            if old.get("metaStamp") == meta_stamp and "guid" in old:
+                guid = old["guid"]
+            else:
+                with meta.open("rb") as stream:
+                    match = re.search(
+                        rb"(?m)^guid:\s*([0-9a-f]{32})", stream.read(4096)
+                    )
+                guid = match[1].decode() if match else None
+                read_meta += 1
+        if guid:
+            owners[guid].append(rel)
+        result[rel] = dict(
+            kind=kind,
+            refs=sorted(refs),
+            stamp=stamp,
+            metaStamp=meta_stamp,
+            guid=guid,
+            hosts=[],
+        )
     for host, entry in result.items():
         for guid in entry["refs"]:
-            if guid in owners:
-                result[owners[guid]]["hosts"].append(host)
+            for path in owners.get(guid, ()):
+                result[path]["hosts"].append(host)
     for entry in result.values():
         entry["suggested"] = entry["kind"] in ("ui", "nested") and not entry["hosts"]
+        if len(owners.get(entry["guid"], ())) > 1:
+            entry["ambiguous"] = True
+    if stats is not None:
+        stats.update(
+            reused=reused,
+            classified=len(result) - reused,
+            metadataRead=read_meta,
+            removed=len(previous.keys() - result.keys()),
+            added=len(result.keys() - previous.keys()),
+        )
     return result
+
+
+def scan_inventory(root, output, match="", limit=None, full=False):
+    from project_rules import load, save
+
+    if not (root / "Assets").is_dir():
+        raise ValueError("Missing Unity Assets folder")
+    if limit is not None and not 1 <= limit <= 4096:
+        raise ValueError("Expected --limit 1..4096 or omit for full list")
+    paths = sorted(
+        file.relative_to(root).as_posix()
+        for name in ("Assets", "Packages")
+        for file in (root / name).rglob("*")
+        if file.suffix.lower() == ".prefab"
+        and file.is_file()
+        and file.resolve().is_relative_to(root / name)
+    )
+    cache = output / "discovery-index.json"
+    prior = load(cache, {})
+    identity = hashlib.sha256(str(root).encode()).hexdigest()
+    old = (
+        prior.get("items", {}) if not full and prior.get("project") == identity else {}
+    )
+    stats = {}
+    items = inventory(root, paths, old, stats=stats)
+    if old != items or not cache.exists() or full or prior.get("project") != identity:
+        save(cache, dict(project=identity, items=items))
+    scope = {}
+    selected = truncated = 0
+    for rel, item in items.items():
+        if match.casefold() not in rel.casefold():
+            continue
+        reason = item["kind"]
+        chosen = False
+        if item["suggested"]:
+            if limit is None or selected < limit:
+                chosen = True
+                selected += 1
+                reason = "host"
+            else:
+                reason = "limit"
+                truncated += 1
+        elif item["hosts"]:
+            reason = "mounted"
+        scope[rel] = dict(item, selected=chosen, reason=reason)
+    report = output / "prefabs.json"
+    index = output / "inventory.json"
+    save(report, list(scope))
+    save(index, scope)
+    return dict(
+        count=len(scope),
+        suggested=selected + truncated,
+        selected=selected,
+        truncated=truncated,
+        excluded=len(items) - len(scope),
+        inventory=str(index),
+        report=str(report),
+        **stats,
+    )
 
 
 def discover(root, match="", limit=100, *, audit=None):
@@ -124,6 +224,11 @@ def discover(root, match="", limit=100, *, audit=None):
                     audit[rel] = {
                         "kind": kind,
                         "references": len(refs),
+                        "reason": kind
+                        if kind not in ("ui", "nested")
+                        else "limit"
+                        if len(cases) >= limit
+                        else "host",
                         "selected": kind in ("ui", "nested") and len(cases) < limit,
                     }
                 if kind not in ("ui", "nested") or len(cases) >= limit:

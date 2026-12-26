@@ -120,6 +120,7 @@ def _run(a):
         return dict(rendered=stats["offlineRendered"], **review(output, {}, True))
     from atlas_guard import protect, budget
 
+    discovery = None
     if a.command == "init":
         if file.exists():
             raise ValueError("Config already exists")
@@ -165,9 +166,20 @@ def _run(a):
     for target in (file, output):
         if any(target.is_relative_to(root / d) for d in ("Assets", "Packages")):
             raise ValueError("Keep outputs and config outside project assets")
+    if a.command == "scan":
+        from atlas_setup import scan_inventory
+
+        return scan_inventory(
+            root, output, a.match, getattr(a, "limit", None), getattr(a, "full", False)
+        )
     summary = validate(root, output, manifest)
     if a.command == "init":
         save(file, config)
+        if discovery is not None:
+            summary.update(
+                discovered=len(discovery),
+                truncated=sum(row["reason"] == "limit" for row in discovery.values()),
+            )
     if a.command in ("init", "doctor"):
         return dict(
             config=str(file), manifest=str(manifest), **environment(), **summary
@@ -237,27 +249,6 @@ def _run(a):
             config.get("checks", {}),
             getattr(a, "repeat", 1),
             getattr(a, "extended", False),
-        )
-    if a.command == "scan":
-        paths = sorted(
-            p.relative_to(root).as_posix()
-            for d in ("Assets", "Packages")
-            for p in (root / d).rglob("*.prefab")
-            if a.match.casefold() in p.relative_to(root).as_posix().casefold()
-            and p.resolve().is_relative_to(root / d)
-        )
-        report = output / "prefabs.json"
-        save(report, paths)
-        from atlas_setup import inventory
-
-        index = output / "inventory.json"
-        items = inventory(root, paths, read(index) if index.exists() else {})
-        save(index, items)
-        return dict(
-            count=len(paths),
-            suggested=sum(x["suggested"] for x in items.values()),
-            inventory=str(index),
-            report=str(report),
         )
     if a.command in ("inspect", "check", "status", "focus", "compare") or (
         a.command == "baseline" and a.action == "accept"
@@ -506,6 +497,13 @@ def main():
             p.add_argument("--match", default="")
             p.add_argument("--limit", type=int, default=100)
             p.add_argument("--size", action="append")
+        if cmd == "scan":
+            p.add_argument("--limit", type=int)
+            p.add_argument(
+                "--full",
+                action="store_true",
+                help="Reclassify every prefab and metadata file",
+            )
         if cmd in ("scan", "inspect"):
             p.add_argument("--match", default="")
         if cmd in ("verify", "focus", "inspect"):
