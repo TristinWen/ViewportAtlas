@@ -1,0 +1,65 @@
+from datetime import date
+from unittest import TestCase
+
+from atlas_checks import detect
+from atlas_constraints import Neighbors, causes, waiver
+
+
+def node(path, x=0, y=0, **fields):
+    return dict(path=path, fileID=path, graphic="image", rect=[x,y,40,40], **fields)
+
+
+def find(nodes, **options):
+    return detect(dict(nodes=nodes, warnings=[]), 300, 300, options)
+
+
+class Constraints(TestCase):
+    def test_cut_edges_and_ancestry(self):
+        tree = [node("root", 10), node("root/a", 0, interactive=True),
+                node("root/a/b", -10, interactive=True)]
+        a, b = find(tree, checkParent=True)
+        self.assertEqual((a["kind"],a["sides"],a["visibleRatio"]),
+                         ("parent-overflow", {"left":10}, .75))
+        self.assertEqual((b["kind"],b["source"]),("bounds","screen"))
+        causes([a,b])
+        self.assertEqual(b["firstAffectedAncestor"],a["path"])
+        self.assertEqual(a["affectedDescendants"],1)
+
+    def test_event_and_opacity(self):
+        label = dict(node("label", drawOrder=1),graphic="text")
+        cover = node("cover", drawOrder=2, raycast=True, alphaCoverage=.02)
+        self.assertEqual(find([label,cover]),[])
+        cover["alphaCoverage"] = 1
+        self.assertEqual(find([label,cover])[0]["kind"],"text-obscured")
+        cover["drawOrder"] = 0
+        self.assertEqual(find([label,cover]),[])
+        cover.update(drawOrder=2, hidden=True)
+        found = find([node("a",interactive=True),cover],checkEvents=True,minTouch=48)
+        self.assertEqual([i["kind"] for i in found],["touch-size","event-interception"])
+
+    def test_font_and_assertions(self):
+        text = dict(node("text",tmp=dict(fontSize=11,requestedFontSize=20)), graphic="text")
+        rules = [dict(kind=k,path="text",other="b") for k in
+                 ("contained","noOverlap","order","align","minMargin")]
+        rules += [dict(kind="visible", path="missing")]
+        found = find([text,node("b",12)],minFontRatio=.7,assertions=rules)
+        self.assertEqual(found[0]["ratio"], .55)
+        self.assertEqual([i["relation"] for i in found[1:]],[r["kind"] for r in rules])
+
+    def test_waiver_audit(self):
+        item = dict(kind="bounds",path="node",case="one",size="30x40")
+        rule = dict(item, expires="2026-01-31",reason="intentional bleed")
+        self.assertTrue(waiver(item,dict(exemptions=[rule]),date(2026,1,31)))
+        self.assertFalse(waiver(item,dict(exemptions=[rule]),date(2026,2,1)))
+
+    def test_grid_matches_naive_pairs(self):
+        for count in (100,500,2000):
+            index = Neighbors()
+            results = []
+            naive = []
+            for i in range(count):
+                left = i*20-80
+                box = (left,0,left+45,40)
+                results.extend((j,i) for j in index.peers(box, i) if j*20+45>i*20)
+                naive.extend((j,i) for j in range(i) if j*20+45>i*20)
+            self.assertEqual(results, naive)
