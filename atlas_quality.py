@@ -137,6 +137,7 @@ def coverage(row, sample, options):
                 pixels="pending" if geometry_only else "available",
                 crops="unavailable" if geometry_only else "available",
                 relations="comparable" if sample["comparisons"] else "insufficient samples",
+                relationCandidates=sample["relationCandidates"], comparedNodes=len(sample["compared"]),
                 nodes=dict(total=len(nodes), **statuses), expectedNodes=expected,
                 dimensions=dimensions, warnings=quality.get("risk",{}),
                 blocking=bool(reasons), reasons=reasons)

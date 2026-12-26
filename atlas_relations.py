@@ -9,12 +9,12 @@ def profile(nodes, w, h, options):
     if not nodes:
         return []
     scale = nodes[0].get("canvasScale", 1)
-    counts = Counter(n["path"] for n in nodes)
+    counts = Counter(n.get("stableId") or (n["path"],str(n["fileID"])) for n in nodes)
     result = []
     for n in nodes:
         path = n["path"]
         if (
-            counts[path] != 1
+            counts[n.get("stableId") or (path,str(n["fileID"]))] != 1
             or n.get("hidden")
             or n.get("masked")
             or n.get("scrollAxes")
@@ -31,6 +31,7 @@ def profile(nodes, w, h, options):
                 fileID=n["fileID"],
                 rect=n["rect"],
                 control=bool(n.get("interactive")),
+                stableId=n.get("stableId"),
                 unit=[round(v / scale, 3) for v in (x, y, a, b, w, h)],
             )
         )
@@ -83,7 +84,7 @@ def _units(nodes, tolerance):
     return None
 
 
-def compare(samples, options):
+def compare(samples, options, *, participants=None):
     """Samples are keyed by size within one case and one layout group."""
     result = defaultdict(list)
     if not comparable(samples, options):
@@ -94,7 +95,7 @@ def compare(samples, options):
     by_node = defaultdict(dict)
     for size, nodes in samples.items():
         for n in nodes:
-            by_node[n["path"], n["fileID"]][size] = n
+            by_node[n.get("stableId") or (n["path"],str(n["fileID"]))][size] = n
     siblings = defaultdict(list)
     for frames in by_node.values():
         if len(frames) != len(samples):
@@ -103,6 +104,9 @@ def compare(samples, options):
         units = _units(nodes, tol)
         if units is None:
             continue
+        if participants is not None:
+            for size, node in frames.items():
+                participants[size].add((node["path"], str(node["fileID"])))
         nodes = [dict(n, unit=u) for n, u in zip(nodes, units)]
         first = nodes[0]
         siblings[first["path"].rpartition("/")[0], first["control"]].append(nodes)

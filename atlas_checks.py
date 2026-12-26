@@ -386,7 +386,8 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
             )
             save(file, dict(nodes=nodes, signature=key([mark, nodes])))
         batches[batch][size] = nodes
-    comparisons = {k: relations.compare(v, options) for k, v in batches.items()}
+    participants = defaultdict(lambda: defaultdict(set))
+    comparisons = {k: relations.compare(v, options, participants=participants[k]) for k, v in batches.items()}
     for row, size, folder, outputs, batch in prepared:
         drift = comparisons.get(batch, {}).get(size, [])
         local = dict(options)
@@ -446,11 +447,16 @@ def review(output, options, verify=False, force=False, *, mode='auto', trusted=N
                 current.append(issue)
         constraints.causes(current)
         issues.extend(current)
-        comparable = relations.comparable(batches.get(batch, {}), options)
+        matched = participants[batch][size]
+        comparable = bool(matched)
         token, sample = baseline.sample(row, size, nodes, current, version, outputs, batch[1], comparable)
         if token in samples:
             raise ValueError("Duplicate verification scope")
         sample["waived"] = waived
+        sample["compared"] = sorted(
+            subject for subject,n in nodes.items() if (n["path"],str(n["fileID"])) in matched
+        )
+        sample["relationCandidates"] = len(batches.get(batch,{}).get(size,[]))
         samples[token] = sample
         if (output / "approved" / (token + ".png")).is_file():
             row["approvedImage"] = "approved/" + token + ".png"
