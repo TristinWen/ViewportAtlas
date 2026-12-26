@@ -119,6 +119,16 @@ for (var i = 0; i < resolutions.Length; i++)
                 var overflow = (bool)type.GetProperty("isTextOverflowing").GetValue(tmp);
                 var truncated = (bool)type.GetProperty("isTextTruncated").GetValue(tmp);
                 var fontSize = System.Convert.ToSingle(type.GetProperty("fontSize").GetValue(tmp), culture);
+                var characters = info.GetType().GetField("characterInfo").GetValue(info) as System.Array;
+                var autoSize = type.GetProperty("enableAutoSizing");
+                if (autoSize != null && (bool)autoSize.GetValue(tmp) && characters != null && characters.Length > 0 &&
+                    (int)info.GetType().GetField("characterCount").GetValue(info) > 0)
+                {
+                    var firstGlyph = characters.GetValue(0);
+                    var pointSize  = firstGlyph.GetType().GetField("pointSize");
+                    if (pointSize != null && (float)pointSize.GetValue(firstGlyph) > 0)
+                        fontSize = (float)pointSize.GetValue(firstGlyph);
+                }
                 var lineInfo = info.GetType().GetField("lineInfo").GetValue(info) as System.Array;
                 var ranges = new System.Collections.Generic.List<string>();
                 for (int li = 0; lineInfo != null && li < (int)lines && li < lineInfo.Length && li < 64; li++)
