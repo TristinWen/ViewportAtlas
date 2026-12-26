@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 if __name__ == "__main__" and sys.argv[1:] == ["--version"]:
     print(VERSION)
     raise SystemExit(0)
