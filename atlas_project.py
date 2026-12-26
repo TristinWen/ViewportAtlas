@@ -283,9 +283,10 @@ def _run(a):
             output,
             a.action,
             **{
-                k: getattr(a, k)
+                k: getattr(a, k, None)
                 for k in (
                     "group",
+                    "mask_file",
                     "verdict",
                     "reason",
                     "case",
@@ -428,10 +429,15 @@ def main():
             p.add_argument("--geometry-only", action="store_true")
         if cmd in ("trial", "matrix"):
             p.add_argument("--options", type=Path, required=True)
+        if cmd in ("impact", "sample"):
+            p.add_argument("--all", dest="all_frames", action="store_true")
         if cmd == "impact":
+            p.add_argument("--verify", action="store_true")
             p.add_argument("--changed", action="append")
             p.add_argument("--since", default="HEAD")
         if cmd == "sample":
+            p.add_argument("--capture", action="store_true")
+            p.add_argument("--calibrate-every", type=int, default=10)
             p.add_argument("--limit", type=int, default=3)
         if cmd == "breakpoint":
             p.add_argument("--match", default="")
@@ -450,7 +456,16 @@ def main():
         if cmd == "feedback":
             p.add_argument(
                 "action",
-                choices=["label", "score", "export", "package", "fixture", "replay"],
+                choices=[
+                    "label",
+                    "score",
+                    "export",
+                    "package",
+                    "fixture",
+                    "replay",
+                    "blind",
+                    "grade",
+                ],
             )
             for field in (
                 "group",
@@ -467,6 +482,7 @@ def main():
                 "--redaction", choices=["geometry", "lengths"], default="geometry"
             )
             p.add_argument("--destination", type=Path)
+            p.add_argument("--mask-file", type=Path)
             p.add_argument("--images", action="store_true")
         if cmd == "watch":
             p.add_argument("--interval", type=float, default=2)
