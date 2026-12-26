@@ -106,8 +106,27 @@ class Frames:
 
     def publish(self, rows, partial=False):
         records = []
+        moved = []
         try:
             for folder, stage in self.changed.items():
+                if not folder.exists() and not folder.is_symlink():
+                    # A newly published frame has no prior files to merge or preserve.
+                    # Stage and destination always live on the same volume.
+                    folder.parent.mkdir(exist_ok=True, parents=True)
+                    if (
+                        not folder.resolve().is_relative_to(self.output)
+                        or not stage.resolve().is_relative_to(self.output)
+                        or stage.is_symlink()
+                    ):
+                        raise ValueError("Unsafe frame publication")
+                    try:
+                        os.rename(stage, folder)
+                    except PermissionError:
+                        # Directory moves can be held open by desktop indexers.
+                        pass
+                    else:
+                        moved.append((folder, stage))
+                        continue
                 folder.mkdir(exist_ok=True, parents=True)
                 for src in list(stage.iterdir()):
                     target = folder / src.name
@@ -130,6 +149,8 @@ class Frames:
                     os.replace(backup, target)
                 else:
                     target.unlink(missing_ok=True)
+            for folder, stage in reversed(moved):
+                os.rename(folder, stage)
             raise
 
     def close(self):
