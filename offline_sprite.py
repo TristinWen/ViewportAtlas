@@ -253,7 +253,7 @@ def fill_image(layer, data):
             [(0.5, 0.5)] * 4,
         )[method - 2][origin]
         arc = (90, 180, 360)[method - 2]
-        start = (180, 180, 90)[method - 2] + 90 * origin
+        start = (270, 180, 90)[method - 2] + 90 * origin
         if data.get("m_FillClockwise", 1):
             end = start + arc * amount
         else:
