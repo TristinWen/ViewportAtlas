@@ -1,11 +1,10 @@
 """Local impact planning, change isolation and deterministic probe runs."""
 
-from collections import defaultdict
 from itertools import combinations, product
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import os, subprocess
+import subprocess
 
 from atlas_focus import read
 from atlas_inputs import load_manifest
@@ -36,46 +35,21 @@ def git_paths(root, base):
     ]
 
 
-def impact(root, config, out, changes):
-    graph = read(out / "dependencies.json", {})
-    frames = read(out / "suite.json", [])
-    scope = {c["id"] + "/" + s for c in config["cases"] for s in config["sizes"]}
-    reasons = defaultdict(set)
-    uncertain = []
-    inputs = {os.path.normcase(k): v for k, v in graph.items()}
-    if not frames or any(
-        f.get("manifestKey") != key(config)
-        or f.get("projectId") != key(os.path.normcase(str(root)))[:20]
-        for f in frames
-    ):
-        uncertain.append("missing index or changed plan")
-    for value in changes:
-        file = (root / value).resolve()
-        if not file.is_relative_to(root):
-            raise ValueError("Path outside project")
-        rel = file.relative_to(root).as_posix()
-        targets = inputs.get(os.path.normcase(rel), ())
-        if not targets or file.suffix.lower() in (".cs", ".asmdef", ".dll"):
-            uncertain.append(rel)
-        for t in targets:
-            if t in scope:
-                reasons[t].add(rel)
-    selection = scope if uncertain else scope.intersection(reasons)
-    plan = dict(
-        frames=sorted(selection),
-        untested=sorted(scope - selection),
-        reasons={k: sorted(v) for k, v in reasons.items()},
-        fallback=uncertain,
-    )
+def impact(root, config, out, changes, *, manifest=None, all_frames=False, verify=False, checks=None):
+    from atlas_selection import choose, guard
+
+    plan = choose(root,config,out,changes,manifest,all_frames)
+    extra = {}
+    if verify:
+        result = plan["verification"] = guard(root,config,out,plan,checks or {})
+        extra.update(verified=result["checked"],passed=result["passed"],
+                     original=result["original"],new=len(result["added"]),
+                     worse=len(result["worse"]),visibilityLost=len(result["lostVisibility"]),
+                     unknown=result["unknown"],affectedUntested=len(result["affectedUntested"]))
     save(out / "impact.json", plan)
-    return dict(
-        affected=len(selection),
-        total=len(scope),
-        fallback=uncertain[:3],
-        untested=len(scope - selection),
-        sample=sorted(selection)[:3],
-        report=str(out / "impact.json"),
-    )
+    return dict(affected=len(plan["frames"]), total=len(plan["frames"])+len(plan["untested"]),
+                fallback=plan["fallback"][:3],untested=len(plan["untested"]),
+                sample=plan["frames"][:3],report=str(out/"impact.json"),**extra)
 
 
 def pairwise(axes, required=()):
@@ -591,6 +565,8 @@ def run(args, root, manifest, out, checks):
             report=str(out / "matrix.json"),
         )
     if args.command == "impact":
-        changes = args.changed or git_paths(root, args.since)
-        return impact(root, load_manifest(manifest, root), out, changes)
+        full = getattr(args,"all_frames",False)
+        changes = [] if full else args.changed or git_paths(root, args.since)
+        return impact(root,load_manifest(manifest,root),out,changes,manifest=manifest,
+                      all_frames=full, verify=getattr(args,"verify",False), checks=checks)
     return experiment(root, manifest, out, checks, args)
