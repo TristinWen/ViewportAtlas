@@ -369,6 +369,7 @@ def expand_suite(config, root=None):
                 "matrix",
                 "model",
                 "sceneStack",
+                "sceneFocus",
                 "snapshot",
                 "pseudo",
                 "keyframe",
@@ -419,10 +420,38 @@ def expand_suite(config, root=None):
                         "Unknown static keyframe: " + str(frame)
                     )
             stack = case.get("sceneStack", [])
-            if stack:
-                data["composition"] = [*data.get("composition", []), *stack]
-                compiler.audit["sceneStack"] = [layer["mount"] for layer in stack]
             result = compiler.bind(data, scope)
+            if stack or "sceneFocus" in case:
+                if not isinstance(stack, list) or len(stack) > 32:
+                    raise ValueError("Expected at most 32 scene layers")
+                layers = []
+                mounts = result.setdefault("composition", [])
+                for entry in stack:
+                    if (
+                        not isinstance(entry, dict)
+                        or "each" in entry
+                        or type(entry.get("modal", False)) is not bool
+                    ):
+                        raise ValueError("Expected one explicit scene layer per entry")
+                    raw = {
+                        k: v for k, v in entry.items() if k not in ("modal", "layer")
+                    }
+                    layer = compiler.mounts([raw], scope, 0)[0]
+                    mount = layer["mount"]
+                    slot = sum(m["mount"] == mount for m in mounts)
+                    layers.append(
+                        dict(
+                            mount=mount,
+                            slot=slot,
+                            modal=entry.get("modal", False),
+                            name=str(entry.get("layer", mount)),
+                        )
+                    )
+                    mounts.append(layer)
+                compiler.audit["sceneStack"] = [layer["mount"] for layer in layers]
+                result["sceneContext"] = dict(
+                    layers=layers, focus=case.get("sceneFocus")
+                )
             name = case["id"]
             if matrix:
                 name += "_" + "_".join(
@@ -436,7 +465,15 @@ def expand_suite(config, root=None):
             row = {
                 k: v
                 for k, v in case.items()
-                if k not in ("recipe", "matrix", "model", "snapshot", "sceneStack")
+                if k
+                not in (
+                    "recipe",
+                    "matrix",
+                    "model",
+                    "snapshot",
+                    "sceneStack",
+                    "sceneFocus",
+                )
             }
             row.update(
                 id=name,

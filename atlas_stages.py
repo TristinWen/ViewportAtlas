@@ -250,3 +250,72 @@ def finish_scene(nodes, scene, trace):
                 for k in ("lines", "fontPixels", "excess", "overflowFlag")
                 if k in metrics
             }
+
+    if scene:
+        _scene_layers(nodes, scene)
+
+
+def _scene_layers(nodes, scene):
+    """Resolve declared mounts against the rendered hierarchy in final draw order."""
+    if (
+        not isinstance(scene, dict)
+        or not isinstance(scene.get("layers", []), list)
+        or len(scene.get("layers", [])) > 32
+    ):
+        raise ValueError("Invalid scene context")
+    by_path = {n["path"]: n for n in nodes if "/[mount:" not in n["path"]}
+    stack = []
+    for layer in scene.get("layers", []):
+        target = layer["mount"]
+        matched = [
+            path for path in by_path if path == target or path.endswith("/" + target)
+        ]
+        if len(matched) != 1:
+            stack.append(dict(layer, status="unresolved"))
+            continue
+        prefix = matched[0] + "/[mount:" + str(layer["slot"]) + "]/"
+        members = [n for n in nodes if n["path"].startswith(prefix)]
+        if not members:
+            stack.append(dict(layer, status="inactive"))
+            continue
+        for node in members:
+            node["sceneLayer"] = layer["name"]
+        orders = [n["drawOrder"] for n in members]
+        stack.append(
+            dict(
+                layer,
+                status="active",
+                path=members[0]["path"],
+                rect=members[0]["rect"],
+                first=min(orders),
+                last=max(orders),
+                controls=sum("controlKind" in n for n in members),
+            )
+        )
+    stack.sort(key=lambda row: row.get("first", -1))
+    modal = [row for row in stack if row["status"] == "active" and row["modal"]]
+    controls = []
+    for node in nodes:
+        if "access" not in node:
+            continue
+        if modal and node["drawOrder"] < modal[-1]["first"]:
+            node["access"].update(canInteract=False, blockedBy=modal[-1]["path"])
+        controls.append(node)
+    requested = scene.get("focus")
+    focused = [n for n in controls if n["path"] == requested]
+    state = "unknown"
+    if requested:
+        state = (
+            "unresolved"
+            if len(focused) != 1
+            else "available"
+            if focused[0]["access"]["canInteract"]
+            else "blocked"
+        )
+    nodes[0]["scene"] = dict(
+        layers=stack,
+        controls=len(controls),
+        focus=requested,
+        focusStatus=state,
+        basis="explicit snapshot and projected draw order",
+    )
