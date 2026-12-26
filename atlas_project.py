@@ -23,6 +23,11 @@ COMMANDS = (
     "focus",
     "costs",
     "plan",
+    "trial",
+    "breakpoint",
+    "sample",
+    "impact",
+    "matrix",
 )
 
 
@@ -128,6 +133,11 @@ def run(a):
         return dict(
             config=str(file), manifest=str(manifest), **environment(), **summary
         )
+    if a.command in ("trial", "breakpoint", "sample", "impact", "matrix"):
+        from atlas_experiments import run as experiment
+
+        protect(root, output, tree=True)
+        return experiment(a, root, manifest, output, config.get("checks", {}))
     if a.command == "plan":
         suite = load_manifest(manifest)
         budget(summary["cases"], list(map(size, summary["sizes"])))
@@ -283,6 +293,22 @@ def main():
         if cmd in ("preview", "verify"):
             p.add_argument("--workers", type=int, default=2)
             p.add_argument("--trace", action="store_true")
+        if cmd in ("trial", "breakpoint"):
+            p.add_argument("--case", required=True)
+            p.add_argument("--geometry-only", action="store_true")
+        if cmd in ("trial", "matrix"):
+            p.add_argument("--options", type=Path, required=True)
+        if cmd == "impact":
+            p.add_argument("--changed", action="append")
+            p.add_argument("--since", default="HEAD")
+        if cmd == "sample":
+            p.add_argument("--limit", type=int, default=3)
+        if cmd == "breakpoint":
+            p.add_argument("--match", default="")
+            p.add_argument("--kind", required=True)
+            p.add_argument("--width", nargs=2, type=int, required=True)
+            p.add_argument("--height", type=int, required=True)
+            p.add_argument("--samples", type=int, default=12)
         if cmd == "demo":
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))
         if cmd == "init":
