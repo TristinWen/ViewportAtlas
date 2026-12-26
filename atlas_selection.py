@@ -138,7 +138,7 @@ def run_selected(root, config, output, selected, checks, capture=False):
             save(path,subset)
             dest = (output/"native-sample" if capture else Path(work)/"verify")/str(idx)
             proofs = {}
-            execute(root,path,dest,"both" if capture else "offline",trusted=proofs)
+            execute(root,path,dest,"both" if capture else "offline",trusted=proofs,force=capture)
             report = review(dest,checks,False,trusted=proofs)
             reports.append(dict(issues=report["issues"],unknown=report["unknown"],
                                 **(dict(html=report["html"]) if capture else {})))
@@ -193,3 +193,126 @@ def guard(root, config, output, plan, checks):
                 unknown=unknown, adjacentChecks="all nodes and constraints on each selected host",
                 passed=bool(tested) and not (new or worse or losses or unknown or missing or untested_relations))
 
+
+
+def _changed_area(output, rows):
+    touched = defaultdict(set)
+    for change in read(output/"changes.json",{}).get("observations",[]):
+        scope = change["scope"]
+        touched[scope["case"]+"/"+scope["size"]].add(change["path"])
+    areas = {}
+    for row in rows:
+        uid = frame_key(row)
+        if uid not in touched:
+            continue
+        path = output / uid / "offline.json"
+        if not path.resolve().is_relative_to(output.resolve()):
+            raise ValueError("Invalid changed frame")
+        area = 0
+        for n in read(path,{}).get("nodes",[]):
+            if n["path"] in touched[uid] and _visible(n):
+                _,_,w,h = n.get("visibleRect",n["rect"])
+                area += w*h
+        areas[uid] = round(min(1,area/(row["width"]*row["height"])),4)
+    return areas
+
+
+def sample_plan(output, count, *, all_frames=False, capture=False, calibrate_every=10,
+                root=None, manifest=None, checks=None):
+    rows = read(output/"suite.json",[])
+    if count < 1 or calibrate_every < 1 or not rows:
+        raise ValueError("Run verify first and request positive sample and calibration counts")
+    project = rows[0].get("projectId")
+    history = read(output/"sampling.json",{})
+    if history.get("project") != project:
+        history = {}
+    nominated = history.get("nominated",{})
+    measured = history.get("measured",{})
+    failures = history.get("failures",{})
+    differences = history.get("differences",{})
+    known = set(history.get("features",[]))
+    turn = history.get("turn",0)+1
+    last_full = history.get("lastFull",0)
+    cycle = turn-last_full >= calibrate_every
+    scope = {frame_key(r) for r in rows}
+    impact = read(output/"impact.json",{})
+    changed = set(impact.get("frames",[])) if impact.get("sourceRunId")==rows[0].get("runId") else set()
+    risks = defaultdict(set)
+    for item in read(output/"issues.json",[]):
+        uid = item["case"]+"/"+item["size"]
+        risks[uid].add(item["kind"])
+        if item.get("priority")=="high":
+            risks[uid].add("critical")
+    areas = _changed_area(output,rows)
+    ranking = []
+    features = {}
+    for row in rows:
+        uid = frame_key(row)
+        quality = row.get("quality",{})
+        features[uid] = (set(quality.get("codes",{})) | risks[uid]
+                         | set((row.get("scenario") or {}).get("features",[])))
+        signal = []
+        age = turn-measured.get(uid,0)
+        score = min(age,20)+min(10,turn-nominated.get(uid,0))
+        if risks[uid]:
+            failures[uid] = turn
+        if "mae" in row:
+            differences[uid] = max(float(row["mae"]),differences.get(uid,0))
+        area = areas.get(uid,0)
+        for yes, bonus, reason in (
+            (uid in changed,10,"affected"), ("critical" in risks[uid],8,"critical"),
+            (quality.get("needsReview") or quality.get("risk",{}).get("uncertain"),5,"uncertain"),
+            (features[uid]-known,4,"first-feature"),(uid not in measured,3,"never-captured"),
+            (row.get("offlineRendered"),2,"changed"),(area,round(area*8,2),"changed-area"),
+            (differences.get(uid),min(8, differences.get(uid,0)),"native-difference"),
+            (uid in failures and turn-failures[uid]<=5,3,"recent-risk"),
+            (age>=calibrate_every,4,"overdue"),
+        ):
+            if yes:
+                signal.append(reason)
+                score += bonus
+        ranking.append(dict(frame=uid,age=age,score=round(score,3),changedAreaEstimate=area,
+                            reasons=signal or ["rotation"]))
+    ranking.sort(key=lambda i:(-i["score"],i["frame"]))
+    if all_frames or cycle or count>=len(rows):
+        chosen = ranking
+        for item in chosen:
+            item["reasons"].append("explicit-all" if all_frames else "calibration" if cycle else "all-available")
+    else:
+        chosen = ranking[:count]
+        if count>=2:
+            control = min(ranking[count-1:],key=lambda i:key([project,turn,i["frame"]]))
+            chosen[-1] = control
+            control["reasons"].append("random-control")
+    selection = {r["frame"] for r in chosen}
+    for uid in selection:
+        nominated[uid] = turn
+    reports = []
+    captured = 0
+    if capture:
+        from atlas_inputs import freshness, load_manifest
+        state = freshness(root,manifest,output)
+        if state["stale"]:
+            raise ValueError("Verify current inputs before native sampling")
+        result = run_selected(root,load_manifest(manifest,root),output,selection,checks or {},True)
+        reports = result["reports"]
+        for row in result["rows"]:
+            uid = frame_key(row)
+            if "mae" not in row:
+                continue
+            captured += 1
+            measured[uid] = turn
+            known.update(features[uid])
+            differences[uid] = float(row["mae"])
+    if captured == len(rows):
+        last_full = turn
+    def scoped(mapping):
+        return {k:v for k,v in mapping.items() if k in scope}
+    save(output/"sampling.json",dict(project=project,turn=turn,lastFull=last_full,
+         measured=scoped(measured),nominated=scoped(nominated),failures=scoped(failures),
+         differences=scoped(differences),features=sorted(known)))
+    report = output/"sample-plan.json"
+    save(report,dict(recommended=chosen,omitted=sorted(scope-selection),turn=turn,
+                     calibration=cycle, captured=captured, reports=reports))
+    return dict(recommended=chosen[:10],selected=len(chosen),untested=len(rows)-len(chosen),
+                uncaptured=len(rows)-captured,captured=captured,calibration=cycle,report=str(report))

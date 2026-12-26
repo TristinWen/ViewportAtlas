@@ -37,3 +37,25 @@ class ImpactTests(TestCase):
             self.assertEqual(impact(root,config,out,["Assets/Aster.png"])["affected"],2)
             self.assertTrue(impact(root,config,out,["Unknown.cs"])["fallback"])
             self.assertEqual(impact(root,config,out,[],all_frames=True)["affected"],2)
+
+    def test_selection_rotation_full_and_explicit_capture(self):
+        from atlas_experiments import plan_samples
+        with TemporaryDirectory() as directory:
+            out = Path(directory)
+            rows = [dict(case=f"c{i}",width=100,height=100,projectId="p") for i in range(5)]
+            save(out/"suite.json",rows)
+            save(out/"issues.json",[dict(case="c3",size="100x100",priority="high",kind="bounds")])
+            first = plan_samples(out,2)
+            self.assertEqual(first["recommended"][0]["frame"],"c3/100x100")
+            self.assertIn("random-control",first["recommended"][1]["reasons"])
+            self.assertFalse(read(out/"sampling.json")["measured"])
+            second = plan_samples(out,2,calibrate_every=2)
+            self.assertEqual(second["selected"],5)
+            with (patch("atlas_inputs.freshness",return_value={"stale":False}),
+                  patch("atlas_inputs.load_manifest",return_value={}),
+                  patch("atlas_selection.run_selected",return_value=dict(
+                     rows=[dict(row,mae=1) for row in rows],reports=[])) as runner):
+                result = plan_samples(out,1,all_frames=True,capture=True)
+                self.assertEqual(result["captured"],5)
+                runner.assert_called_once()
+            self.assertEqual(len(read(out/"sampling.json")["measured"]),5)

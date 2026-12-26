@@ -517,45 +517,17 @@ def experiment(root, manifest, out, checks, args):
     return dict(**result, report=str(target))
 
 
-def plan_samples(output, count):
-    rows = read(output / "suite.json", [])
-    if count < 1 or not rows:
-        raise ValueError("Run verify first and request a positive count")
-    history = read(output / "sampling.json", {})
-    seen = history.get("seen", {})
-    turn = history.get("turn", 0) + 1
-    risks = {
-        (r["case"], r["size"])
-        for r in read(output / "issues.json", [])
-        if r["priority"] == "high"
-    }
-
-    def rank(row):
-        name = row["case"]
-        size = f"{row['width']}x{row['height']}"
-        uid = name + "/" + size
-        score = turn - seen.get(uid, 0)
-        reasons = []
-        for yes, bonus, reason in [
-            ((name, size) in risks, 4, "critical"),
-            (row.get("quality", {}).get("needsReview"), 3, "uncertain"),
-            (row.get("offlineRendered"), 2, "changed"),
-        ]:
-            if yes:
-                score += bonus
-                reasons.append(reason)
-        return dict(frame=uid, score=score, reasons=reasons or ["rotation"])
-
-    chosen = sorted(map(rank, rows), key=lambda r: (-r["score"], r["frame"]))[:count]
-    for row in chosen:
-        seen[row["frame"]] = turn
-    save(output / "sampling.json", dict(seen=seen, turn=turn))
-    return dict(recommended=chosen, untested=len(rows) - len(chosen), captured=0)
+def plan_samples(output, count, **kwargs):
+    from atlas_selection import sample_plan
+    return sample_plan(output,count,**kwargs)
 
 
 def run(args, root, manifest, out, checks):
     if args.command == "sample":
-        return plan_samples(out, args.limit)
+        return plan_samples(out,args.limit,root=root,manifest=manifest,checks=checks,
+                            capture=getattr(args,"capture",False),
+                            all_frames=getattr(args,"all_frames",False),
+                            calibrate_every=getattr(args,"calibrate_every",10))
     if args.command == "matrix":
         result = pairwise(**read(args.options))
         save(out / "matrix.json", result)
