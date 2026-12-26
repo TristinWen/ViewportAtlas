@@ -523,6 +523,7 @@ def main():
                 default="focus" if cmd == "focus" else None,
             )
             p.add_argument("--delta", action="store_true")
+            p.add_argument("--dictionary", action="store_true")
             p.add_argument("--priority", choices=["high", "medium", "review"])
             p.add_argument("--id")
             p.add_argument("--evidence", action="store_true")
@@ -560,6 +561,8 @@ def main():
         from atlas_focus import encode
 
         args = parser.parse_args()
+        if getattr(args, "dictionary", False) and not args.detail:
+            args.detail = "focus"
         if args.command == "breakpoint" and (args.width is None) != (
             args.height is None
         ):
