@@ -1,5 +1,150 @@
 """Opt-in authored, bound, layout, visibility and evidence projections."""
 
+from dataclasses import dataclass, fields
+from types import MappingProxyType
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({k: _freeze(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(map(_freeze, value))
+    return value
+
+
+def _plain(value):
+    if isinstance(value, MappingProxyType):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, tuple):
+        return list(map(_plain, value))
+    return value
+
+
+@dataclass(frozen=True)
+class NodeStages:
+    """A frozen view of a single node across a run, built only on request."""
+
+    source: object
+    bound: object
+    layout: object
+    visible: object
+    evidence: object
+
+    @classmethod
+    def collect(cls, node, issues=None):
+        def subset(keys):
+            return {k: node[k] for k in keys if k in node}
+
+        trace = node.get("trace", {})
+        causes = trace.get("causes", {})
+        steps = causes.get("steps", ())
+        if len(steps) < 2:
+            raise ValueError("Run verify --trace to inspect layout stages")
+        source = dict(
+            **subset(("sourceId", "fileID", "path")),
+            rect=steps[0]["rect"],
+            origin=causes["space"],
+        )
+        bound = dict(
+            **subset(
+                (
+                    "textHash",
+                    "sourceHash",
+                    "itemKey",
+                    "requestedFontSize",
+                    "controlKind",
+                )
+            ),
+            rect=steps[1]["rect"],
+            rules=trace.get("rules", []),
+            overrides=trace.get("overrides", []),
+        )
+        layout = dict(
+            **subset(("rect", "layout", "canvasScale")),
+            causes=causes,
+            allocations=trace.get("allocations", {}),
+            text=trace.get("textMeasure"),
+            anchors=trace.get("anchors"),
+        )
+        visible = subset(
+            (
+                "drawn",
+                "visibleRect",
+                "drawOrder",
+                "alpha",
+                "clip",
+                "graphic",
+                "interactive",
+                "access",
+            )
+        )
+        evidence = dict(
+            status="unverified" if issues is None else "checked", issues=issues or []
+        )
+        return cls(*map(_freeze, (source, bound, layout, visible, evidence)))
+
+    def export(self):
+        return {field.name: _plain(getattr(self, field.name)) for field in fields(self)}
+
+
+def inspect_stages(output, args, state, root):
+    from atlas_focus import inspect_nodes, read, encode
+    from copy import copy
+    from collections import defaultdict
+
+    if args.fields:
+        raise ValueError("Choose --stages or --fields")
+    query = copy(args)
+    query.budget = None
+    result = inspect_nodes(output, query, state, root)
+    checked = (
+        not state.get("stale")
+        and bool(state.get("runId"))
+        and read(output / "review-run.json", {}).get("runId") == state.get("runId")
+        and (output / "issues.json").is_file()
+    )
+    evidence = defaultdict(list)
+    if checked:
+        for issue in read(output / "issues.json"):
+            if (issue["case"], issue["size"]) != (args.case, args.size):
+                continue
+            evidence[issue["path"], str(issue.get("fileID"))].append(
+                {
+                    k: issue[k]
+                    for k in (
+                        "kind",
+                        "priority",
+                        "pixels",
+                        "basis",
+                        "groupId",
+                        "riskReason",
+                    )
+                    if k in issue
+                }
+            )
+    projected = []
+    for node in result["nodes"]:
+        issues = evidence[node["path"], str(node["fileID"])] if checked else None
+        projected.append(
+            dict(
+                nodeId=node["nodeId"], stages=NodeStages.collect(node, issues).export()
+            )
+        )
+    result["nodes"] = projected
+    if args.budget is not None:
+        if not 96 <= args.budget <= 100000:
+            raise ValueError("Expected budget 96..100000")
+        while len(encode(result).encode()) > args.budget:
+            if not projected:
+                result["budgetExceeded"] = True
+                break
+            projected.pop()
+            result["remaining"] += 1
+            result["next"] = args.offset + len(projected)
+            if not projected:
+                result["requiresLargerBudget"] = True
+    return result
+
 
 def start_layout(rect, parent, scale, overrides, bounds):
     authored = dict(rect)

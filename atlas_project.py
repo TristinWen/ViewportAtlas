@@ -324,6 +324,10 @@ def _run(a):
             or a.size not in summary["sizes"]
         ):
             raise ValueError("Unknown case or size")
+        if getattr(a, "stages", False):
+            from atlas_stages import inspect_stages
+
+            return inspect_stages(output, a, state, root)
         from atlas_focus import inspect_nodes
 
         return inspect_nodes(output, a, state, root)
@@ -526,6 +530,7 @@ def main():
             p.add_argument("--max-images", type=int, default=3)
         if cmd == "inspect":
             p.add_argument("--node-id")
+            p.add_argument("--stages", action="store_true")
             p.add_argument("--fields")
             p.add_argument(
                 "--relation",
