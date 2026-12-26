@@ -224,6 +224,18 @@ class AssetIndex:
                     )["MonoBehaviour"]
                     if not isinstance(settings, dict):
                         raise ValueError
+                    for key in (
+                        "m_defaultFontAsset",
+                        "m_defaultSpriteAsset",
+                        "m_leadingCharacters",
+                        "m_followingCharacters",
+                    ):
+                        if settings.get(key) and not isinstance(settings[key], dict):
+                            raise ValueError
+                    if settings.get("m_fallbackFontAssets") and not isinstance(
+                        settings["m_fallbackFontAssets"], list
+                    ):
+                        raise ValueError
                 except (
                     OSError,
                     KeyError,
@@ -759,7 +771,7 @@ def documents(path, index, warnings, chain=(), budget=None):
         try:
             block = parts[i + 2]
             if any(ch in block for ch in ("&", "*")) and re.search(
-                r"(?:^|:\s|[\[, ]\s*)[&*]\w+", block
+                r"[&*][^\s,\]}]", block
             ):
                 # Unity references use fileID, never YAML aliases. Check tokens to
                 # avoid rejecting quoted strings containing literal ampersands.
