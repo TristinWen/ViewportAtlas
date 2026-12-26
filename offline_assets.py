@@ -38,6 +38,8 @@ class AssetIndex:
         ).exists():
             self.rules.scan()
         self.paths = {}
+        self.warnings = []
+        self.texture_info = {}
         self.blocks = OrderedDict()
         self.texture_sizes = {}
         self.samples = OrderedDict()
@@ -107,7 +109,7 @@ class AssetIndex:
                 self.atlases[guid] = None
                 if path and path.suffix == ".asset":
                     try:
-                        self.atlases[guid] = load_atlas(path)
+                        self.atlases[guid] = load_atlas(path, self.warnings)
                     except (
                         KeyError,
                         ValueError,
@@ -115,7 +117,9 @@ class AssetIndex:
                         ZeroDivisionError,
                         yaml.YAMLError,
                     ):
-                        pass
+                        self.warnings.append(
+                            f"{path.name}: invalid TMP atlas, using font fallback"
+                        )
             if self.atlases[guid]:
                 style.update(
                     atlas=self.atlases[guid], baseline=self.atlases[guid].baseline
