@@ -1,0 +1,391 @@
+"""Bounded data-only scene recipes, compiled once before backend selection."""
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from hashlib import sha256
+from itertools import product
+from math import prod
+from pathlib import Path
+
+from composition_plan import capabilities
+from project_rules import ProjectRules, digest, load, save
+
+TOKEN = re.compile(r"\$\{([\w.-]+)\}")
+RECIPE = re.compile(r"^[\w-]{1,80}$")
+
+
+def _get(scope, field):
+    item = scope
+    for segment in field.split("."):
+        if isinstance(item, dict) and segment in item:
+            item = item[segment]
+        elif isinstance(item, list) and segment.isdigit() and int(segment) < len(item):
+            item = item[int(segment)]
+        else:
+            raise ValueError("Unbound recipe field: " + field)
+    return item
+
+
+def _merge(left, right):
+    out = dict(left)
+    for k, v in right.items():
+        out[k] = (
+            _merge(out[k], v)
+            if isinstance(v, dict) and isinstance(out.get(k), dict)
+            else v
+        )
+    return out
+
+
+def _pseudo(text, mode):
+    if not mode:
+        return text
+    if mode == "long":
+        return "［" + text + " " + "W" * max(8, len(text) // 2) + "］"
+    if mode == "digits":
+        return re.sub(r"[0-9]+", lambda m: m[0] + "000", text)
+    if mode == "mirror":
+        return "\u2067" + text[::-1] + "\u2069"
+    if mode == "punctuation":
+        return "「" + text + "，。！？）」"
+    raise ValueError("Unknown pseudo locale")
+
+
+def _format(number, kind, spec, scope):
+    if kind in {"date", "time", "datetime"}:
+        offset = spec.get("offsetMinutes", 0)
+        if type(offset) is not int or abs(offset) > 14 * 60:
+            raise ValueError("Invalid time offset")
+        try:
+            dt = datetime.fromtimestamp(
+                float(number), timezone(timedelta(minutes=offset))
+            )
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError("Invalid timestamp") from exc
+        return dt.strftime(
+            dict(date="%Y-%m-%d", time="%H:%M:%S", datetime="%Y-%m-%d %H:%M:%S")[kind]
+        )
+    if kind not in ("number", "money", "percent"):
+        raise ValueError("Unsupported recipe format")
+    places = spec.get("places", 2 if kind == "money" else 0)
+    if type(places) is not int or not 0 <= places <= 8:
+        raise ValueError("Invalid decimal places")
+    try:
+        amount = Decimal(str(number))
+    except InvalidOperation as exc:
+        raise ValueError("Expected decimal number") from exc
+    if not amount.is_finite() or abs(amount.adjusted()) > 32:
+        raise ValueError("Invalid recipe number")
+    if kind == "percent":
+        amount *= 100
+    value = format(amount, f",.{places}f")
+    if scope["locale"].split("-")[0] in {"de", "es", "fr"}:
+        value = value.translate(
+            str.maketrans(
+                {",": "\u202f" if scope["locale"].startswith("fr") else ".", ".": ","}
+            )
+        )
+    return str(spec.get("symbol", "")) + value + ("%" if kind == "percent" else "")
+
+
+def store_recipe(root, name, recipe):
+    """Keep reviewed bindings and dependency fingerprints outside the Unity project."""
+    if not RECIPE.fullmatch(name) or not isinstance(recipe, dict):
+        raise ValueError("Invalid recipe")
+    project = ProjectRules(root)
+    file = project.home / "recipes.json"
+    if file.resolve().is_relative_to(project.root):
+        raise ValueError("Recipe store must be outside project")
+    deps = {rel: digest(project.local(rel)) for rel in recipe.get("dependencies", [])}
+    recipes = load(file, {})
+    recipes[name] = dict(recipe, dependencies=deps)
+    save(file, recipes)
+    return dict(recipe=name, dependencies=deps)
+
+
+def binding_review(root, sources):
+    """Surface creation, binding and visibility call sites without executing code."""
+    project = ProjectRules(root)
+    signals = re.compile(
+        r"\b(?:Instantiate|SetActive|SetParent|SetText|Bind|Refresh|GetComponent|SetData|AddChild)\s*\(|\.(?:text|sprite|enabled)\s*="
+    )
+    result = {}
+    for rel in sources:
+        path = project.local(rel)
+        lines = path.read_text("utf-8-sig", errors="replace").splitlines()
+        result[rel] = dict(
+            hash=digest(path),
+            lines=[i for i, line in enumerate(lines, 1) if signals.search(line)][:100],
+        )
+    return result
+
+
+def _recipe(config, case, root):
+    spec = case.get("recipe", {})
+    if isinstance(spec, str):
+        name = spec
+        spec = config.get("recipes", {}).get(name)
+        if spec is None and root:
+            spec = load(ProjectRules(root).home / "recipes.json", {}).get(name)
+        if spec is None:
+            raise ValueError("Unknown recipe: " + name)
+    if not isinstance(spec, dict):
+        raise ValueError("Expected recipe object")
+    deps = spec.get("dependencies", {})
+    if deps:
+        if not root or not isinstance(deps, dict):
+            raise ValueError("Expected pinned recipe dependencies")
+        project = ProjectRules(root)
+        for rel, expected in deps.items():
+            if digest(project.local(rel)) != expected:
+                raise ValueError("Stale binding recipe: " + rel)
+    return spec
+
+
+class Compiler:
+    def __init__(self, config, case, recipe, scope):
+        self.scope = scope
+        self.tables = config.get("translations", {})
+        self.fallback = config.get("fallbackLocale", "en")
+        self.pseudo = case.get("pseudo", recipe.get("pseudo"))
+        self.audit = {"translations": {}, "lists": [], "warnings": []}
+        self.remaining = 500
+        self.tokens = 100000
+        self.output = 0
+
+    def bind(self, spec, scope, depth=0):
+        self.tokens -= 1
+        if self.tokens < 0 or depth > 64:
+            raise ValueError("Recipe expression budget exceeded")
+
+        def resolve(value):
+            return self.bind(value, scope, depth + 1)
+
+        if isinstance(spec, str):
+            match = TOKEN.fullmatch(spec)
+            if match:
+                return _get(scope, match[1])
+
+            def substitute(m):
+                value = str(_get(scope, m[1]))
+                self.output += len(value)
+                if self.output > 4000000:
+                    raise ValueError("Recipe text budget exceeded")
+                return value
+
+            return TOKEN.sub(substitute, spec)
+        if isinstance(spec, list):
+            return [resolve(v) for v in spec]
+        if not isinstance(spec, dict):
+            return spec
+        if "$locale" in spec:
+            key = str(resolve(spec["$locale"]))
+            for locale in (scope["locale"], self.fallback):
+                table = self.tables.get(locale, {})
+                if key in table:
+                    self.audit["translations"][key] = locale
+                    return _pseudo(str(resolve(table[key])), self.pseudo)
+            self.audit["warnings"].append("Missing translation: " + key)
+            return spec.get("default", key)
+        if "$format" in spec:
+            return _format(resolve(spec["value"]), spec["$format"], spec, scope)
+        if "$choose" in spec:
+            options = spec["$choose"]
+            if not isinstance(options, list) or not options:
+                raise ValueError("Expected non-empty choice array")
+            key = json.dumps(
+                [scope["seed"], scope.get("lineage", []), spec.get("salt", "")],
+                sort_keys=True,
+            )
+            return resolve(
+                options[int(sha256(key.encode()).hexdigest()[:8], 16) % len(options)]
+            )
+        result = {}
+        for key, value in spec.items():
+            if key in ("composition", "children"):
+                result[key] = self.mounts(value, scope, depth + 1)
+            else:
+                result[key] = resolve(value)
+        return result
+
+    def mounts(self, entries, scope, depth):
+        if not isinstance(entries, list):
+            raise ValueError("Expected composition array")
+        result = []
+        used = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise ValueError("Invalid composition entry")
+            if "each" not in entry:
+                self.remaining -= 1
+                if self.remaining < 0:
+                    raise ValueError("Recipe instance budget exceeded")
+                result.append(self.bind(entry, scope, depth + 1))
+                continue
+            values = self.bind(entry["each"], scope, depth + 1)
+            if not isinstance(values, list) or len(values) > 50000:
+                raise ValueError("Expected bounded item list")
+            if "sortBy" in entry:
+                values = sorted(values, key=lambda row: _get(row, entry["sortBy"]))
+            total = len(values)
+            size = entry.get("poolSize", total)
+            position = scope["position"]
+            if type(size) is not int or size < 0:
+                raise ValueError("Invalid poolSize")
+            start = (
+                max(0, total - size) * {"first": 0, "middle": 0.5, "last": 1}[position]
+            )
+            first = int(start)
+            visible = range(first, min(first + size, total))
+            self.remaining -= len(visible)
+            if self.remaining < 0:
+                raise ValueError("Recipe instance budget exceeded")
+            self.audit["lists"].append(
+                dict(
+                    mount=entry["mount"],
+                    total=total,
+                    instantiated=len(visible),
+                    indices=list(visible),
+                    omitted=total - len(visible),
+                )
+            )
+            template = {
+                k: v
+                for k, v in entry.items()
+                if k not in ("each", "poolSize", "sortBy", "key")
+            }
+            for index, item in enumerate(values):
+                local = dict(
+                    scope, parent=scope.get("item", {}), item=item, index=index
+                )
+                key = self.bind(entry.get("key", "${index}"), local, depth + 1)
+                if type(key) not in (str, int) or not str(key):
+                    raise ValueError("Invalid item key")
+                identity = (entry["mount"], key)
+                if identity in used:
+                    raise ValueError(
+                        "Duplicate item key at " + entry["mount"] + ": " + str(key)
+                    )
+                used.add(identity)
+                if index not in visible:
+                    continue
+                local.update(key=key, lineage=scope.get("lineage", []) + [key])
+                result.append(dict(self.bind(template, local, depth + 1), key=key))
+        return result
+
+
+def _counts(matrix, model):
+    counts = matrix.get("counts", [None])
+    page = matrix.get("pageSize", 10)
+    maximum = matrix.get("maxCount", len(model.get("items", [])))
+    if type(page) is not int or type(maximum) is not int or page < 1 or maximum < 0:
+        raise ValueError("Invalid page size or maximum")
+    labels = {"empty": 0, "one": 1, "page": page, "overflow": page + 1, "max": maximum}
+    values = []
+    for count in counts:
+        n = labels.get(count, count)
+        if n is not None and (
+            type(n) is not int or n < 0 or n > len(model.get("items", []))
+        ):
+            raise ValueError("Insufficient fixture rows for requested count")
+        if n not in values:
+            values.append(n)
+    return values
+
+
+def expand_suite(config, root=None):
+    """Expand each explicit state, locale and window once. Ordinary cases pass through."""
+    cases = []
+    root = Path(root).resolve() if root else None
+    for case in config["cases"]:
+        if not any(
+            key in case
+            for key in (
+                "recipe",
+                "matrix",
+                "model",
+                "sceneStack",
+                "snapshot",
+                "pseudo",
+                "keyframe",
+            )
+        ):
+            cases.append(case)
+            continue
+        recipe = _recipe(config, case, root)
+        matrix = case.get("matrix", {})
+        model = _merge(recipe.get("model", {}), case.get("model", {}))
+        states = matrix.get("states", [case.get("state", "default")])
+        locales = matrix.get(
+            "locales", [case.get("locale", config.get("fallbackLocale", "en"))]
+        )
+        positions = matrix.get("positions", ["first"])
+        axes = (states, locales, positions, _counts(matrix, model))
+        if (
+            any(not isinstance(a, list) or not a for a in axes)
+            or prod(map(len, axes)) + len(cases) > 4096
+        ):
+            raise ValueError("Invalid or excessive scenario matrix")
+        for state, locale, position, count in product(*axes):
+            if position not in ("first", "middle", "last") or not all(
+                isinstance(v, str) and RECIPE.fullmatch(v) for v in (state, locale)
+            ):
+                raise ValueError("Invalid scenario label")
+            local = dict(model)
+            if count is not None:
+                local["items"] = local["items"][:count]
+            scope = dict(
+                model=local,
+                state=state,
+                locale=locale,
+                position=position,
+                seed=case.get("seed", config.get("seed", 0)),
+                now=case.get("now", config.get("now", 0)),
+            )
+            compiler = Compiler(config, case, recipe, scope)
+            data = _merge(recipe.get("data", {}), case.get("data", {}))
+            data = _merge(data, recipe.get("states", {}).get(state, {}))
+            data = _merge(data, case.get("snapshot", {}))
+            frame = case.get("keyframe")
+            if frame is not None:
+                if frame in recipe.get("keyframes", {}):
+                    data = _merge(data, recipe["keyframes"][frame])
+                else:
+                    compiler.audit["warnings"].append(
+                        "Unknown static keyframe: " + str(frame)
+                    )
+            stack = case.get("sceneStack", [])
+            if stack:
+                data["composition"] = [*data.get("composition", []), *stack]
+                compiler.audit["sceneStack"] = [layer["mount"] for layer in stack]
+            result = compiler.bind(data, scope)
+            name = case["id"]
+            if matrix:
+                name += "_" + "_".join(
+                    str(v) for v in (state, locale, position, count) if v is not None
+                )
+            deps = list(
+                dict.fromkeys(
+                    [*case.get("dependencies", []), *recipe.get("dependencies", {})]
+                )
+            )
+            row = {
+                k: v
+                for k, v in case.items()
+                if k not in ("recipe", "matrix", "model", "snapshot", "sceneStack")
+            }
+            row.update(
+                id=name,
+                data=result,
+                state=state,
+                locale=locale,
+                dependencies=deps,
+                scenario=compiler.audit,
+            )
+            cases.append(row)
+    if config.get("strictComparison"):
+        for row in cases:
+            capabilities(row.get("data", {}), strict=True)
+    return dict(config, cases=cases)
