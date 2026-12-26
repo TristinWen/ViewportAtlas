@@ -11,6 +11,7 @@ def compose_tree(view, specs, depth=0, budget=None):
         raise ValueError("composition requires arrays with depth up to 16")
     for spec in specs:
         if not isinstance(spec, dict) or spec.keys() - {
+            "key",
             "mount",
             "prefab",
             "children",
@@ -32,6 +33,14 @@ def compose_tree(view, specs, depth=0, budget=None):
         if budget[0] < 0:
             raise ValueError("Too many composed instances")
         child = type(view)(view.project, path, view.font, view.index)
+        child.item_key = spec.get("key")
+        if "key" in spec:
+            if type(child.item_key) not in (int, str) or not str(child.item_key):
+                raise ValueError("Expected non-empty item key")
+            if any(other.item_key == child.item_key for other in view.mounts[target]):
+                raise ValueError(
+                    f"Duplicate item key at {spec['mount']}: {child.item_key}"
+                )
         budget[1] -= len(child.rects)
         if budget[1] < 0:
             raise ValueError("Composition exceeds node budget")

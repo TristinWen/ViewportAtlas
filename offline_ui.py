@@ -1,5 +1,8 @@
 """Static UGUI subset. No Unity imports or project code execution."""
 
+import json
+from hashlib import sha256
+from atlas_quality import warning
 from atlas_devices import device_bounds, scaling
 from layout_rules import apply as apply_layout
 from offline_transform import IDENTITY, envelope, warp
@@ -21,6 +24,14 @@ from offline_text import alignment, fit_text, paint_text
 BUILTIN_UI = "0000000000000000f000000000000000"
 IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc"
 SCALER = "0cd44c1031e13a943bb63640046fad76"
+
+
+def _identity(*parts):
+    return sha256(
+        json.dumps(
+            parts, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+        ).encode()
+    ).hexdigest()[:24]
 
 
 def bounds(parent, rect, scale):
@@ -170,9 +181,23 @@ class Preview:
             else:
                 candidate = self.index.rules.candidates.get(script)
                 if candidate:
-                    self.warnings.append(f"{name}: review layout candidate {candidate}")
+                    self.warnings.append(
+                        warning(
+                            f"{name}: review layout candidate {candidate}",
+                            "layout-candidate",
+                            name,
+                            script,
+                        )
+                    )
                 else:
-                    self.warnings.append(f"{name}: unhandled script {script}")
+                    self.warnings.append(
+                        warning(
+                            f"{name}: unhandled script {script}",
+                            "script-unknown",
+                            name,
+                            script,
+                        )
+                    )
         self.paths = {guid: self.index.get(guid) for guid in wanted}
 
         for obj in self.controls:
@@ -466,6 +491,7 @@ class Preview:
             blocked=(False, False),
             stencil_bounds=None,
             canvas_enabled=True,
+            scope=(),
         ):
             obj = rect["m_GameObject"]["fileID"]
             if obj in seen:
@@ -491,7 +517,13 @@ class Preview:
             rect = apply_layout(bindings, rect, (w, h), parent, scale)
             rot = rect.get("m_LocalRotation", {})
             if rot.get("x") or rot.get("y"):
-                warnings.append(path + ": perspective rotation not simulated")
+                warnings.append(
+                    warning(
+                        path + ": perspective rotation not simulated",
+                        "rotation-unsupported",
+                        path,
+                    )
+                )
             box = assigned or (
                 parent if fill and not prefix else bounds(parent, rect, scale)
             )
@@ -550,7 +582,14 @@ class Preview:
             left, top, rw, rh = layout.local
             matrix = layout.matrix
             region = list(layout.pixels)
-            node = dict(path=path, fileID=str(obj), rect=region)
+            node = dict(
+                path=path,
+                fileID=str(obj),
+                rect=region,
+                stableId=_identity(scope, go.get("_origin", str(obj))),
+            )
+            if getattr(self, "item_key", None) is not None:
+                node["itemKey"] = self.item_key
             if trace:
                 node["trace"] = layout.trace(rect, parent, assigned, (w, h))
             nodes.append(node)
@@ -612,6 +651,12 @@ class Preview:
             if matrix[0] * matrix[4] == matrix[1] * matrix[3]:
                 return
             if obj in self.texts:
+                node["textHash"] = _identity(
+                    str(label.get("m_text", label.get("m_Text", "")))
+                )
+                node["requestedFontSize"] = label.get(
+                    "m_fontSize", label.get("m_FontData", {}).get("m_FontSize", 14)
+                )
                 ax, ay = alignment(label)
                 nodes[-1]["alignment"] = [
                     ("left", "center", "right")[round(ax * 2)],
@@ -642,6 +687,19 @@ class Preview:
             )
             if graphics and not visibility.drawn:
                 node["hidden"] = True
+            if node.get("graphic") == "image":
+                graphic = graphics[0]
+                resource = graphic.get("m_Sprite", graphic.get("m_Texture", {}))
+                override = values.get(obj, graphic.get("preview_image"))
+                node["sourceHash"] = _identity(
+                    resource,
+                    override.relative_to(self.project).as_posix()
+                    if isinstance(override, Path)
+                    else None,
+                )
+                aliases = getattr(getattr(self.index, "policy", None), "aliases", {})
+                if resource.get("guid") in aliases:
+                    node["substitution"] = True
             stencil = None
 
             def emit(layer, x, y, graphic):
@@ -736,10 +794,9 @@ class Preview:
                                 sizes[asset] = source.size
                         node["sourceSize"] = sizes[asset]
                     pixels = sample(asset)
-                    if trace:
-                        node["trace"]["texture"] = getattr(
-                            self.index, "texture_info", {}
-                        ).get(asset, {})
+                    info = getattr(self.index, "texture_info", {}).get(asset)
+                    if info:
+                        node["texture"] = info
                     if color == (255, 255, 255, 255):
                         return pixels
                     return ImageChops.multiply(
@@ -765,7 +822,13 @@ class Preview:
                         else None
                     )
                     if not png:
-                        warnings.append(path + ": missing or multi-sprite texture")
+                        warnings.append(
+                            warning(
+                                path + ": missing or multi-sprite texture",
+                                "texture-unresolved",
+                                path,
+                            )
+                        )
                         continue
                     layer = tinted(png)
                 material = graphic.get("_material")
@@ -867,9 +930,12 @@ class Preview:
                         blocked,
                         stencil_bounds,
                         canvas_enabled,
+                        scope,
                     )
                 else:
-                    warnings.append(path + ": unresolved child")
+                    warnings.append(
+                        warning(path + ": unresolved child", "child-missing", path)
+                    )
 
             if rows:
                 for i, override in enumerate(items):
@@ -890,6 +956,7 @@ class Preview:
                         blocked,
                         stencil_bounds,
                         canvas_enabled,
+                        (node["stableId"], "repeater", i),
                     )
 
             for slot, instance in instances:
@@ -910,6 +977,9 @@ class Preview:
                     blocked,
                     stencil_bounds,
                     canvas_enabled,
+                    (node["stableId"], "key", instance.item_key)
+                    if instance.item_key is not None
+                    else (node["stableId"], "slot", slot),
                 )
 
         visit(

@@ -73,3 +73,22 @@ class GroupMeasureTests(unittest.TestCase):
             self.assertEqual(nodes[1]["rect"], nodes[2]["rect"])
             self.assertEqual(nodes[3]["rect"], nodes[4]["rect"])
         self.assertGreater(*heights)
+
+    def test_keys_survive_reordering(self):
+        view = self.view
+        spec = dict(mount="Card", prefab="Assets/Card.prefab")
+        view.configure(dict(composition=[dict(spec, key=k) for k in ("a", "b")]))
+
+        def ids():
+            return {
+                n["itemKey"]: n["stableId"]
+                for n in view.draw(100, 300, True)[2]
+                if "itemKey" in n
+            }
+
+        first = ids()
+        view.mounts[1].reverse()
+        self.assertEqual(ids(), first)
+        self.assertNotEqual(first["a"], first["b"])
+        with self.assertRaisesRegex(ValueError, "Duplicate item key"):
+            view.configure(dict(composition=[dict(spec, key="b")]))
