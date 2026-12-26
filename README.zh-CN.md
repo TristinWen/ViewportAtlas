@@ -25,6 +25,8 @@ python viewportatlas.py demo
 
 运行 `python viewportatlas.py doctor` 检查环境。需要独立安装依赖时，可用 `python viewportatlas.py setup` 创建虚拟环境，后续使用它输出的 Python 路径。
 
+要从源码安装 CLI，可在虚拟环境中运行 `python -m pip install .`。切换到仓库以外的目录后，可用 `va demo`、`viewportatlas demo` 或 `python -m viewportatlas demo` 启动示例。
+
 ## 换成自己的工程
 
 在仓库目录执行，替换工程路径。`init` 只需运行一次，下面的命令会选取最多三个路径包含 `/UI/` 的候选 Prefab。
@@ -69,6 +71,11 @@ python viewportatlas.py render --root "/path/to/Game" --host Assets/UI/Home.pref
 | 用固定基线验收修改 | `baseline freeze` 后执行 `verify --detail focus --delta`，审核通过才执行 `baseline accept` |
 | 检查结果是否过期、跨会话恢复 | `status` 或 `handoff` |
 | 查改动范围、比较多个临时方案 | `impact --since HEAD` 或 `trial --case ID --options trials.json` |
+| 更新 Prefab 清单 | `scan --match /UI/ --limit 20`，或用 `scan --full` 重新分类全部资源 |
+| 复验受影响的宿主和相邻控件 | `impact --since HEAD --verify` 或 `impact --all --verify` |
+| 为 Unity 实拍挑选代表帧 | `sample --limit 3 --calibrate-every 10` |
+| 追踪节点的绑定、布局、可见性和检查结果 | `inspect --case ID --size 480x800 --match Label --stages` |
+| 减少 Agent 输出中的重复字段 | `focus --dictionary --limit 5 --budget 2000` |
 | 比较增量和强制重算结果 | `benchmark --extended --repeat 3` |
 | CI 检查新增高风险或证据不足 | `verify --fail-on new --fail-on unknown` |
 | 用另一台机器导出的 2.0 编辑器参考图对照 | `compare --reference-dir CAPTURE_OUTPUT` |
@@ -84,6 +91,13 @@ python viewportatlas.py render --root "/path/to/Game" --host Assets/UI/Home.pref
 - `trial --case ID --options candidates.json` 也支持 `{"candidates":[{"path":"Launch","field":"anchoredPosition","values":[[-30,60],[100,250]]}]}`。最多独立测试 24 组覆盖，修改工程前请核对重放数据。
 - `benchmark --extended --repeat 3` 将增量编辑结果与强制渲染比对，共享图测试使用临时 Orbit 副本。进程内存峰值覆盖进程整个生命周期，各阶段的采样值可能遗漏短时峰值。
 - `serve` 接收单工程离线 JSONL 请求。`watch --interval 2` 监听变化。`costs` 统计文本体量。精确 Token 计量依赖已安装的分词器和本地词表。`--budget` 用 UTF-8 字节数作保守上界，必要状态字段即使超限也保留。
+- 如果 TMP 在编辑器中达到字宽调整迭代上限，可以在私有 `assets.local.json` 设置 `{"textShaping":{"monoAutoSize":true}}`，模拟 Mono 浮点舍入和受支持字体的小数字号。启用前先用长名字对照实拍。
+- 先运行 `verify`。`impact --verify` 将结果单独写入 `impact.json`，保留已批准的基线。依赖范围不明确时会全量检查。接受修复前，请核对未测范围和可见性损失。
+- `sample` 默认仅推荐帧。定期全量校准时，推荐数量可能超过指定上限。加 `--capture` 才会实拍，需要用 Unity 打开对应工程，保持编辑模式并连接编辑器桥接工具。`sample --all --capture` 请求实拍全部帧。
+- 用 `snapshot --case ID --name Menu --source state.json --map fields.json` 预览白名单内的状态，或用 `migrate --case ID --name Menu --source bindings.json` 检查旧版绑定。核对后加 `--apply` 保存私有快照或配方。快照中的文本只保留长度。
+- `costs --events usage.jsonl` 可纳入提供的会话记录。对于 `{"kind":"image","width":480,"height":800}` 这样的图片事件，只有提供 `tokens` 后才会计入已知 Token 用量。
+- `feedback package --destination review.zip` 默认不含图片。分享局部图时可加 `--images --mask-file masks.json`。例如 `[{"rect":[0,0,120,40]}]` 会从屏幕左上角起遮盖 120 × 40 像素。分享前仍需逐张检查。
+- `feedback blind --destination questions.zip` 将问卷与本地评分键分开保存。在解压出的 `review.json` 中填写 `reviewerType`（`human` 或 `assisted`）、判定及理由，再在同一工作区运行 `feedback grade --destination review.json`。评分只代表本次复核样本。
 - `feedback fixture --group ID` 可预览脱敏复现，指定新的 `--destination FILE.json` 后保存。分享前仍需检查。`feedback score` 可统计本地标注，包括无告警样本。
 - `setup --wheelhouse DIR` 用本地 wheel 安装，`--locked` 使用 Python 3.14 参考依赖。设置 `VIEWPORTATLAS_STRICT_CACHE=1` 可绕过小文件元数据索引。两种模式均校验图片和节点摘要。
 

@@ -25,6 +25,8 @@ Open **`orbit-preview/index.html`**. Both screenshots flag `Orbit/Panorama`. Its
 
 Run `python viewportatlas.py doctor` to check dependencies. To install into a fresh virtual environment, use `python viewportatlas.py setup` and run subsequent commands with the Python path it prints.
 
+To install the CLI from this checkout, run `python -m pip install .` in the virtual environment. From outside the checkout, use `va demo`, `viewportatlas demo` or `python -m viewportatlas demo`.
+
 ## Bring your own UI
 
 From the repository, replace the project path. Run `init` once to select up to three candidate Prefabs whose paths contain `/UI/`.
@@ -69,6 +71,11 @@ After `init`, choose the smallest query that answers the question.
 | Review a change against a stable baseline | `baseline freeze`, `verify --detail focus --delta`, then `baseline accept` only after review |
 | Check freshness or resume a session | `status` or `handoff` |
 | Plan edits or compare named data patches | `impact --since HEAD` or `trial --case ID --options trials.json` |
+| Refresh the Prefab inventory | `scan --match /UI/ --limit 20` or `scan --full` to reclassify all assets |
+| Recheck affected hosts and neighboring controls | `impact --since HEAD --verify` or `impact --all --verify` |
+| Pick representative frames for Unity | `sample --limit 3 --calibrate-every 10` |
+| Trace a node through binding, layout, visibility and checks | `inspect --case ID --size 480x800 --match Label --stages` |
+| Reduce repeated fields in agent output | `focus --dictionary --limit 5 --budget 2000` |
 | Check cached and forced output equality | `benchmark --extended --repeat 3` |
 | Gate a previously baselined suite in CI | `verify --fail-on new --fail-on unknown` |
 | Compare validated 2.0 editor evidence on another machine | `compare --reference-dir CAPTURE_OUTPUT` |
@@ -84,6 +91,13 @@ Each command accepts `--config FILE`. Geometry checks use a separate `.layout` w
 - `trial --case ID --options candidates.json` also accepts `{"candidates":[{"path":"Launch","field":"anchoredPosition","values":[[-30,60],[100,250]]}]}`. Test up to 24 independent overrides. Review the replay data before applying any changes.
 - `benchmark --extended --repeat 3` checks incremental edits against forced renders, using a temporary Orbit copy for the shared texture test. Process peak RSS spans the process lifetime. Stage samples may miss short peaks.
 - `serve` accepts one JSON request per line for one configured offline project. `watch --interval 2` watches changes. Use `costs` for local text volume. Exact counts require an installed tokenizer and cached vocabulary. `--budget` uses a conservative UTF-8 byte bound and preserves required status fields even when they exceed it.
+- For TMP Editor captures that hit the width adjustment iteration limit, set `{"textShaping":{"monoAutoSize":true}}` in private `assets.local.json`. This emulates Mono rounding and fractional point sizes for supported fonts. Compare a representative long name before enabling it for a project.
+- Run `verify` first. `impact --verify` writes `impact.json` separately from the approved baseline. Unknown dependencies trigger a full check. Review untested frames and visibility losses before accepting a fix.
+- `sample` only recommends frames by default. Full calibration can exceed the requested limit. Add `--capture` for real screenshots with the matching Unity project open in Edit Mode and the editor bridge connected. `sample --all --capture` requests every frame.
+- Preview allowlisted state with `snapshot --case ID --name Menu --source state.json --map fields.json`, or check legacy bindings with `migrate --case ID --name Menu --source bindings.json`. Add `--apply` after review to save a private snapshot or recipe. Snapshot text retains length only.
+- `costs --events usage.jsonl` includes supplied session events. Image events such as `{"kind":"image","width":480,"height":800}` have unknown token cost unless you supply `tokens`.
+- `feedback package --destination review.zip` omits images by default. To share cropped evidence, add `--images --mask-file masks.json`. A mask such as `[{"rect":[0,0,120,40]}]` covers screen pixels from the top left. Review every crop before sharing.
+- `feedback blind --destination questions.zip` separates the questionnaire from the local answer key. Fill in `reviewerType` (`human` or `assisted`), verdicts and reasons in the extracted `review.json`. Run `feedback grade --destination review.json` in the same workspace. Scores describe the reviewed sample only.
 - `feedback fixture --group ID` previews an anonymized reproduction. Specify a new `--destination FILE.json` to save it. Inspect all material before sharing. `feedback score` uses local labels, including non-alerting samples.
 - `setup --wheelhouse DIR` installs dependencies from a local wheel directory. `--locked` selects the Python 3.14 reference constraints. Set `VIEWPORTATLAS_STRICT_CACHE=1` to bypass the small-file metadata index. Frame image and node digests are checked in either mode.
 
