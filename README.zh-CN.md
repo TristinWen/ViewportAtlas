@@ -79,6 +79,10 @@ python viewportatlas.py render --root "/path/to/Game" --host Assets/UI/Home.pref
 
 - 通过 `profiles` 和 `profile` 选择命名尺寸组。`devices` 可按尺寸指定 DPI、缩放模式和左上右下顺序的 `safeInsets`。用例的 `matrix` 可组合状态、语言、条目数、滚动位置。独立命令 `matrix --options FILE` 提供两两覆盖建议，不改写套件。
 - 预演文件按方案名提供临时覆盖，例如 `{"move":{"data":{"overrides":[{"path":"Orbit/Launch","anchoredPosition":[50,0]}]}}}`。告警消失后仍需复核相邻控件、未验证范围和其他语言。
+- `focus --evidence --max-images 2 --max-pixels 3000000` 优先覆盖高风险组。给 `inspect --fields` 加上 `sourceChain`，可按需定位当前帧工程内的 Prefab 文件和 YAML 行号。
+- `breakpoint --case ID --kind KIND --options input.json` 可测文本前缀 `{"axis":"text","path":"Label","text":"Alex Chen"}` 或列表长度 `{"axis":"items","mount":"List"}`。用 `exhaustive` 区分穷举结果和抽样命中的区间。
+- `trial --case ID --options candidates.json` 也支持 `{"candidates":[{"path":"Launch","field":"anchoredPosition","values":[[-30,60],[100,250]]}]}`。最多独立测试 24 组覆盖，修改工程前请核对重放数据。
+- `benchmark --extended --repeat 3` 将增量编辑结果与强制渲染比对，共享图测试使用临时 Orbit 副本。进程内存峰值覆盖进程整个生命周期，各阶段的采样值可能遗漏短时峰值。
 - `serve` 接收单工程离线 JSONL 请求。`watch --interval 2` 监听变化。`costs` 统计文本体量。精确 Token 计量依赖已安装的分词器和本地词表。`--budget` 用 UTF-8 字节数作保守上界，必要状态字段即使超限也保留。
 - `feedback fixture --group ID` 可预览脱敏复现，指定新的 `--destination FILE.json` 后保存。分享前仍需检查。`feedback score` 可统计本地标注，包括无告警样本。
 - `setup --wheelhouse DIR` 用本地 wheel 安装，`--locked` 使用 Python 3.14 参考依赖。设置 `VIEWPORTATLAS_STRICT_CACHE=1` 可绕过小文件元数据索引。两种模式均校验图片和节点摘要。
