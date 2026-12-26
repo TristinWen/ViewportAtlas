@@ -23,8 +23,23 @@ def dispatch(config, request):
         "status": set(),
         "plan": set(),
         "costs": set(),
-        "focus": {"id", "priority", "delta", "detail"},
-        "verify": {"delta", "detail", "compare_only"},
+        "focus": {
+            "id",
+            "priority",
+            "delta",
+            "detail",
+            "evidence",
+            "max_pixels",
+            "max_images",
+        },
+        "verify": {
+            "delta",
+            "detail",
+            "compare_only",
+            "evidence",
+            "max_pixels",
+            "max_images",
+        },
         "inspect": {"case", "size", "match", "node_id", "fields", "relation"},
     }
     cmd = request.get("command")

@@ -507,6 +507,7 @@ def main():
             p.add_argument("--id")
             p.add_argument("--evidence", action="store_true")
             p.add_argument("--max-pixels", type=int, default=12000000)
+            p.add_argument("--max-images", type=int, default=3)
         if cmd == "inspect":
             p.add_argument("--node-id")
             p.add_argument("--fields")
@@ -552,9 +553,10 @@ def main():
             return atlas_session.serve(args.config.resolve())
         if getattr(args, "fail_on", None):
             args.compare_only = True
-        if getattr(args, "budget", None) is not None and not getattr(
-            args, "detail", None
-        ):
+        if (
+            getattr(args, "budget", None) is not None
+            or getattr(args, "evidence", False)
+        ) and not getattr(args, "detail", None):
             args.detail = "focus"
         answer = run(args)
         if getattr(args, "blocked", None):

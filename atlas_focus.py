@@ -211,31 +211,69 @@ def focus(out, a, stats=None):
         choices.append(item)
     data["items"] = choices
     if getattr(a, "evidence", False):
-        by_frame = {}
-        for r in ranked:
-            if group_id(r) not in {i["id"] for i in choices}:
-                continue
-            for size in r["sizes"]:
-                by_frame.setdefault((r["case"], size), set()).add(group_id(r))
-        missing = {i["id"] for i in choices}
-        images = []
-        pixels = 0
-        while missing and len(images) < 3 and not summary.get("geometryOnly"):
-            candidates = [
-                (len(ids & missing), k)
-                for k, ids in by_frame.items()
-                if pixels + area(k[1]) <= a.max_pixels
-            ]
-            if not candidates:
-                break
-            count, k = max(candidates)
-            if not count:
-                break
-            pixels += area(k[1])
-            images.append(dict(path="/".join([*k, "offline.png"]), groups=count))
-            missing -= by_frame[k]
-        data.update(evidence=images, unrepresented=len(missing), pixels=pixels)
+        count = getattr(a, "max_images", 3)
+        pixels = getattr(a, "max_pixels", 12_000_000)
+        if not 0 <= count <= 24 or pixels < 0:
+            raise ValueError("Expected 0..24 images and a nonnegative pixel budget")
+        selected = {i["id"] for i in choices}
+        data.update(
+            select_frames(
+                ranked, selected, 0 if summary.get("geometryOnly") else count, pixels
+            )
+        )
+        # Drop optional image references before removing the last actionable row.
+        if a.budget and choices:
+            while (
+                data["evidence"]
+                and len(
+                    encode(
+                        dict(
+                            data,
+                            items=choices[a.offset : a.offset + 1],
+                            remaining=len(choices),
+                            next=len(choices),
+                        )
+                    ).encode()
+                )
+                > a.budget
+            ):
+                removed = data["evidence"].pop()
+                data["pixels"] -= area(removed["path"].split("/")[-2])
+                data["unrepresented"] += removed["groups"]
     return limit_rows(data, "items", a.offset, a.limit, a.budget)
+
+
+def select_frames(ranked, selected, count, budget):
+    """Greedy cover, maximizing new high-priority groups, then total useful groups per shot."""
+    by_frame = {}
+    high = set()
+    for row in ranked:
+        uid = group_id(row)
+        if uid not in selected:
+            continue
+        if row["priority"] == "high":
+            high.add(uid)
+        for size in row["sizes"]:
+            by_frame.setdefault((row["case"], size), set()).add(uid)
+    missing = set(selected)
+    images = []
+    pixels = 0
+    while missing and len(images) < count:
+
+        def candidates():
+            for frame, ids in by_frame.items():
+                weight = area(frame[1])
+                if pixels + weight <= budget and (new := ids & missing):
+                    yield len(new & high), len(new), -weight, frame
+
+        best = max(candidates(), default=None)
+        if not best:
+            break
+        _, covered, cost, frame = best
+        images.append(dict(path="/".join([*frame, "offline.png"]), groups=covered))
+        pixels -= cost
+        missing -= by_frame[frame]
+    return dict(evidence=images, unrepresented=len(missing), pixels=pixels)
 
 
 def area(label):
