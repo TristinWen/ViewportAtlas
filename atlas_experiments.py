@@ -125,11 +125,14 @@ def experiment(root, manifest, out, checks, args):
     from atlas_suite import execute
     from atlas_checks import review
 
-    original = load_manifest(manifest)
+    original = load_manifest(manifest, root)
     cases = [x for x in original["cases"] if x["id"] == args.case]
     if len(cases) != 1:
         raise ValueError("Specify one case")
-    base = dict(original, cases=cases)
+    base = dict(
+        original,
+        cases=[{k: v for k, v in cases[0].items() if k not in ("pseudo", "keyframe")}],
+    )
     base.pop("profile", None)
     if original.get("profile"):
         from atlas_devices import device_for
@@ -305,5 +308,5 @@ def run(args, root, manifest, out, checks):
         )
     if args.command == "impact":
         changes = args.changed or git_paths(root, args.since)
-        return impact(root, load_manifest(manifest), out, changes)
+        return impact(root, load_manifest(manifest, root), out, changes)
     return experiment(root, manifest, out, checks, args)

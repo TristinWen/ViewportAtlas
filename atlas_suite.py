@@ -145,7 +145,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
     output = tx.output
     if any(output.is_relative_to(root / d) for d in ("Assets", "Packages")):
         raise ValueError("Use an output folder outside project assets")
-    config = load_manifest(manifest)
+    config = load_manifest(manifest, root)
     run_id = uuid4().hex[:12]
     manifest_key = key(config)
     reference = size(config.get("reference", "1125x2436"))
@@ -240,6 +240,7 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 host=host,
                 state=case.get("state"),
                 locale=case.get("locale"),
+                scenario=case.get("scenario"),
                 conditions=dict(
                     platform=cache.environment,
                     reference=reference,
@@ -291,6 +292,8 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 failures.append(dict(case=name, size=f"{w}x{h}", error=str(exc)[:400]))
                 continue
             if need_off:
+                if case.get("scenario"):
+                    warnings.extend(case["scenario"].get("warnings", []))
                 drawn += 1
                 row["quality"] = cache.quality[folder] = confidence(nodes, warnings)
                 if len(pending) >= max(1, min(tx.workers, 12000000 // (w * h))):

@@ -90,6 +90,8 @@ def inspect_nodes(output, a, state):
 
 
 def group_id(row):
+    if row.get("groupId"):
+        return row["groupId"]
     return key(
         [
             row.get(k)

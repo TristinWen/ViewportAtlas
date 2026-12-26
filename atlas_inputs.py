@@ -7,7 +7,7 @@ from frame_cache import FrameCache, key
 from offline_ui import AssetIndex
 
 
-def load_manifest(path):
+def load_manifest(path, root=None):
     config = json.loads(path.read_bytes())
     for case in config["cases"]:
         if isinstance(case.get("data"), str):
@@ -15,7 +15,9 @@ def load_manifest(path):
     from atlas_devices import profile_sizes
 
     config["sizes"] = profile_sizes(config)
-    return config
+    from atlas_scenarios import expand_suite
+
+    return expand_suite(config, root)
 
 
 def freshness(root, manifest, output, *, case=None, size=None):
@@ -26,7 +28,7 @@ def freshness(root, manifest, output, *, case=None, size=None):
     if not rows:
         return dict(stale=True, reason="no observations")
     run = rows[0].get("runId")
-    config = load_manifest(manifest)
+    config = load_manifest(manifest, root)
     expected = key(config)
     cache = FrameCache(AssetIndex(root), False)
     observed = set()

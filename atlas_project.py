@@ -23,6 +23,7 @@ COMMANDS = (
     "focus",
     "costs",
     "compare",
+    "feedback",
     "plan",
     "trial",
     "breakpoint",
@@ -35,7 +36,7 @@ COMMANDS = (
 def validate(root, output, manifest):
     if not (root / "Assets").is_dir():
         raise ValueError("Missing Unity Assets folder")
-    config = load_manifest(manifest)
+    config = load_manifest(manifest, root)
     sizes = list(dict.fromkeys(config["sizes"]))
     for value in [*sizes, config.get("reference", "1125x2436")]:
         size(value)
@@ -140,7 +141,7 @@ def run(a):
         protect(root, output, tree=True)
         return experiment(a, root, manifest, output, config.get("checks", {}))
     if a.command == "plan":
-        suite = load_manifest(manifest)
+        suite = load_manifest(manifest, root)
         budget(summary["cases"], list(map(size, summary["sizes"])))
         return dict(
             schemaVersion=2,
@@ -185,6 +186,29 @@ def run(a):
             return state
         if state["stale"] and not getattr(a, "history", False):
             raise ValueError("Stale preview. Run verify. " + str(state["reason"]))
+    if a.command == "feedback":
+        import atlas_feedback
+
+        protect(root, output, tree=True)
+        return atlas_feedback.run(
+            output,
+            a.action,
+            **{
+                k: getattr(a, k)
+                for k in (
+                    "group",
+                    "verdict",
+                    "reason",
+                    "case",
+                    "size",
+                    "kind",
+                    "node",
+                    "holdout",
+                    "destination",
+                    "images",
+                )
+            },
+        )
     if a.command == "compare":
         from atlas_reference import compare_saved
 
@@ -199,7 +223,7 @@ def run(a):
         return manage(output, a.action)
     if a.command == "inspect":
         if (
-            a.case not in [c["id"] for c in load_manifest(manifest)["cases"]]
+            a.case not in [c["id"] for c in load_manifest(manifest, root)["cases"]]
             or a.size not in summary["sizes"]
         ):
             raise ValueError("Unknown case or size")
@@ -320,6 +344,21 @@ def main():
             p.add_argument("--samples", type=int, default=12)
         if cmd == "compare":
             p.add_argument("--reference-dir", type=Path, required=True)
+        if cmd == "feedback":
+            p.add_argument("action", choices=["label", "score", "export", "package"])
+            for field in (
+                "group",
+                "verdict",
+                "reason",
+                "case",
+                "size",
+                "kind",
+                "node",
+                "holdout",
+            ):
+                p.add_argument("--" + field)
+            p.add_argument("--destination", type=Path)
+            p.add_argument("--images", action="store_true")
         if cmd == "demo":
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))
         if cmd == "init":
