@@ -122,3 +122,37 @@ class ScenarioTests(unittest.TestCase):
             code.write_text("row.SetActive(false);")
             with self.assertRaisesRegex(ValueError, "Stale binding recipe"):
                 expand_suite(cfg, root)
+
+    def test_binding_draft_is_restricted_and_honors_review_hashes(self):
+        from atlas_scenarios import binding_draft
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict(os.environ, VIEWPORTATLAS_HOME=str(Path(temp) / "store")),
+        ):
+            root = Path(temp) / "project"
+            source = "Assets/Card.cs"
+            path = root / source
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                "name.text = row.title;\nicon.gameObject.SetActive(row.shown);\nother.SetText(Convert(row));"
+            )
+            draft = binding_draft(
+                root, [source], dict(name="Name", icon="Logo"), model="row"
+            )
+            self.assertEqual(
+                draft["recipe"]["data"]["nodes"],
+                {
+                    "Name": {"text": "${model.title}"},
+                    "Logo": {"active": "${model.shown}"},
+                },
+            )
+            self.assertEqual(draft["review"], [dict(source=source, line=3)])
+            path.write_text("name.text = row.title;\nname.text = row.other;")
+            with self.assertRaisesRegex(ValueError, "changed after binding review"):
+                store_recipe(root, "card", draft["recipe"])
+            self.assertFalse(
+                binding_draft(root, [source], dict(name="Title"), "row")["recipe"][
+                    "data"
+                ]["nodes"]
+            )

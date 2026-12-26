@@ -99,6 +99,9 @@ def store_recipe(root, name, recipe):
     if file.resolve().is_relative_to(project.root):
         raise ValueError("Recipe store must be outside project")
     deps = {rel: digest(project.local(rel)) for rel in recipe.get("dependencies", [])}
+    expected = recipe.get("dependencies")
+    if isinstance(expected, dict) and expected != deps:
+        raise ValueError("Source changed after binding review")
     recipes = load(file, {})
     recipes[name] = dict(recipe, dependencies=deps)
     save(file, recipes)
@@ -109,17 +112,76 @@ def binding_review(root, sources):
     """Surface creation, binding and visibility call sites without executing code."""
     project = ProjectRules(root)
     signals = re.compile(
-        r"\b(?:Instantiate|SetActive|SetParent|SetText|Bind|Refresh|GetComponent|SetData|AddChild)\s*\(|\.(?:text|sprite|enabled)\s*="
+        r"\b(?:Instantiate|SetActive|SetParent|SetText|Bind|Refresh|GetComponent|SetData|AddChild)\s*\(|\.(?:text|sprite|enabled|isOn|value|interactable)\s*="
     )
     result = {}
     for rel in sources:
         path = project.local(rel)
-        lines = path.read_text("utf-8-sig", errors="replace").splitlines()
+        blob = path.read_bytes()
+        lines = blob.decode("utf-8-sig", errors="replace").splitlines()
+        matches = [i for i, line in enumerate(lines, 1) if signals.search(line)]
         result[rel] = dict(
-            hash=digest(path),
-            lines=[i for i, line in enumerate(lines, 1) if signals.search(line)][:100],
+            hash=sha256(blob).hexdigest(),
+            lines=matches[:100],
+            omitted=max(0, len(matches) - 100),
         )
     return result
+
+
+def binding_draft(root, sources, fields, model="model"):
+    """Suggest only direct assignments with an explicit component-to-node map."""
+    if not isinstance(fields, dict) or not all(
+        isinstance(v, str) and v for v in fields.values()
+    ):
+        raise ValueError("Expected component name to node path mapping")
+    if not isinstance(model, str) or not model.isidentifier():
+        raise ValueError("Expected one model variable")
+    project = ProjectRules(root)
+    source_index = binding_review(root, sources)
+    member = re.escape(model) + r"((?:\.\w+)+)"
+    direct = re.compile(
+        r"(?:this\.)?(\w+)\.(text|isOn|value|interactable)\s*=\s*" + member + r"\s*;"
+    )
+    setter = re.compile(
+        r"(?:this\.)?(\w+)(?:\.gameObject)?\.(SetActive|SetText)\(\s*"
+        + member
+        + r"\s*\)\s*;"
+    )
+    proposed, ambiguous, review = {}, {}, []
+    for rel, record in source_index.items():
+        if record["omitted"]:
+            raise ValueError("Too many candidate lines for automatic draft: " + rel)
+        blob = project.local(rel).read_bytes()
+        if sha256(blob).hexdigest() != record["hash"]:
+            raise ValueError("Source changed during binding review: " + rel)
+        lines = blob.decode("utf-8-sig", errors="replace").splitlines()
+        for n in record["lines"]:
+            line = lines[n - 1].strip()
+            match = direct.fullmatch(line) or setter.fullmatch(line)
+            if not match or match[1] not in fields:
+                review.append(dict(source=rel, line=n))
+                continue
+            field = {"SetActive": "active", "SetText": "text"}.get(match[2], match[2])
+            key = fields[match[1]], field
+            value = "$" + "{model" + match[3] + "}"
+            if key in proposed and proposed[key] != value:
+                ambiguous[key] = True
+            if key in ambiguous:
+                review.append(
+                    dict(source=rel, line=n, reason="conflicting assignments")
+                )
+            proposed[key] = value
+    nodes = {}
+    for (path, field), value in proposed.items():
+        if (path, field) not in ambiguous:
+            nodes.setdefault(path, {})[field] = value
+    return dict(
+        recipe=dict(
+            data=dict(nodes=nodes),
+            dependencies={k: v["hash"] for k, v in source_index.items()},
+        ),
+        review=review,
+    )
 
 
 def _recipe(config, case, root):
@@ -389,3 +451,41 @@ def expand_suite(config, root=None):
         for row in cases:
             capabilities(row.get("data", {}), strict=True)
     return dict(config, cases=cases)
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["review", "draft", "register"])
+    parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument("--source", action="append")
+    parser.add_argument(
+        "--fields",
+        type=Path,
+        help="JSON map of component variable names to prefab paths",
+    )
+    parser.add_argument("--model", default="model")
+    parser.add_argument("--name")
+    parser.add_argument("--file", type=Path, help="Reviewed JSON recipe, for register")
+    args = parser.parse_args()
+    if args.command == "register":
+        if not args.name or not args.file or not args.file.is_file():
+            parser.error("register requires --name and --file")
+        content = load(args.file, {})
+        result = store_recipe(args.root, args.name, content.get("recipe", content))
+    elif not args.source:
+        parser.error("Expected one or more --source values")
+    elif args.command == "review":
+        result = binding_review(args.root, args.source)
+    else:
+        if not args.fields or not args.fields.is_file():
+            parser.error("draft requires --fields with a JSON object")
+        result = binding_draft(
+            args.root, args.source, load(args.fields, {}), args.model
+        )
+    print(json.dumps(result, separators=(",", ":"), ensure_ascii=True))
+
+
+if __name__ == "__main__":
+    main()
