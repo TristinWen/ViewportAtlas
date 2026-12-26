@@ -146,6 +146,7 @@ def inventory(root, paths, previous, *, stats=None):
 def scan_inventory(root, output, match="", limit=None, full=False):
     from project_rules import load, save
 
+    root = root.resolve()
     if not (root / "Assets").is_dir():
         raise ValueError("Missing Unity Assets folder")
     if limit is not None and not 1 <= limit <= 4096:
