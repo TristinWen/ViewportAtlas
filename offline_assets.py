@@ -241,7 +241,27 @@ class AssetIndex:
 
 def apply_override(data, patch):
     fields = re.sub(r"\.Array\.data\[(\d+)\]", r".\1", patch["propertyPath"]).split(".")
+    if fields[0].startswith("_"):
+        return False
     for i, field in enumerate(fields):
+        if isinstance(data, list) and fields[i:] == ["Array", "size"]:
+            try:
+                count = int(str(patch.get("value")))
+            except ValueError:
+                return False
+            if not 0 <= count <= 4096:
+                return False
+            if count < len(data):
+                del data[count:]
+            elif count > len(data):
+                prototype = data[-1] if data else None
+                if (
+                    prototype is not None
+                    and len(str(prototype)) * (count - len(data)) > 1_000_000
+                ):
+                    return False
+                data.extend(deepcopy(prototype) for _ in range(count - len(data)))
+            return True
         if isinstance(data, list) and field.isdecimal() and int(field) < len(data):
             key = int(field)
         elif isinstance(data, dict) and field in data:
@@ -252,10 +272,12 @@ def apply_override(data, patch):
             data = data[key]
     value = patch.get("value")
     previous = data[key]
-    if isinstance(previous, dict):
+    if previous is None and patch.get("objectReference", {}).get("fileID"):
+        value = deepcopy(patch["objectReference"])
+    elif isinstance(previous, dict):
         if "fileID" not in previous:
             return False
-        value = patch.get("objectReference", {"fileID": 0})
+        value = deepcopy(patch.get("objectReference", {"fileID": 0}))
     elif isinstance(previous, str):
         value = "" if value is None else str(value)
     elif isinstance(previous, (float, int)):
@@ -300,10 +322,78 @@ def remove_inherited(children, changes, warnings):
             or data.get("m_GameObject", {}).get("fileID") in removed
         ):
             del children[k]
+        elif kind == "GameObject" and data.get("m_Component"):
+            data["m_Component"] = [
+                c
+                for c in data["m_Component"]
+                if c.get("component", {}).get("fileID") not in components
+            ]
         elif kind == "RectTransform" and data.get("m_Children"):
             data["m_Children"] = [
                 c for c in data["m_Children"] if c["fileID"] not in gone
             ]
+
+
+def attach_added(plain, changes, mapping, instance, warnings):
+    """Added IDs are in the parent file. Resolve after all sibling instances."""
+    for prop in ("m_AddedGameObjects", "m_AddedComponents"):
+        for row in changes.get(prop) or []:
+            target = mapping.get(
+                row.get("targetCorrespondingSourceObject", {}).get("fileID")
+            )
+            added = row.get("addedObject", {}).get("fileID")
+            parent_kind, parent = plain.get(target, (None, None))
+            child_kind, child = plain.get(added, (None, None))
+            note = f"Prefab instance {instance}: {prop} addedObject={added}"
+            if parent is None or child is None:
+                warnings.append(note + " unresolved")
+                continue
+            if prop == "m_AddedGameObjects":
+                if (
+                    parent_kind != "RectTransform"
+                    or child_kind != "RectTransform"
+                    or added == target
+                ):
+                    warnings.append(note + " expected RectTransforms")
+                    continue
+                field, entry = "m_Children", {"fileID": added}
+                child["m_Father"] = {"fileID": target}
+            else:
+                if parent_kind != "GameObject" or child_kind in (
+                    "GameObject",
+                    "RectTransform",
+                ):
+                    warnings.append(note + " invalid component")
+                    continue
+                field, entry = "m_Component", {"component": {"fileID": added}}
+                child["m_GameObject"] = {"fileID": target}
+            dest = parent.get(field) or []
+            if entry not in dest:
+                pos = row.get("insertIndex", -1)
+                dest.insert(
+                    pos if isinstance(pos, int) and 0 <= pos < len(dest) else len(dest),
+                    entry,
+                )
+                parent[field] = dest
+
+
+def prefab_text(path):
+    if path.stat().st_size > 32_000_000:
+        raise ValueError(f"{path.name}: prefab exceeds 32 MB input budget")
+    raw = path.read_bytes()
+    if raw.startswith(b"version https://git-lfs.github.com/spec/v1"):
+        raise ValueError(f"{path.name}: Git LFS pointer, fetch the prefab content")
+    if not raw.strip():
+        raise ValueError(f"{path.name}: empty prefab, restore the asset")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeError:
+        text = None
+    if text is None or "\x00" in text:
+        raise ValueError(f"{path.name}: binary prefab, reserialize with Force Text")
+    if not HEADER.search(text):
+        raise ValueError(f"{path.name}: expected Unity YAML document headers")
+    return text
 
 
 def documents(path, index, warnings, chain=(), budget=None):
@@ -324,14 +414,32 @@ def documents(path, index, warnings, chain=(), budget=None):
             match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", handle.read(512))
         if match:
             source = match[1].decode()
-    parts = HEADER.split(path.read_text(encoding="utf-8-sig"))
+    parts = HEADER.split(prefab_text(path))
+    additions = []
+    seen = set()
     plain, instances, aliases = {}, {}, {}
     for i in range(1, len(parts), 3):
         budget[0] -= 1
         if budget[0] < 0:
             raise ValueError("Prefab expansion exceeds object budget")
         key = int(parts[i])
-        ((kind, data),) = index.parse_block(parts[i + 2]).items()
+        if key in seen:
+            raise ValueError(f"{path.name}: duplicate prefab fileID {key}")
+        seen.add(key)
+        try:
+            ((kind, data),) = index.parse_block(parts[i + 2]).items()
+            if not isinstance(data, dict):
+                raise ValueError
+        except (
+            yaml.YAMLError,
+            TypeError,
+            ValueError,
+            AttributeError,
+            RecursionError,
+        ) as exc:
+            raise ValueError(
+                f"{path.name}: malformed Unity YAML at fileID {key}"
+            ) from exc
         if parts[i + 1]:
             aliases.setdefault(data["m_PrefabInstance"]["fileID"], {})[
                 data["m_CorrespondingSourceObject"]["fileID"]
@@ -349,27 +457,32 @@ def documents(path, index, warnings, chain=(), budget=None):
             continue
         children = documents(src, index, warnings, chain + (path,), budget)
         changes = spec["m_Modification"]
-        if any(
-            changes.get(k)
-            for k in (
-                "m_AddedComponents",
-                "m_AddedGameObjects",
-            )
-        ):
-            warnings.append(
-                f"{src.name}: added objects or components require verification"
-            )
         for patch in changes.get("m_Modifications") or []:
-            target = children.get(patch["target"]["fileID"])
-            if not target or not apply_override(target[1], patch):
-                warnings.append(f"{src.name}: ignored override {patch['propertyPath']}")
+            target = children.get(patch.get("target", {}).get("fileID"))
+            prop = patch.get("propertyPath", "")
+            if not target or not prop or not apply_override(target[1], patch):
+                warnings.append(
+                    f"{src.name}: instance {instance} ignored override {prop}"
+                )
+            else:
+                target[1].setdefault("_overrides", {})[prop] = {
+                    "instance": f"{source}#{instance}",
+                    "value": patch.get("value"),
+                    "reference": patch.get("objectReference"),
+                }
         remove_inherited(children, changes, warnings)
         mapping = {
             key: aliases.get(instance, {}).get(key, f"{instance}/{key}")
             for key in children
         }
+        additions.append((changes, mapping, instance))
         for key, (kind, data) in children.items():
             if kind == "GameObject":
+                for component in data.get("m_Component") or []:
+                    link = component.get("component", {})
+                    prev = link.get("fileID")
+                    if prev in mapping:
+                        link["fileID"] = mapping[prev]
                 data["_origin"] = f"{source}#{instance}/" + data["_origin"]
             # Only rewrite internal hierarchy links. Sprite and script IDs are external.
             for field in (
@@ -404,4 +517,6 @@ def documents(path, index, warnings, chain=(), budget=None):
                     old = child["fileID"]
                     child["fileID"] = mapping.get(old, f"{instance}/{old}")
             plain[mapping[key]] = (kind, data)
+    for changes, mapping, instance in additions:
+        attach_added(plain, changes, mapping, instance, warnings)
     return plain
