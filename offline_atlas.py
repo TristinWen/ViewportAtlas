@@ -3,8 +3,10 @@
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
-from PIL import Image
+
 import yaml
+from PIL import Image
+
 from offline_assets import HEADER, LOADER
 
 
@@ -155,10 +157,24 @@ def load_atlas(path, warnings=None):
             if not 0 <= slot < len(pages):
                 invalid = True
             elif pages[slot] is not None:
+                page = pages[slot]
+                rect = g.get("m_GlyphRect", {})
+                x, y, w, h = (
+                    rect.get(k, -1) for k in ("m_X", "m_Y", "m_Width", "m_Height")
+                )
+                metrics = g.get("m_Metrics", {})
+                if (
+                    min(x, y, w, h) < 0
+                    or x + w > page.width
+                    or y + h > page.height
+                    or "m_HorizontalAdvance" not in metrics
+                ):
+                    invalid = True
+                    continue
                 glyphs[g["m_Index"]] = g
         if invalid:
             warnings.append(
-                f"{path.name}: invalid TMP atlas index, using font fallback"
+                f"{path.name}: invalid TMP atlas index or glyph bounds, using font fallback"
             )
         chars = {
             c["m_Unicode"]: glyphs[c["m_GlyphIndex"]]

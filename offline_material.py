@@ -69,7 +69,14 @@ def read_material(index, ref):
                 mat = yaml.load(parts[i + 2], Loader=LOADER).get("Material")
                 if mat:
                     return properties(index, mat)
-    except (UnicodeError, yaml.YAMLError):
+    except (
+        UnicodeError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        yaml.YAMLError,
+    ):
         pass
     return Material(warnings=("Unsupported material serialization",))
 

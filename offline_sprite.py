@@ -2,6 +2,7 @@
 
 import re
 
+import yaml
 from PIL import Image
 
 
@@ -46,9 +47,32 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
 
     def render():
         info = {}
-        image = texture(
-            png, size, data, scale, warnings, path, pivot, ppu, index.platform, info
-        )
+        try:
+            image = texture(
+                png, size, data, scale, warnings, path, pivot, ppu, index.platform, info
+            )
+        except (
+            OSError,
+            Image.DecompressionBombError,
+            yaml.YAMLError,
+            UnicodeError,
+        ) as error:
+            reason = (
+                "unreadable metadata"
+                if isinstance(error, (yaml.YAMLError, UnicodeError))
+                else "unavailable decoder or damaged image"
+            )
+            try:
+                with png.open("rb") as stream:
+                    if stream.read(64).startswith(
+                        b"version https://git-lfs.github.com/spec/v1"
+                    ):
+                        reason = "Git LFS pointer"
+            except OSError:
+                reason = "unavailable source"
+            warnings.append(f"{path}: {png.suffix.lower()} texture ({reason})")
+            info = {"unresolved": reason}
+            image = Image.new("RGBA", size)
         index.texture_info[png] = info
         return image
 
@@ -85,7 +109,7 @@ def sampled_texture(index, png, size, data, scale, warnings, path, pivot, ppu):
     return image
 
 
-def raw_import(src, png, platform="DefaultTexturePlatform", info=None):
+def raw_import(src, png, platform="DefaultTexturePlatform", info=None, sheet_size=None):
     """Honor a platform override only when it is explicitly enabled."""
     info = {} if info is None else info
     info.update(
@@ -136,8 +160,8 @@ def raw_import(src, png, platform="DefaultTexturePlatform", info=None):
     if re.search(r"(?m)^ +textureCompression: *[1-9]", default):
         info["compression"] = "uncompressed approximation"
     match = re.search(r"(?m)^ +maxTextureSize: *(\d+) *$", default)
-    if match and 0 < int(match[1]) < max(src.size):
-        scale = int(match[1]) / max(src.size)
+    if match and 0 < int(match[1]) < max(sheet_size or src.size):
+        scale = int(match[1]) / max(sheet_size or src.size)
         dims = tuple(max(1, round(n * scale)) for n in src.size)
         if re.search(r"(?m)^ +alphaIsTransparency: *0 *$", importer):
             # Keep color in transparent texels when Unity disables color dilation.
@@ -148,6 +172,19 @@ def raw_import(src, png, platform="DefaultTexturePlatform", info=None):
             src = src.resize(dims, Image.Resampling.BILINEAR)
     info["importedSize"] = src.size
     return src, mode
+
+
+def read_sprite_meta(png):
+    meta = png.with_name(png.name + ".meta")
+    if meta.is_file() and not meta.is_symlink() and meta.stat().st_size <= 8_000_000:
+        return meta.read_text("utf-8-sig")
+    return ""
+
+
+def is_region(text, file_id):
+    return file_id not in (0, 21300000) or (
+        file_id == 21300000 and bool(re.search(r"(?m)^ +spriteMode: *2\s*$", text))
+    )
 
 
 def texture(
@@ -173,23 +210,17 @@ def texture(
     file_id = data.get("m_Sprite", {}).get("fileID", 0)
     region_border = None
     mesh = data.get("m_UseSpriteMesh") and not mode
-    if mesh or mode in (1, 2) or file_id not in (0, 21300000):
-        metadata = png.with_name(png.name + ".meta")
-        meta = (
-            metadata.read_text("utf-8-sig")
-            if metadata.is_file()
-            and not metadata.is_symlink()
-            and metadata.stat().st_size <= 8_000_000
-            else ""
-        )
-        if file_id not in (0, 21300000) and "spriteSheet:" not in meta:
+    if mesh or mode in (1, 2) or file_id:
+        meta = read_sprite_meta(png)
+        if is_region(meta, file_id) and "spriteSheet:" not in meta:
             warnings.append(
                 path
                 + f": no sprite sheet metadata for fileID={file_id}; using full texture"
             )
-        if file_id not in (0, 21300000) and "spriteSheet:" in meta:
+        if is_region(meta, file_id) and "spriteSheet:" in meta:
             src, region_border = sprite_region(src, meta, file_id, info)
             if not src:
+                info["unresolved"] = "sprite region not found"
                 warnings.append(
                     path
                     + f": unresolved sprite region fileID={file_id}, candidates={info.get('spriteCandidates', [])}"
@@ -198,8 +229,6 @@ def texture(
     if mesh:
         outline = info.pop("_outline", None)
         if not outline and "spriteSheet:" in meta and file_id in (0, 21300000):
-            import yaml
-
             outline = (
                 yaml.safe_load(meta).get("TextureImporter", {}).get("spriteSheet") or {}
             ).get("outline")
@@ -231,7 +260,7 @@ def texture(
     # Sprite rectangles reference the unscaled source. Apply the texture
     # limit after selecting the region and maintain logical border widths.
     before = src.size
-    src, filter_mode = raw_import(src, png, platform, info)
+    src, filter_mode = raw_import(src, png, platform, info, original_size)
     if original_size != before:
         info["sheetSize"] = original_size
     reduction = src.width / before[0]
@@ -279,27 +308,26 @@ def texture(
 
 def sprite_region(src, meta, file_id, info=None):
     info = {} if info is None else info
-    import yaml
-
     importer = yaml.safe_load(meta)["TextureImporter"]
     sheet = importer.get("spriteSheet") or {}
     names = sheet.get("nameFileIdTable") or {}
     for item in importer.get("internalIDToNameTable") or []:
-        names[item["second"]] = item["first"].get(213)
+        names[item["second"]] = item["first"].get(213, item["first"].get("213"))
     for sprite in sheet.get("sprites") or []:
         if (sprite.get("internalID") or names.get(sprite["name"])) != file_id:
             continue
-        info["sprite"] = sprite.get("name", "")
+        info["sprite"] = str(sprite.get("name", ""))[:96]
         info["_outline"] = sprite.get("outline")
         rect = sprite["rect"]
         x, y, w, h = [round(rect[k]) for k in ("x", "y", "width", "height")]
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > src.width or y + h > src.height:
             raise ValueError("Invalid sprite rectangle")
-        return src.crop((x, src.height - y - h, x + w, src.height - y)), [
-            sprite.get("border", {}).get(k, 0) for k in "xyzw"
-        ]
+        region = src.crop((x, src.height - y - h, x + w, src.height - y))
+        info["spriteRect"] = [x, y, w, h]
+        info["inkBounds"] = region.getbbox()
+        return region, [sprite.get("border", {}).get(k, 0) for k in "xyzw"]
     info["spriteCandidates"] = [
-        x.get("name", "") for x in (sheet.get("sprites") or [])[:5]
+        str(x.get("name", ""))[:96] for x in (sheet.get("sprites") or [])[:5]
     ]
     return None, None
 
@@ -433,16 +461,17 @@ def preferred_image(path, graphic, rect, element, group, reference_ppu):
     ]
     if not path or not missing or graphic.get("m_Type", 0) not in (0, 3):
         return element
-    meta = path.with_name(path.name + ".meta")
-    text = (
-        meta.read_text("utf-8-sig") if meta.is_file() and not meta.is_symlink() else ""
-    )
+    try:
+        text = read_sprite_meta(path)
+        opened = Image.open(path)
+    except (OSError, Image.DecompressionBombError, UnicodeError):
+        return element
     unit = re.search(r"spritePixelsToUnits: *([0-9.]+)", text)
     factor = reference_ppu / max(0.01, float(unit[1]) if unit else 100)
-    with Image.open(path) as src:
+    with opened as src:
         dims = src.size
         file_id = graphic.get("m_Sprite", {}).get("fileID", 0)
-        if file_id not in (0, 21300000) and "spriteSheet:" in text:
+        if is_region(text, file_id) and "spriteSheet:" in text:
             if src.width * src.height > 32000000:
                 raise ValueError("Texture exceeds pixel budget")
             region, _ = sprite_region(src, text, file_id)

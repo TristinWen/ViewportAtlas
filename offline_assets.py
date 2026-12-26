@@ -131,7 +131,11 @@ class AssetIndex:
                 if not meta.resolve().is_relative_to(base):
                     continue
                 asset = meta.with_suffix("").resolve()
-                if not asset.is_relative_to(base) or not asset.is_file():
+                if (
+                    not asset.is_relative_to(base)
+                    or not asset.is_file()
+                    or not (asset.name.lower() + ".meta").endswith(META_SUFFIXES)
+                ):
                     continue
                 with meta.open("rb") as stream:
                     match = re.search(rb"(?m)^guid: ([a-f0-9]{32})", stream.read(512))
@@ -227,7 +231,7 @@ class AssetIndex:
         if guid not in self.atlases:
             path = self.get(guid)
             self.atlases[guid] = None
-            if path and path.suffix == ".asset":
+            if path and path.suffix.lower() == ".asset":
                 try:
                     self.atlases[guid] = load_atlas(path, self.warnings)
                 except (
@@ -236,6 +240,8 @@ class AssetIndex:
                     TypeError,
                     ZeroDivisionError,
                     yaml.YAMLError,
+                    AttributeError,
+                    RecursionError,
                 ):
                     self.warnings.append(
                         f"{path.name}: invalid TMP atlas, using font fallback"
@@ -250,6 +256,8 @@ class AssetIndex:
         from project_rules import load
 
         self.ledger = load(self.rules.home / "assets.json", {})
+        if not isinstance(self.ledger, dict):
+            self.ledger = {}
 
     def flush_index(self):
         from project_rules import save
@@ -275,19 +283,26 @@ class AssetIndex:
         return path
 
     def get(self, guid):
-        if not guid:
+        if not guid or guid == "0" * 32:
             return None
         if guid in self.policy.aliases:
             path = self.policy.alias(
                 guid, (*IMAGE_SUFFIXES, *FONT_SUFFIXES, ".asset", ".mat")
             )
             return self.track(path, guid)
-        if guid not in self.paths and self.ledger and guid in self.ledger:
-            p = (self.root / self.ledger[guid]).resolve()
+        entry = self.ledger.get(guid) if isinstance(self.ledger, dict) else None
+        if (
+            guid not in self.paths
+            and isinstance(entry, str)
+            and entry.startswith(("Assets/", "Packages/"))
+            and ".." not in Path(entry).parts
+        ):
+            p = (self.root / entry).resolve()
             meta = Path(str(p) + ".meta")
             if (
                 any(p.is_relative_to(self.root / f) for f in ("Assets", "Packages"))
                 and p.is_file()
+                and meta.name.lower().endswith(META_SUFFIXES)
                 and meta.is_file()
                 and meta.resolve().is_relative_to(self.root)
             ):
@@ -461,6 +476,10 @@ def prefab_text(path):
 
 def documents(path, index, warnings, chain=(), budget=None):
     path = path.resolve()
+    if not path.is_relative_to(index.root) and not any(
+        path.is_relative_to(base) for base in index.policy.external
+    ):
+        raise ValueError("Prefab outside the Unity project or explicit resource roots")
     index.dependencies.add(path)
     if path in chain or len(chain) >= 16:
         raise ValueError("Cyclic or excessively deep prefab hierarchy")
@@ -515,7 +534,7 @@ def documents(path, index, warnings, chain=(), budget=None):
             plain[key] = (kind, data)
     for instance, spec in instances.items():
         src = index.get(spec["m_SourcePrefab"].get("guid"))
-        if not src or src.suffix != ".prefab":
+        if not src or src.suffix.lower() != ".prefab":
             warnings.append(f"Unresolved prefab instance {instance}")
             continue
         children = documents(src, index, warnings, chain + (path,), budget)

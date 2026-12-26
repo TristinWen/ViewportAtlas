@@ -101,3 +101,37 @@ class Sampling(unittest.TestCase):
                 self.assertAlmostEqual(
                     mid, ((9 if bg == 16 else 176) if linear else bg // 2), delta=1
                 )
+
+    def test_sheet_with_legacy_first_id_and_lfs(self):
+        from offline_assets import AssetIndex
+        from offline_sprite import sampled_texture
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "image.png"
+            index = AssetIndex(tmp)
+            src.write_text("version https://git-lfs.github.com/spec/v1")
+            notes = []
+            args = (
+                index,
+                src,
+                (1, 1),
+                {"m_Sprite": {"fileID": 21300000}},
+                1,
+                notes,
+                "Icon",
+                {"x": 0.5, "y": 0.5},
+                100,
+            )
+            self.assertIsNone(sampled_texture(*args).getbbox())
+            self.assertIn("Git LFS", notes[0])
+            self.source.save(src)
+            Path(str(src) + ".meta").write_text("""TextureImporter:
+  spriteMode: 2
+  spriteSheet:
+    sprites:
+    - name: right
+      internalID: 21300000
+      rect: {x: 1, y: 0, width: 1, height: 1}
+""")
+            self.assertEqual(sampled_texture(*args).getpixel((0, 0)), (0, 0, 255, 255))
+            self.assertEqual(index.texture_info[src]["spriteRect"], [1, 0, 1, 1])

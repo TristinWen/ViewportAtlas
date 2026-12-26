@@ -69,3 +69,15 @@ class PolicyTests(unittest.TestCase):
             idx.text_style(dict(m_fontAsset=dict(guid="b" * 32)))
             self.assertTrue(expected)
             self.assertEqual(expected, idx.dependencies)
+
+    def test_unsafe_ledger_and_host(self):
+        from offline_assets import documents
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "App"
+            (root / "Assets").mkdir(parents=True)
+            index = AssetIndex(root)
+            index.ledger = {"b" * 32: "Assets/../../private.bin"}
+            self.assertIsNone(index.get("b" * 32))
+            with self.assertRaisesRegex(ValueError, "outside"):
+                documents(root.parent / "Private.prefab", index, [])
