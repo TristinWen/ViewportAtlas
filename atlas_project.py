@@ -22,6 +22,7 @@ COMMANDS = (
     "status",
     "focus",
     "costs",
+    "compare",
     "plan",
     "trial",
     "breakpoint",
@@ -170,7 +171,7 @@ def run(a):
         report = output / "prefabs.json"
         save(report, paths)
         return dict(count=len(paths), report=str(report))
-    if a.command in ("inspect", "check", "status", "focus") or (
+    if a.command in ("inspect", "check", "status", "focus", "compare") or (
         a.command == "baseline" and a.action == "accept"
     ):
         state = freshness(
@@ -184,6 +185,14 @@ def run(a):
             return state
         if state["stale"] and not getattr(a, "history", False):
             raise ValueError("Stale preview. Run verify. " + str(state["reason"]))
+    if a.command == "compare":
+        from atlas_reference import compare_saved
+
+        protect(root, output, tree=True)
+        result = compare_saved(root, output, a.reference_dir)
+        if result["unknown"] or result["nativeOnly"]:
+            a.blocked = ["incomparable"]
+        return result
     if a.command == "baseline":
         from atlas_baseline import manage
 
@@ -309,6 +318,8 @@ def main():
             p.add_argument("--width", nargs=2, type=int, required=True)
             p.add_argument("--height", type=int, required=True)
             p.add_argument("--samples", type=int, default=12)
+        if cmd == "compare":
+            p.add_argument("--reference-dir", type=Path, required=True)
         if cmd == "demo":
             p.add_argument("--output", type=Path, default=Path("orbit-preview"))
         if cmd == "init":

@@ -94,7 +94,10 @@ class FrameCache:
                 common + live,
                 [platform.system(), os.getenv("VIEWPORTATLAS_EDITOR_SIGNATURE", "")],
             ),
-            compare=fingerprint([here / "compare_ui.py"], [pillow, version("numpy")]),
+            compare=fingerprint(
+                [here / "compare_ui.py", here / "atlas_reference.py"],
+                [pillow, version("numpy")],
+            ),
         )
         self.version = self.project
         self.packages = {}

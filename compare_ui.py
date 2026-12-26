@@ -117,7 +117,7 @@ def layout_stats(sample, nodes, h):
     for index, *info in sample.get("tmp", []):
         if not info:
             continue
-        lines, overflow, truncated = info
+        lines, overflow, truncated, *details = info
         text["total"] += 1
         text["truncated"] += int(truncated)
         path = names[index]
@@ -129,7 +129,17 @@ def layout_stats(sample, nodes, h):
         text["sameLines"] += int(lines == tmp["lines"])
         predicted = tmp["overflowFlag"]
         text[("t" if predicted == overflow else "f") + ("p" if predicted else "n")] += 1
-        if predicted != overflow or lines != tmp["lines"]:
+        observed = tmp.get("truncated", tmp.get("truncationFlag"))
+        if observed is not None:
+            text["truncationCompared"] = text.get("truncationCompared", 0) + 1
+            text["truncationAgreed"] = text.get("truncationAgreed", 0) + int(
+                bool(observed) == truncated
+            )
+        if (
+            predicted != overflow
+            or lines != tmp["lines"]
+            or (observed is not None and bool(observed) != truncated)
+        ):
             mismatches.append(dict(path=path, unity=info, offline=tmp))
     return dict(
         tmp=text,
@@ -137,6 +147,13 @@ def layout_stats(sample, nodes, h):
         matched=len(errors),
         directMatched=len(errors) - len(owners),
         submeshOwners=owners,
+        offlineTotal=len(nodes),
+        offlineOnly=sorted(set(bypath) - set(native) - {""}),
+        nativeOnly=sorted(set(names) - set(bypath) - set(owners)),
+        ambiguous=sorted(
+            {k for k in (*native, *counts) if native[k] > 1 or counts[k] > 1}
+        ),
+        excludedRoots=counts[""],
         unmatched=unmatched,
         total=len(sample["boxes"]),
         maxEdge=max(errors.values(), default=None),

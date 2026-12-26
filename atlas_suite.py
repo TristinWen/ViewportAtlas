@@ -41,11 +41,15 @@ def compare_frame(folder, height, image=None, original=None):
         diff, metrics = delta_stats(
             live if live.mode == "RGB" else live.convert("RGB"), off.convert("RGB")
         )
+        from atlas_reference import regions
+
+        nodes = read(source("offline.json"))["nodes"]
+        metrics["regions"] = regions(diff, nodes)
         diff.point(lambda v: min(255, v * 4)).save(folder / "diff.png")
     metrics.update(
         layout_stats(
             read(source("unity.json")),
-            read(source("offline.json"))["nodes"],
+            nodes,
             height,
         )
     )
@@ -57,9 +61,18 @@ def agreement(rows):
     text = Counter()
     direct = linked = total = within = 0
     similarity = ssim = 0
+    worst = None
+    edge_samples = []
     for row in rows:
         stats = read(Path(row["folder"]) / "metrics.json")
         text.update(stats["tmp"])
+        edge_samples.extend(stats["edgeErrors"].values())
+        if worst is None or stats["ssim8"] < worst["ssim8"]:
+            worst = dict(
+                case=row["case"],
+                size=[row["width"], row["height"]],
+                ssim8=stats["ssim8"],
+            )
         direct += stats["directMatched"]
         linked += len(stats["submeshOwners"])
         total += stats["total"]
@@ -67,6 +80,10 @@ def agreement(rows):
         similarity += stats["within10"]
         ssim += stats["ssim8"]
     return dict(
+        worstFrame=worst,
+        p95Edge=sorted(edge_samples)[(len(edge_samples) * 95 - 1) // 100]
+        if edge_samples
+        else None,
         meanSSIM8=round(ssim / len(rows), 5),
         meanWithin10=round(similarity / len(rows), 3),
         direct=direct,
@@ -238,6 +255,9 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
                 row["capabilities"] = capabilities(
                     data, strict=bool(config.get("strictComparison"))
                 )
+            row["portableKey"] = key(
+                [host, w, h, reference, fill, screen_data(data, w, h, device), device]
+            )
             signatures[folder] = signature
             need_off = backend != "unity" and not cache.hit(
                 folder, "offline", signature
