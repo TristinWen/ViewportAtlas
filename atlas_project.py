@@ -77,18 +77,18 @@ def run(a):
         "inspect",
         "status",
     ):
-        from atlas_guard import protect
+        from atlas_guard import protected_output
         from atlas_transaction import exclusive
 
         cfg = a.config.resolve()
         config = read(cfg)
         root = (cfg.parent / config["root"]).resolve()
-        output = (cfg.parent / config["output"]).resolve()
+        output = cfg.parent / config["output"]
         if getattr(a, "geometry_only", False):
             output = output / ".layout"
         if not (root / "Assets").is_dir():
             raise ValueError("Missing Unity Assets folder")
-        with exclusive(protect(root, output, tree=True)):
+        with protected_output(root, output, exclusive):
             return _run(a)
     return _run(a)
 
