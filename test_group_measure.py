@@ -46,3 +46,30 @@ class GroupMeasureTests(unittest.TestCase):
         self.view.rects["Row"]["m_Children"] = [dict(fileID="List")]
         with self.assertRaisesRegex(ValueError, "Cyclic layout group: .*List/Row/List"):
             self.view.draw(90, 400, True)
+
+    def test_composed_rows_fit_after_parent_allocation(self):
+        view = self.view
+        view.root["m_Children"] = []
+        row = dict(
+            mount="Card",
+            prefab="Assets/Card.prefab",
+            layouts={"Card": {"axis": "vertical"}},
+            fitHeight={"from": "Card", "min": 0},
+        )
+        view.configure(dict(composition=[row, row]))
+        for child in view.mounts[1]:
+            child.groups[1] = view.groups[1]
+            child.objects["Title"] = view.objects["Title"]
+            child.rects["Title"] = view.rects["Title"]
+            child.root["m_Children"] = [dict(fileID="Title")]
+            child.texts["Title"] = view.texts["Title"]
+        heights = []
+        for w in (90, 360):
+            nodes = view.draw(w, 400, True)[2]
+            heights.append(nodes[0]["rect"][3])
+            self.assertEqual(
+                nodes[0]["rect"][3], nodes[1]["rect"][3] + nodes[3]["rect"][3]
+            )
+            self.assertEqual(nodes[1]["rect"], nodes[2]["rect"])
+            self.assertEqual(nodes[3]["rect"], nodes[4]["rect"])
+        self.assertGreater(*heights)

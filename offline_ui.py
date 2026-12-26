@@ -502,6 +502,13 @@ class Preview:
                     self.fitters.get(obj, {}),
                     scale,
                 )
+            if rect["m_GameObject"] == self.root["m_GameObject"] and getattr(
+                self, "fit_height", None
+            ):
+                height = measure.fit_height(self, path, box[2]) * scale
+                box = list(box)
+                box[1] += (box[3] - height) * rect["m_Pivot"]["y"]
+                box[3] = height
             if obj in self.scroll_positions:
                 scroll_rect, xy = self.scroll_positions[obj]
                 box = list(box)

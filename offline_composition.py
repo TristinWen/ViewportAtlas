@@ -1,7 +1,7 @@
 """Mount independent, read-only prefab instances into an offline scene."""
 
 from offline_overrides import for_frame
-from offline_layout import HORIZONTAL, VERTICAL, fit_group
+from offline_layout import HORIZONTAL, VERTICAL
 
 
 def compose_tree(view, specs, depth=0, budget=None):
@@ -91,7 +91,7 @@ def set_layout(self, obj, layout):
 
 
 def prepare(view, w, h, frames):
-    """Measure configured instances bottom up, separately for each screen."""
+    """Resolve per-screen inputs. Heights wait until horizontal allocation."""
     for host, children in view.mounts.items():
         instances = frames[id(view), host] = []
         for i, child in enumerate(children):
@@ -100,41 +100,4 @@ def prepare(view, w, h, frames):
                 continue
             frame = for_frame(child, w, h)
             prepare(frame, w, h, frames)
-            if frame.fit_height:
-                source, inset, minimum = frame.fit_height
-                rect = next(
-                    r
-                    for r in frame.rects.values()
-                    if r["m_GameObject"]["fileID"] == source
-                )
-                entries = []
-                for ref in rect.get("m_Children") or []:
-                    item = frame.rects[ref["fileID"]]
-                    key = item["m_GameObject"]["fileID"]
-                    elem = frame.elements.get(key, {})
-                    if frame.objects[key].get("m_IsActive", 1) and not elem.get(
-                        "m_IgnoreLayout"
-                    ):
-                        entries.append((key, item, elem))
-                for slot, sub in frames.get((id(frame), source), ()):
-                    elem = sub.elements.get(sub.root["m_GameObject"]["fileID"], {})
-                    if not elem.get("m_IgnoreLayout"):
-                        entries.append((slot, sub.root, elem))
-                delta = frame.root["m_SizeDelta"]
-                height = fit_group(
-                    frame.groups[source],
-                    entries,
-                    (0, 0, delta["x"], delta["y"]),
-                    rect["m_Pivot"],
-                    dict(m_VerticalFit=2),
-                    1,
-                )[3]
-                value = max(
-                    minimum if minimum is not None else delta["y"], height + inset
-                )
-                frame.root = frame.root | {"m_SizeDelta": dict(delta, y=value)}
-                frame.elements = frame.elements.copy()
-                frame.elements[obj] = dict(
-                    frame.elements.get(obj, {}), m_PreferredHeight=value
-                )
             instances.append((f"[mount:{i}]", frame))

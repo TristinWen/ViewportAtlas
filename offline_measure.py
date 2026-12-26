@@ -53,6 +53,7 @@ class GroupMeasure:
         self.warnings = warnings
         self.cache = {}
         self.stack = []
+        self.fitted = {}
 
     def _children(self, view, obj, rect, values):
         for ref in rect.get("m_Children") or ():
@@ -168,6 +169,14 @@ class GroupMeasure:
                         child, key, target, bindings, child_path, allocated
                     )
                     element = self._nested(group, target, explicit, dims, True)
+                if child is not view and getattr(child, "fit_height", None):
+                    height = self.fit_height(child, child_path, allocated)
+                    target = dict(
+                        target, m_SizeDelta=dict(target["m_SizeDelta"], y=height)
+                    )
+                    element = dict(
+                        element, m_PreferredHeight=height, m_MinHeight=height
+                    )
                 entries[i] = slot, target, element
         height = fit_group(
             group, entries, horizontal, pivot, {"m_VerticalFit": 2}, scale
@@ -187,4 +196,31 @@ class GroupMeasure:
                 and element.get(prop, -1) < 0
             ):
                 result[prop] = sizes[axis]
+        return result
+
+    def fit_height(self, frame, path, width):
+        token = id(frame), width
+        if token in self.fitted:
+            return self.fitted[token]
+        source, inset, minimum = frame.fit_height
+        target = next(
+            r for r in frame.rects.values() if r["m_GameObject"]["fileID"] == source
+        )
+        # Descendants can inherit only part of the mounted root width.
+        current = target
+        chain = []
+        while current is not frame.root:
+            if len(chain) >= len(frame.rects):
+                raise ValueError("Cyclic fitHeight path: " + path)
+            chain.append(current)
+            current = frame.rects[current["m_Father"]["fileID"]]
+        for rect in reversed(chain):
+            width = (
+                width * (rect["m_AnchorMax"]["x"] - rect["m_AnchorMin"]["x"])
+                + rect["m_SizeDelta"]["x"] * self.scale
+            )
+        _, dimensions = self.group(frame, source, target, None, path, width)
+        floor = minimum if minimum is not None else frame.root["m_SizeDelta"]["y"]
+        result = max(floor, dimensions[1] + inset)
+        self.fitted[token] = result
         return result
