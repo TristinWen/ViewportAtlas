@@ -30,17 +30,21 @@ def _load(path):
 
 def _write(root, store):
     # v1 readers expect a flat list. v2 readers only use the scoped index.
-    save_report(root / "verified.json", [
-        item for frame in store["approved"].values() for item in frame["issues"]
-    ])
+    save_report(
+        root / "verified.json",
+        [item for frame in store["approved"].values() for item in frame["issues"]],
+    )
     # Avoid duplicating the entire approved node set in rolling mode.
-    refs = [k for k,v in store["latest"].items() if v is store["approved"].get(k)]
-    remaining = {k:v for k,v in store["latest"].items() if v is not store["approved"].get(k)}
+    refs = [k for k, v in store["latest"].items() if v is store["approved"].get(k)]
+    remaining = {
+        k: v for k, v in store["latest"].items() if v is not store["approved"].get(k)
+    }
     save(root / "baseline.json", dict(store, latest=remaining, latestRefs=refs))
 
 
 def _pin(root, store):
     from output_retention import retain
+
     directory = root / "approved"
     if directory.resolve() != directory:
         raise ValueError("Unsafe baseline image directory")
@@ -56,15 +60,22 @@ def _pin(root, store):
         target = directory / (token + ".png")
         if target.is_symlink():
             raise ValueError("Invalid baseline image")
-        if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+        if (
+            not target.is_file()
+            or hashlib.sha256(target.read_bytes()).hexdigest() != digest
+        ):
             source = root / scope["case"] / scope["size"] / "offline.png"
-            if source.resolve() != source or not source.is_relative_to(root) or not source.is_file():
+            if (
+                source.resolve() != source
+                or not source.is_relative_to(root)
+                or not source.is_file()
+            ):
                 continue
             data = source.read_bytes()
             if hashlib.sha256(data).hexdigest() != digest:
                 continue
             directory.mkdir(exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=directory,delete=False) as stream:
+            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as stream:
                 stream.write(data)
             os.replace(stream.name, target)
         frame["evidence"] = target.relative_to(root).as_posix()
@@ -95,19 +106,32 @@ def manage(output: Path, action: str):
     if action != "status":
         _pin(root, store)
         _write(root, store)
-    return dict(action=action, frozen=store["frozen"],
-                approved=len(store["approved"]), latest=len(store["latest"]),
-                pinned=sum("evidence" in v for v in store["approved"].values()),
-                index=str(root / "baseline.json"))
+    return dict(
+        action=action,
+        frozen=store["frozen"],
+        approved=len(store["approved"]),
+        latest=len(store["latest"]),
+        pinned=sum("evidence" in v for v in store["approved"].values()),
+        index=str(root / "baseline.json"),
+    )
 
 
 def _business(node):
-    return next((node.get(f) for f in ("itemKey", "businessKey", "instanceKey")
-                 if node.get(f) is not None), None)
+    return next(
+        (
+            node.get(f)
+            for f in ("itemKey", "businessKey", "instanceKey")
+            if node.get(f) is not None
+        ),
+        None,
+    )
 
 
 def _base(node):
-    return (_business(node), str(node.get("stableId") or node.get("fileID") or node["path"]))
+    return (
+        _business(node),
+        str(node.get("stableId") or node.get("fileID") or node["path"]),
+    )
 
 
 def snapshot(nodes, options):
@@ -125,13 +149,36 @@ def snapshot(nodes, options):
     for n in nodes:
         token = n["_token"]
         tmp = n.get("tmp") or {}
-        state = ("ignored" if any(fnmatchcase(n["path"], p) for p in options.get("ignore", []))
-                 else "hidden" if n.get("hidden") else "visible")
+        state = (
+            "ignored"
+            if any(fnmatchcase(n["path"], p) for p in options.get("ignore", []))
+            else "hidden"
+            if n.get("hidden")
+            else "visible"
+        )
         result[token] = dict(
-            path=n["path"], fileID=n["fileID"], state=state, geometry=n["rect"],
-            content=key([n.get(f) for f in ("textHash", "text", "fontSize", "lineCount", "missingGlyphs")]
-                        + [tmp.get(f) for f in ("lines", "lineCount", "fontSize", "overflowFlag")])[:16]
-            if n.get("graphic") == "text" else None,
+            path=n["path"],
+            fileID=n["fileID"],
+            state=state,
+            geometry=n["rect"],
+            content=key(
+                [
+                    n.get(f)
+                    for f in (
+                        "textHash",
+                        "text",
+                        "fontSize",
+                        "lineCount",
+                        "missingGlyphs",
+                    )
+                ]
+                + [
+                    tmp.get(f)
+                    for f in ("lines", "lineCount", "fontSize", "overflowFlag")
+                ]
+            )[:16]
+            if n.get("graphic") == "text"
+            else None,
             visibility=[n.get(f) for f in ("hidden", "masked", "clip", "alpha")],
             interaction=[n.get(f) for f in ("interactive", "raycast")],
             appearance=n.get("sourceHash"),
@@ -142,34 +189,66 @@ def snapshot(nodes, options):
 def identify(items, nodes):
     by_path = {(n["path"], str(n.get("fileID"))): n["_token"] for n in nodes}
     for i in items:
-        for target, path, fid in (("node", "path", "fileID"), ("peer", "other", "otherID")):
+        for target, path, fid in (
+            ("node", "path", "fileID"),
+            ("peer", "other", "otherID"),
+        ):
             if path in i:
-                i.setdefault(target, by_path.get((i[path], str(i.get(fid))), key([i[path], i.get(fid)])[:24]))
-        i["issueId"] = key([i.get(f) for f in ("node", "peer", "kind", "relation", "assertion")])[:24]
+                i.setdefault(
+                    target,
+                    by_path.get(
+                        (i[path], str(i.get(fid))), key([i[path], i.get(fid)])[:24]
+                    ),
+                )
+        i["issueId"] = key(
+            [i.get(f) for f in ("node", "peer", "kind", "relation", "assertion")]
+        )[:24]
 
 
 def sample(row, size, nodes, items, signature, outputs, layout, comparable):
-    scope = {field: row.get(field) for field in ("projectId", "host", "case", "state", "locale")}
+    scope = {
+        field: row.get(field)
+        for field in ("projectId", "host", "case", "state", "locale")
+    }
     scope["size"] = size
     # Checking geometry alone cannot replace an approved full observation.
     scope["geometryOnly"] = bool(row.get("geometryOnly"))
-    conditions = dict(environment=row.get("conditions"), checks=signature, layout=layout)
-    return key(scope), dict(scope=scope, runId=row.get("runId"), conditions=conditions,
-                            fingerprint=key(conditions), nodes=nodes, issues=items,
-                            pixels=outputs[0], comparisons=comparable)
+    conditions = dict(
+        environment=row.get("conditions"), checks=signature, layout=layout
+    )
+    return key(scope), dict(
+        scope=scope,
+        runId=row.get("runId"),
+        conditions=conditions,
+        fingerprint=key(conditions),
+        nodes=nodes,
+        issues=items,
+        pixels=outputs[0],
+        comparisons=comparable,
+    )
 
 
 def _unavailable(item, frame):
     if frame.get("unknown"):
         return True
     if item.get("basis") == "comparison":
-        return any(item[k] not in frame.get("compared", ()) for k in ("node", "peer") if k in item)
+        return any(
+            item[k] not in frame.get("compared", ())
+            for k in ("node", "peer")
+            if k in item
+        )
     kind = item["kind"]
-    axis = ("content" if kind in ("text-width","text-overflow","small-text","missing-glyph")
-            else "interaction" if kind in ("event-interception","control-overlap","touch-size","touch-spacing")
-            else "appearance" if kind in ("texture-unresolved","image-stretch","text-obscured")
-            else "geometry")
-    return axis in frame.get("unavailable",{})
+    axis = (
+        "content"
+        if kind in ("text-width", "text-overflow", "small-text", "missing-glyph")
+        else "interaction"
+        if kind
+        in ("event-interception", "control-overlap", "touch-size", "touch-spacing")
+        else "appearance"
+        if kind in ("texture-unresolved", "image-stretch", "text-obscured")
+        else "geometry"
+    )
+    return axis in frame.get("unavailable", {})
 
 
 def _difference(old, now, delta, visual):
@@ -177,29 +256,55 @@ def _difference(old, now, delta, visual):
     current = {i["issueId"]: i for i in now["issues"]}
     changed = [k for k, v in now["conditions"].items() if v != old["conditions"].get(k)]
     if changed:
-        delta["rebaseline"].append(dict(scope=now["scope"], fields=changed,
-                                        before=old["fingerprint"], after=now["fingerprint"]))
+        delta["rebaseline"].append(
+            dict(
+                scope=now["scope"],
+                fields=changed,
+                before=old["fingerprint"],
+                after=now["fingerprint"],
+            )
+        )
     for ident, item in current.items():
         if changed:
             continue
         if ident not in previous:
             delta["added"].append(item)
-        elif any(previous[ident].get(field) != item.get(field) for field in (
-                "rect", "pixels", "priority", "fraction", "clip", "expected", "actual",
-                "excess", "factor", *(("sha256",) if visual else ()))):
+        elif any(
+            previous[ident].get(field) != item.get(field)
+            for field in (
+                "rect",
+                "pixels",
+                "priority",
+                "fraction",
+                "clip",
+                "expected",
+                "actual",
+                "excess",
+                "factor",
+                *(("sha256",) if visual else ()),
+            )
+        ):
             delta["changed"].append(item)
     for ident, old_item in previous.items():
         if ident in current:
             continue
-        item = {k: v for k, v in old_item.items() if k not in ("crop", "sha256", "cropBox")}
+        item = {
+            k: v for k, v in old_item.items() if k not in ("crop", "sha256", "cropBox")
+        }
         matches = [now["nodes"].get(item[k]) for k in ("node", "peer") if k in item]
         if None in matches:
             status = "deleted"
-        elif any(m["state"] == "ignored" for m in matches) or ident in now.get("waived", []):
+        elif any(m["state"] == "ignored" for m in matches) or ident in now.get(
+            "waived", []
+        ):
             status = "ignored"
         elif any(m["state"] == "hidden" for m in matches):
             status = "hidden"
-        elif changed or _unavailable(item, now) or (old_item.get("basis") == "comparison" and not now["comparisons"]):
+        elif (
+            changed
+            or _unavailable(item, now)
+            or (old_item.get("basis") == "comparison" and not now["comparisons"])
+        ):
             status = "unverified"
         else:
             status = "resolved"
@@ -210,12 +315,25 @@ def _difference(old, now, delta, visual):
     for token, node in b.items():
         if node["state"] == "ignored":
             continue
-        axes = (["inserted"] if token not in a else
-                [k for k in AXES if (visual or k != "appearance") and a[token][k] != node[k]])
+        axes = (
+            ["inserted"]
+            if token not in a
+            else [
+                k
+                for k in AXES
+                if (visual or k != "appearance") and a[token][k] != node[k]
+            ]
+        )
         if axes:
-            delta["observations"].append(dict(scope=now["scope"], node=token, path=node["path"], axes=axes))
+            delta["observations"].append(
+                dict(scope=now["scope"], node=token, path=node["path"], axes=axes)
+            )
     for token in sorted(a.keys() - b.keys()):
-        delta["observations"].append(dict(scope=now["scope"], node=token, path=a[token]["path"], axes=["removed"]))
+        delta["observations"].append(
+            dict(
+                scope=now["scope"], node=token, path=a[token]["path"], axes=["removed"]
+            )
+        )
     if visual and now["pixels"] is not None and old["pixels"] != now["pixels"]:
         delta["appearance"].append(now["scope"])
 
@@ -226,9 +344,23 @@ def compare(output, samples, mode="auto", visual=True):
     store = _load(output / "baseline.json")
     approved = store["approved"]
     first = not approved
-    delta = {field: [] for field in ("added", "changed", "resolved", "ignored", "deleted",
-                                      "hidden", "unverified", "rebaseline", "observations",
-                                      "appearance", "untested", "newScopes")}
+    delta = {
+        field: []
+        for field in (
+            "added",
+            "changed",
+            "resolved",
+            "ignored",
+            "deleted",
+            "hidden",
+            "unverified",
+            "rebaseline",
+            "observations",
+            "appearance",
+            "untested",
+            "newScopes",
+        )
+    }
     for token, frame in samples.items():
         if token in approved:
             _difference(approved[token], frame, delta, visual)
@@ -238,9 +370,12 @@ def compare(output, samples, mode="auto", visual=True):
         delta["untested"].append(approved[token]["scope"])
     store["latest"] = samples
     if not store["frozen"] and mode == "auto":
-        approved.update({k:v for k,v in samples.items() if not v.get("unknown")})
+        approved.update({k: v for k, v in samples.items() if not v.get("unknown")})
     save_report(output / "changes.json", delta)
     _write(output, store)
-    return dict(baseline=first, frozen=store["frozen"], newHigh=sum(
-        i.get("priority") == "high" for i in delta["added"]),
-        **{k: len(v) for k, v in delta.items()})
+    return dict(
+        baseline=first,
+        frozen=store["frozen"],
+        newHigh=sum(i.get("priority") == "high" for i in delta["added"]),
+        **{k: len(v) for k, v in delta.items()},
+    )

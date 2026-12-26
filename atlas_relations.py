@@ -9,12 +9,12 @@ def profile(nodes, w, h, options):
     if not nodes:
         return []
     scale = nodes[0].get("canvasScale", 1)
-    counts = Counter(n.get("stableId") or (n["path"],str(n["fileID"])) for n in nodes)
+    counts = Counter(n.get("stableId") or (n["path"], str(n["fileID"])) for n in nodes)
     result = []
     for n in nodes:
         path = n["path"]
         if (
-            counts[n.get("stableId") or (path,str(n["fileID"]))] != 1
+            counts[n.get("stableId") or (path, str(n["fileID"]))] != 1
             or n.get("hidden")
             or n.get("masked")
             or n.get("scrollAxes")
@@ -45,26 +45,33 @@ def layout_group(row, size, options):
         return explicit[size]
     orientation = "landscape" if width >= height else "portrait"
     for rule in options.get("breakpoints", []):
-        if (rule.get("minWidth",0) <= width <= rule.get("maxWidth",width)
-                and rule.get("minHeight",0) <= height <= rule.get("maxHeight",height)
-                and rule.get("orientation", orientation) == orientation):
+        if (
+            rule.get("minWidth", 0) <= width <= rule.get("maxWidth", width)
+            and rule.get("minHeight", 0) <= height <= rule.get("maxHeight", height)
+            and rule.get("orientation", orientation) == orientation
+        ):
             return rule["group"]
     return orientation
 
 
 def comparable(samples, options):
-    return len(samples) >= 3 or (len(samples) >= 2 and options.get("referenceSize") in samples)
+    return len(samples) >= 3 or (
+        len(samples) >= 2 and options.get("referenceSize") in samples
+    )
 
 
 def outliers(series, tolerance, reference=None):
     if reference is None and len(series) < 3:
         return []
     center = series[reference] if reference is not None else median(series)
-    matched = sum(abs(v-center) <= tolerance for v in series)
-    if reference is None and 2*matched <= len(series):
+    matched = sum(abs(v - center) <= tolerance for v in series)
+    if reference is None and 2 * matched <= len(series):
         return []
-    return [(idx, round(center,2), round(value,2)) for idx, value in enumerate(series)
-            if abs(value-center) >= max(8, 3*tolerance)]
+    return [
+        (idx, round(center, 2), round(value, 2))
+        for idx, value in enumerate(series)
+        if abs(value - center) >= max(8, 3 * tolerance)
+    ]
 
 
 def outlier(series, tolerance):
@@ -74,12 +81,14 @@ def outlier(series, tolerance):
 
 def _units(nodes, tolerance):
     units = [n["unit"] for n in nodes]
-    if all(max(col)-min(col) <= tolerance for col in zip(*(u[2:4] for u in units))):
+    if all(max(col) - min(col) <= tolerance for col in zip(*(u[2:4] for u in units))):
         return units
     # A whole subtree may scale uniformly with one axis, beyond canvasScale.
-    for axis in (4,5):
-        scaled = [[round(v * units[0][axis]/u[axis], 3) for v in u] for u in units]
-        if all(max(col)-min(col) <= tolerance for col in zip(*(u[2:4] for u in scaled))):
+    for axis in (4, 5):
+        scaled = [[round(v * units[0][axis] / u[axis], 3) for v in u] for u in units]
+        if all(
+            max(col) - min(col) <= tolerance for col in zip(*(u[2:4] for u in scaled))
+        ):
             return scaled
     return None
 
@@ -90,12 +99,14 @@ def compare(samples, options, *, participants=None):
     if not comparable(samples, options):
         return result
     reference_size = options.get("referenceSize")
-    reference = list(samples).index(reference_size) if reference_size in samples else None
+    reference = (
+        list(samples).index(reference_size) if reference_size in samples else None
+    )
     tol = options.get("driftTolerance", 3)
     by_node = defaultdict(dict)
     for size, nodes in samples.items():
         for n in nodes:
-            by_node[n.get("stableId") or (n["path"],str(n["fileID"]))][size] = n
+            by_node[n.get("stableId") or (n["path"], str(n["fileID"]))][size] = n
     siblings = defaultdict(list)
     for frames in by_node.values():
         if len(frames) != len(samples):
@@ -156,8 +167,10 @@ def compare(samples, options, *, participants=None):
                         v[cross] + v[cross + 2] / 2 - u[cross] - u[cross + 2] / 2
                     )
                     gaps.append(v[axis] - u[axis] - u[axis + 2])
-                if (abs(median(align) if reference is None else align[reference]) > tol
-                        or (median(gaps) if reference is None else gaps[reference]) < 0):
+                if (
+                    abs(median(align) if reference is None else align[reference]) > tol
+                    or (median(gaps) if reference is None else gaps[reference]) < 0
+                ):
                     continue
                 for kind, values in (
                     ("alignment-drift", align),
@@ -188,24 +201,40 @@ def minimize(probe, lower, upper, *, budget=32):
     if lower > upper or budget < 2:
         raise ValueError("Invalid search interval or budget")
     results = {}
+
     def sample(value):
         if value not in results:
             results[value] = bool(probe(value))
-    steps = min(upper-lower, max(1, budget//2))
-    for i in range(steps+1):
-        sample(lower + round((upper-lower)*i/max(1,steps)))
+
+    steps = min(upper - lower, max(1, budget // 2))
+    for i in range(steps + 1):
+        sample(lower + round((upper - lower) * i / max(1, steps)))
     while len(results) < budget:
         tested = sorted(results)
-        choices = [(results[a] != results[b], b-a, -a, a, b)
-                   for a,b in zip(tested,tested[1:]) if b-a>1]
+        choices = [
+            (results[a] != results[b], b - a, -a, a, b)
+            for a, b in zip(tested, tested[1:])
+            if b - a > 1
+        ]
         if not choices:
             break
-        *_, a,b = max(choices)
-        sample((a+b)//2)
+        *_, a, b = max(choices)
+        sample((a + b) // 2)
     ordered = sorted(results)
-    transitions = [(a,b) for a,b in zip(ordered,ordered[1:]) if results[a] != results[b]]
+    transitions = [
+        (a, b) for a, b in zip(ordered, ordered[1:]) if results[a] != results[b]
+    ]
     failed = next((x for x in ordered if results[x]), None)
-    passed = min((x for x in ordered if not results[x]),
-                 key=lambda x: abs(x - (failed if failed is not None else lower)), default=None)
-    return dict(failed=failed, passed=passed, transitions=transitions, tested=len(results),
-                exhaustive=len(results)==upper-lower+1, samples=results)
+    passed = min(
+        (x for x in ordered if not results[x]),
+        key=lambda x: abs(x - (failed if failed is not None else lower)),
+        default=None,
+    )
+    return dict(
+        failed=failed,
+        passed=passed,
+        transitions=transitions,
+        tested=len(results),
+        exhaustive=len(results) == upper - lower + 1,
+        samples=results,
+    )
