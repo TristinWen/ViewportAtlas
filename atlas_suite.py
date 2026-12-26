@@ -366,30 +366,103 @@ def _run(root, manifest, output, backend, chunk, force, pool, tx, trusted):
             f"Baseline unchanged. See {output / 'failures.json'}. First: {failures[0]}"
         )
     batches = 0
-    for offset in range(0, len(native), chunk):
-        from native_batch import capture_batch
 
-        group = native[offset : offset + chunk]
+    def capture(group):
+        nonlocal batches
+        from native_batch import capture_batch, EditorUnavailable
+        from subprocess import TimeoutExpired
+
         with tempfile.TemporaryDirectory() as tmp:
-            pairs = capture_batch(root, [item[0] for item in group], Path(tmp))
             batches += 1
-            for (frame, folder), (png, boxes) in zip(group, pairs, strict=True):
-                with Image.open(png) as im:
-                    if im.size != tuple(frame[2:4]) or all(
-                        a == b for a, b in im.convert("RGB").getextrema()
-                    ):
-                        raise ValueError(f"Invalid native frame {folder}")
-                read(boxes)
-                stage = tx.stage(folder)
-                shutil.copyfile(png, stage / "unity.png")
-                shutil.copyfile(boxes, stage / "unity.json")
-                cache.store(
-                    stage,
-                    "unity",
-                    signatures[folder],
-                    deps[folder],
-                    boxes.with_suffix(".deps"),
+            try:
+                pairs = list(
+                    capture_batch(root, [item[0] for item in group], Path(tmp))
                 )
+                if len(pairs) != len(group):
+                    raise ValueError("Incomplete native batch")
+            except (EditorUnavailable, FileNotFoundError, TimeoutExpired) as exc:
+                save(
+                    output / "failures.json",
+                    [
+                        dict(
+                            case=folder.parent.name,
+                            size=folder.name,
+                            error=str(exc)[:400],
+                            backend="unity",
+                        )
+                        for frame, folder in group
+                    ],
+                )
+                raise
+            except (RuntimeError, ValueError, OSError) as exc:
+                if len(group) > 1:
+                    mid = len(group) // 2
+                    capture(group[:mid])
+                    capture(group[mid:])
+                else:
+                    folder = group[0][1]
+                    failures.append(
+                        dict(
+                            case=folder.parent.name,
+                            size=folder.name,
+                            backend="unity",
+                            error=str(exc)[:400],
+                        )
+                    )
+                return
+            for (frame, folder), (png, boxes) in zip(group, pairs, strict=True):
+                try:
+                    with Image.open(png) as im:
+                        if im.size != tuple(frame[2:4]) or all(
+                            a == b for a, b in im.convert("RGB").getextrema()
+                        ):
+                            raise ValueError("Invalid native image")
+                    if not isinstance(read(boxes).get("boxes"), list):
+                        raise ValueError("Missing native bounds")
+                    stage = tx.stage(folder)
+                    shutil.copyfile(png, stage / "unity.png")
+                    shutil.copyfile(boxes, stage / "unity.json")
+                    cache.store(
+                        stage,
+                        "unity",
+                        signatures[folder],
+                        deps[folder],
+                        boxes.with_suffix(".deps"),
+                    )
+                except (ValueError, OSError, AttributeError) as exc:
+                    failures.append(
+                        dict(
+                            case=folder.parent.name,
+                            size=folder.name,
+                            backend="unity",
+                            error=str(exc)[:400],
+                        )
+                    )
+
+    group = []
+    pixels = 0
+    for item in native:
+        cost = item[0][2] * item[0][3]
+        if group and (len(group) >= chunk or pixels + cost > 32000000):
+            capture(group)
+            group = []
+            pixels = 0
+        group.append(item)
+        pixels += cost
+    if group:
+        capture(group)
+    if failures:
+        save(output / "failures.json", failures)
+        save(
+            output / "failed-coverage.json",
+            dict(
+                planned=len(rows),
+                failed=len(failures),
+                completed=len(rows) - len(failures),
+                runId=run_id,
+            ),
+        )
+        raise ValueError(f"{len(failures)} editor frames failed. See failures.json")
     if backend == "both":
         comparisons = deque()
 

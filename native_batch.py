@@ -8,6 +8,10 @@ from duo import PROJECTS, call
 from unity_capture import wait_editor
 
 
+class EditorUnavailable(RuntimeError):
+    pass
+
+
 def encode(values):
     return "\t".join(base64.b64encode(str(v).encode()).decode() for v in values)
 
@@ -97,7 +101,7 @@ def capture_batch(root, frames, folder):
     try:
         error = wait_editor(key)
         if error:
-            raise RuntimeError(error)
+            raise EditorUnavailable(error)
         call(key, "execute-dynamic-code", "--code-file", script)
     finally:
         if previous is None:
